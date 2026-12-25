@@ -1,5 +1,7 @@
 package app.alphareimagined.ui
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import app.alphareimagined.core.say
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
@@ -102,10 +104,12 @@ private fun Info(s: Shot, m: Meta?) {
     T(s.name, Type.head)
     T(listOfNotNull(dayTitle(s.day) + ", " + hour.format(Instant.ofEpochMilli(s.takenAt).atZone(ZoneId.systemDefault())), s.size.takeIf { it > 0 }?.let(::sizeText), m?.place).joinToString("  "), Type.small, soft, Modifier.padding(top = 3.dp))
     if (s.reduced) T(say.reducedNote, Type.small, soft)
-    val data = listOfNotNull(m?.exposureText, m?.aperture?.let { "F" + Meta.trim(it) }, m?.iso?.let { "ISO $it" }, m?.focal?.let { Meta.trim(it) + " mm" })
+    val data = listOfNotNull(m?.exposureText?.let { Icons.Shutter to it }, m?.aperture?.let { Icons.Aperture to "F" + Meta.trim(it) }, m?.iso?.let { Icons.Iso to "ISO $it" }, m?.focal?.let { Icons.Focal to Meta.trim(it) + " mm" })
     if (data.isNotEmpty()) {
-        Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(20.dp)) { for (d in data) T(d, Type.num.copy(fontSize = Type.label.fontSize)) }
-        m?.lens?.let { T(it, Type.small, soft, Modifier.padding(top = 3.dp)) }
+        Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(18.dp)) {
+            for ((icon, d) in data) Row(verticalAlignment = Alignment.CenterVertically) { Icon(icon, null, Modifier.size(19.dp), tint = soft); T(d, Type.num.copy(fontSize = Type.label.fontSize), modifier = Modifier.padding(start = 6.dp)) }
+        }
+        m?.lens?.let { Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Lens, null, Modifier.size(19.dp), tint = soft); T(it, Type.small, soft, Modifier.padding(start = 6.dp)) } }
     }
 }
 

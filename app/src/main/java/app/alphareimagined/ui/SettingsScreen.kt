@@ -1,5 +1,7 @@
 package app.alphareimagined.ui
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.graphics.vector.ImageVector
 import app.alphareimagined.data.UsbAccess
 import app.alphareimagined.core.Tongue
 import app.alphareimagined.core.say
@@ -51,14 +53,16 @@ import kotlinx.coroutines.withContext
 @Composable
 private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.padding(top = 26.dp)) {
     T(title, Type.head, modifier = Modifier.padding(start = 8.dp, bottom = 10.dp))
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(tones.surface).padding(vertical = 4.dp), content = content)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(tones.surface).padding(vertical = 4.dp), content = content)
 }
 
 /** Ajuste con dos o tres opciones a la vista. */
 @Composable
-private fun Choice(title: String, note: String?, options: @Composable () -> Unit) = Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
-    T(title, Type.label)
-    if (note != null) T(note, Type.small, tones.soft, Modifier.padding(top = 2.dp))
+private fun Choice(icon: ImageVector, title: String, note: String?, options: @Composable () -> Unit) = Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Lead(icon)
+        Column { T(title, Type.label); if (note != null) T(note, Type.small, tones.soft, Modifier.padding(top = 2.dp)) }
+    }
     Box(Modifier.padding(top = 10.dp).clip(RoundedCornerShape(18.dp)).background(tones.bg)) { options() }
 }
 
@@ -96,37 +100,37 @@ fun SettingsView(s: Settings, count: Int, cache: Long, back: () -> Unit, set: ((
         TopBar(say.settings, back)
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 14.dp).padding(bottom = 30.dp)) {
             Section(say.saving) {
-                Row2(say.folder, s.folderLabel, { folders = true })
-                SwitchRow(say.dayFolders, say.dayFoldersNote, s.dayFolders) { v -> set { it.copy(dayFolders = v) } }
-                Choice(say.pairs, null) { Segments(listOf(Triple(PairMode.BOTH, say.pairBoth, null), Triple(PairMode.JPEG, say.pairJpg, null), Triple(PairMode.RAW, say.pairRaw, null)), s.pair, { v -> set { it.copy(pair = v) } }) }
+                Row2(say.folder, s.folderLabel, { folders = true }, Icons.Folder)
+                SwitchRow(say.dayFolders, say.dayFoldersNote, s.dayFolders, Icons.Calendar) { v -> set { it.copy(dayFolders = v) } }
+                Choice(Icons.Pair, say.pairs, null) { Segments(listOf(Triple(PairMode.BOTH, say.pairBoth, null), Triple(PairMode.JPEG, say.pairJpg, null), Triple(PairMode.RAW, say.pairRaw, null)), s.pair, { v -> set { it.copy(pair = v) } }) }
             }
             Section(say.sync) {
-                SwitchRow(say.skipCopies, say.skipCopiesNote, s.skipDuplicates) { v -> set { it.copy(skipDuplicates = v) } }
-                SwitchRow(say.matchGallery, say.matchGalleryNote, s.matchGallery, match)
-                Row2(if (sure) say.forgetSure else say.forget, if (sure) say.forgetSureNote else say.forgetNote(say.files(count)), { if (sure) { forget(); sure = false } else sure = true }, {})
+                SwitchRow(say.skipCopies, say.skipCopiesNote, s.skipDuplicates, Icons.Sync) { v -> set { it.copy(skipDuplicates = v) } }
+                SwitchRow(say.matchGallery, say.matchGalleryNote, s.matchGallery, Icons.Search, match)
+                Row2(if (sure) say.forgetSure else say.forget, if (sure) say.forgetSureNote else say.forgetNote(say.files(count)), { if (sure) { forget(); sure = false } else sure = true }, Icons.Clock, {})
             }
             Section(say.connection) {
-                SwitchRow(say.autoConnect, say.autoConnectNote, s.autoConnect) { v -> set { it.copy(autoConnect = v) } }
-                SwitchRow(say.releaseWifi, say.releaseWifiNote, s.releaseWifi) { v -> set { it.copy(releaseWifi = v) } }
-                Choice(say.usbAccess, say.usbAccessNote) {
+                SwitchRow(say.autoConnect, say.autoConnectNote, s.autoConnect, Icons.Camera) { v -> set { it.copy(autoConnect = v) } }
+                SwitchRow(say.releaseWifi, say.releaseWifiNote, s.releaseWifi, Icons.Wifi) { v -> set { it.copy(releaseWifi = v) } }
+                Choice(Icons.Cable, say.usbAccess, say.usbAccessNote) {
                     Segments(listOf(Triple(UsbAccess.AUTO, say.usbAuto, null), Triple(UsbAccess.DIRECT, say.usbDirect, null), Triple(UsbAccess.SYSTEM, say.usbSystem, null)), s.usb, { v -> set { it.copy(usb = v) } })
                 }
-                for (c in s.cameras) Row2(c.model, c.ssid, null) {
+                for (c in s.cameras) Row2(c.model, c.ssid, null, Icons.Camera) {
                     IconBtn(Icons.Close, say.forgetCamera(c.model), { set { it.copy(cameras = it.cameras - c) } }, tint = t.soft)
                 }
             }
             Section(say.application) {
-                Choice(say.language, null) { Segments(Tongue.entries.map { Triple(it, it.title, null) }, s.language, { v -> set { it.copy(language = v) } }) }
-                Choice(say.theme, null) { Segments(listOf(Triple(ThemeMode.SYSTEM, say.themeSystem, null), Triple(ThemeMode.LIGHT, say.themeLight, null), Triple(ThemeMode.DARK, say.themeDark, null)), s.theme, { v -> set { it.copy(theme = v) } }) }
-                SwitchRow(say.keepScreen, null, s.keepScreen) { v -> set { it.copy(keepScreen = v) } }
-                SwitchRow(say.haptics, null, s.haptics) { v -> set { it.copy(haptics = v) } }
-                Row2(say.shareLog, say.shareLogNote, rememberReport())
-                Row2(say.clearPreviews, if (cache == 0L) say.noPreviews else say.previews(sizeText(cache)), clearCache, {})
+                Choice(Icons.Globe, say.language, null) { Segments(Tongue.entries.map { Triple(it, it.title, null) }, s.language, { v -> set { it.copy(language = v) } }) }
+                Choice(Icons.Theme, say.theme, null) { Segments(listOf(Triple(ThemeMode.SYSTEM, say.themeSystem, null), Triple(ThemeMode.LIGHT, say.themeLight, null), Triple(ThemeMode.DARK, say.themeDark, null)), s.theme, { v -> set { it.copy(theme = v) } }) }
+                SwitchRow(say.keepScreen, null, s.keepScreen, Icons.Phone) { v -> set { it.copy(keepScreen = v) } }
+                SwitchRow(say.haptics, null, s.haptics, Icons.Vibrate) { v -> set { it.copy(haptics = v) } }
+                Row2(say.shareLog, say.shareLogNote, rememberReport(), Icons.Log)
+                Row2(say.clearPreviews, if (cache == 0L) say.noPreviews else say.previews(sizeText(cache)), clearCache, Icons.Trash, {})
             }
             T(say.about(app.alphareimagined.BuildConfig.VERSION_NAME), Type.small, t.soft, Modifier.padding(start = 8.dp, top = 26.dp))
         }
     }
-    if (folders) ModalBottomSheet({ folders = false }, containerColor = t.surface, contentColor = t.ink, shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)) {
+    if (folders) ModalBottomSheet({ folders = false }, containerColor = t.surface, contentColor = t.ink, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
             T(say.whereToSave, Type.title, modifier = Modifier.padding(horizontal = 18.dp).padding(bottom = 8.dp))
             for ((path, note) in listOf(Settings.DEFAULT_FOLDER to say.folderDefault, Settings.PICTURES_FOLDER to say.folderPictures))

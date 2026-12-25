@@ -73,7 +73,7 @@ class GalleryShotsTest {
     @Before fun ingles() = speak(Tongue.ENGLISH)
 
     private fun GalleryState.with(q: Query) = apply { query = q }
-    @Composable private fun G(hub: Hub, st: GalleryState) = GalleryScreen(hub, st, {}, {}, {}, {})
+    @Composable private fun G(hub: Hub, st: GalleryState) = GalleryScreen(hub, st, {}, {}, {}, {}, {})
 
     @Test fun rejilla() = GalleryState().let { st -> shoot("g_grid") { G(it, st) } }
     @Test fun eligiendo() = GalleryState().let { st -> shoot("g_pick", true, before = { _, l -> st.picked = l.slice(2..8).map { it.key }.toSet() }) { G(it, st) } }

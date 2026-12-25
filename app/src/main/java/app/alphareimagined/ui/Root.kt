@@ -34,6 +34,8 @@ sealed interface Screen {
     data object Wifi : Screen
     data object Scan : Screen
     data object Gallery : Screen
+    data object Calendar : Screen
+    data object Albums : Screen
     data class Viewer(val index: Int) : Screen
     data object Transfer : Screen
     data object Settings : Screen
@@ -53,9 +55,11 @@ fun Root(hub: Hub, r: Router, nfc: NfcState, askNotify: () -> Unit, openWifi: ()
     val phase by hub.phase.collectAsStateWithLifecycle()
     val gallery = remember { GalleryState() }
     val hero = remember { HeroState(greet = true) }
+    val calendar = remember { CalendarState() }
+    val prefs by hub.prefs.flow.collectAsStateWithLifecycle()
     LaunchedEffect(phase) {
         if (phase is Phase.Online && (r.top == Screen.Usb || r.top == Screen.Wifi || r.top == Screen.Scan)) {
-            gallery.folder = null; gallery.picked = emptySet()
+            gallery.folder = null; gallery.picked = emptySet(); calendar.picked = emptySet()
             r.reset(Screen.Gallery)
         }
     }
@@ -71,9 +75,13 @@ fun Root(hub: Hub, r: Router, nfc: NfcState, askNotify: () -> Unit, openWifi: ()
         },
     ) { s ->
         when (s) {
-            Screen.Home, Screen.Usb, Screen.Wifi -> StageScreens(hub, hero, s, r, nfc, openWifi, openNfc) { show(null) }
+            Screen.Home, Screen.Usb, Screen.Wifi -> StageScreens(hub, hero, s, r, nfc, openWifi, openNfc) { r.open(Screen.Albums) }
             Screen.Scan -> ScanScreen(r::back) { code -> r.back(); hub.connectWifi(code) }
-            Screen.Gallery -> GalleryScreen(hub, gallery, r::back, { r.open(Screen.Viewer(it)) }, ::download) { r.open(Screen.Transfer) }
+            Screen.Gallery -> GalleryScreen(hub, gallery, r::back, { r.open(Screen.Viewer(it)) }, ::download, { r.open(Screen.Transfer) }) { r.open(Screen.Calendar) }
+            Screen.Calendar -> CalendarScreen(hub, calendar, { keepPairs(it, prefs.pair) }, r::back, { days ->
+                gallery.query = gallery.query.copy(days = days); gallery.folder = null; calendar.picked = emptySet(); r.back()
+            }, ::download) { r.open(Screen.Transfer) }
+            Screen.Albums -> AlbumsScreen(hub, r::back, show)
             is Screen.Viewer -> ViewerScreen(hub, gallery, s.index, r::back, { download(listOf(it)) }, show)
             Screen.Transfer -> { val leave = { if (r.top == Screen.Transfer) r.back() }; TransferScreen(hub, leave, leave) { show(if (it.size == 1) it.first() else null) } }
             Screen.Settings -> SettingsScreen(hub, r::back)

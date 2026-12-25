@@ -18,7 +18,7 @@ class Bulk(private val pipe: UsbPipe) {
     var blocks = 128; private set
     private var tag = 1
     private val packet = pipe.packetSize
-    private val scratch = ByteArray(maxOf(CHUNK, packet))
+    private val csw = ByteArray(13)
     private val recent = ArrayDeque<String>()
 
     /** Cuántas unidades enseña la cámara. */
@@ -53,26 +53,24 @@ class Bulk(private val pipe: UsbPipe) {
 
         var status = -1
         while (got < len) {
-            // Nunca se pide menos de un paquete: si la cámara manda más de lo pedido, el puerto da error.
-            val whole = minOf(CHUNK, len - got) / packet * packet
-            val n = if (whole > 0) pipe.read(into!!, off + got, whole, TIMEOUT) else pipe.read(scratch, 0, packet, TIMEOUT)
+            // Se piden los bytes justos, como cualquier ordenador: hay quien, si se le pide de más, espera a llenarlo.
+            val n = pipe.read(into!!, off + got, minOf(CHUNK, len - got), TIMEOUT)
             if (n == -EPIPE) { pipe.clearHalt(true); break }
             if (n < 0) broken("data", n)
-            val from = if (whole > 0) into!! else scratch
-            // Hay quien se salta los datos y pasa directamente al estado.
-            if (n == 13) { status = state(from, if (whole > 0) off + got else 0, t); if (status >= 0) break }
-            if (whole == 0) scratch.copyInto(into!!, off + got, 0, minOf(n, len - got))
-            got += minOf(n, len - got)
+            // Y hay quien se salta los datos y pasa directamente al estado.
+            if (n == 13) { status = state(into, off + got, t); if (status >= 0) break }
+            got += n
             if (n == 0 || n % packet != 0) break
         }
         var stalls = 0
         var spare = 0
         while (status < 0) {
-            val n = pipe.read(scratch, 0, packet, TIMEOUT)
+            val n = pipe.read(csw, 0, 13, TIMEOUT)
             if (n == -EPIPE && stalls++ == 0) { pipe.clearHalt(true); continue }
+            // Si aquí llega más de la cuenta, quedaban datos por leer: los dos extremos se han descolocado.
             if (n < 0) broken("status", n)
-            if (n == 13) status = state(scratch, 0, t)
-            // Restos de una orden anterior: se vacían hasta dar con nuestro estado.
+            if (n == 13) status = state(csw, 0, t)
+            // El estado de una orden anterior que se quedó sin recoger: el nuestro viene detrás.
             if (status < 0 && ++spare > SPARE) broken("status", 0)
         }
         if (status == 2) broken("phase", 0)
@@ -113,7 +111,7 @@ class Bulk(private val pipe: UsbPipe) {
         /** Por encima de esto hay móviles que no encuentran memoria seguida y la lectura falla al instante. */
         const val CHUNK = 16 * 1024
         const val TIMEOUT = 10_000
-        const val SPARE = 1024
+        const val SPARE = 8
         val NAMES = mapOf(0x00 to "TEST UNIT READY", 0x03 to "REQUEST SENSE", 0x12 to "INQUIRY", 0x25 to "READ CAPACITY", 0x28 to "READ")
     }
 }

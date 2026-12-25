@@ -5,14 +5,19 @@ import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
+import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
+import app.alphareimagined.core.Album
 import app.alphareimagined.core.Kind
 import app.alphareimagined.core.Shot
 import app.alphareimagined.core.Told
+import app.alphareimagined.core.Trace
 import app.alphareimagined.core.say
+import java.io.File
 import java.io.OutputStream
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 /** Escribe en la galería. Un archivo a medias nunca llega a verse: se publica al terminar. */
@@ -30,10 +35,64 @@ class Saver(private val context: Context) {
         }
     }
 
-    fun open(shot: Shot, s: Settings): Pending {
-        val sub = if (s.dayFolders) shot.day.format(DateTimeFormatter.ISO_LOCAL_DATE) else null
+    /** Subcarpeta que le toca a una foto: la de su álbum, la de su día o ninguna. */
+    private fun sub(day: LocalDate, s: Settings, album: Album?) = album?.name ?: if (s.dayFolders) day.format(DateTimeFormatter.ISO_LOCAL_DATE) else null
+
+    fun open(shot: Shot, s: Settings, album: Album? = null): Pending {
+        val sub = sub(shot.day, s, album)
         val path = mediaPath(s.folder)
         return if (path != null) media(shot, if (sub == null) path else "$path/$sub") else tree(shot, Uri.parse(s.folder), sub)
+    }
+
+    /**
+     * Pone cada copia en la carpeta de su álbum. Solo mueve lo que está donde lo dejó la app: ni toca lo que hayas
+     * llevado a otro sitio desde la galería ni reordena lo antiguo por haber cambiado otro ajuste. [former] son los
+     * nombres de álbum que dejan de usarse. Devuelve las copias que han cambiado de dirección.
+     */
+    fun arrange(rows: List<Triple<String, String, Shot>>, s: Settings, former: Set<String>, album: (Shot) -> Album?): Map<String, String> {
+        val moved = HashMap<String, String>()
+        val names = former.mapTo(HashSet()) { it.lowercase() }
+        val base = mediaPath(s.folder)
+        fun target(shot: Shot, now: String): String? {
+            val to = album(shot)
+            // Sin álbum se queda donde esté, salvo que esté en la carpeta de uno que ya no existe.
+            if (to == null && now.lowercase() !in names) return null
+            return (sub(shot.day, s, to) ?: "").takeIf { !it.equals(now, true) || (it != now) }
+        }
+        if (base != null) {
+            val where = HashMap<String, String>()
+            for ((collection, list) in rows.map { Uri.parse(it.second) }.filter { it.authority == MediaStore.AUTHORITY }.groupBy { Uri.parse(it.toString().substringBeforeLast('/')) })
+                for (ids in list.map { ContentUris.parseId(it) }.chunked(400)) runCatching {
+                    cr.query(collection, arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.RELATIVE_PATH), "${MediaStore.MediaColumns._ID} IN (${ids.joinToString(",")})", null, null)
+                        ?.use { while (it.moveToNext()) where[ContentUris.withAppendedId(collection, it.getLong(0)).toString()] = it.getString(1).orEmpty().trim('/') }
+                }
+            for ((_, uri, shot) in rows) {
+                val now = where[uri]?.takeIf { it.equals(base, true) || it.startsWith("$base/", true) }?.drop(base.length)?.trim('/') ?: continue
+                val to = target(shot, now) ?: continue
+                runCatching { cr.update(Uri.parse(uri), ContentValues().apply { put(MediaStore.MediaColumns.RELATIVE_PATH, if (to.isEmpty()) "$base/" else "$base/$to/") }, null, null) }
+                    .onFailure { Trace.add("Not moved to $to: ${it.javaClass.simpleName} ${it.message}") }
+            }
+            // La carpeta del nombre anterior, si se ha quedado vacía. Con algo dentro, esto no hace nada.
+            for (n in former) runCatching { File(Environment.getExternalStorageDirectory(), "$base/$n").delete() }
+        } else runCatching {
+            val tree = Uri.parse(s.folder)
+            val rootId = DocumentsContract.getTreeDocumentId(tree)
+            val root = DocumentsContract.buildDocumentUriUsingTree(tree, rootId)
+            val dirs = HashMap<String, Uri?>()
+            for ((key, uri, shot) in rows) {
+                val u = Uri.parse(uri)
+                if (u.authority != tree.authority) continue
+                val id = DocumentsContract.getDocumentId(u)
+                if (!id.startsWith(rootId)) continue
+                val now = id.drop(rootId.length).trim('/').substringBeforeLast('/', "")
+                val to = target(shot, now) ?: continue
+                val dir = dirs.getOrPut(to) { if (to.isEmpty()) root else child(tree, root, to) ?: DocumentsContract.createDocument(cr, root, DocumentsContract.Document.MIME_TYPE_DIR, to) } ?: continue
+                runCatching {
+                    DocumentsContract.moveDocument(cr, DocumentsContract.buildDocumentUriUsingTree(tree, id), DocumentsContract.buildDocumentUriUsingTree(tree, id.substringBeforeLast('/')), dir)
+                }.onFailure { Trace.add("Not moved to $to: ${it.javaClass.simpleName} ${it.message}") }.getOrNull()?.let { moved[key] = it.toString() }
+            }
+        }
+        return moved
     }
 
     private fun media(shot: Shot, path: String): Pending {

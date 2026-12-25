@@ -93,7 +93,8 @@ private class Strict(private val images: List<RandomAccessFile>, private val f: 
         val d = data ?: csw ?: error("lectura sin nada pendiente")
         val packet = minOf(packetSize, d.size)
         if (len < packet) return OVERFLOW
-        val n = minOf(d.size, len / packetSize * packetSize)
+        assertTrue("se piden los bytes justos: $len de ${d.size}", len <= d.size || (f.terse && data == null))
+        val n = minOf(d.size, len)
         d.copyInto(into, off, 0, n)
         if (data != null) data = d.copyOfRange(n, d.size).takeIf { it.isNotEmpty() } else csw = null
         return n

@@ -146,7 +146,7 @@ class ProtocolTest {
         assertEquals(listOf(v, b, jpg, raw), select(all, metas, emptySet(), Query()))
         assertEquals(listOf(b), select(all, metas, emptySet(), Query(iso = setOf(IsoBand.MID))))
         assertEquals(listOf(v), select(all, metas, setOf(raw.key, jpg.key, b.key), Query(onlyNew = true)))
-        assertEquals(listOf(b), select(all, metas, emptySet(), Query(from = b.day, to = b.day)))
+        assertEquals(listOf(b), select(all, metas, emptySet(), Query(days = setOf(b.day))))
         assertEquals("sin dato, al final", listOf(jpg, b), select(all, metas, emptySet(), Query(sort = Sort.ISO, ascending = true)).take(2))
         assertEquals(listOf(say.lensUnknown), folders(all, metas, Group.LENS).takeLast(1).map { it.title })
         assertEquals(3, folders(all, metas, Group.DAY).size)

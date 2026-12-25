@@ -6,15 +6,14 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
 enum class Sort { DATE, NAME, SIZE, LENS, FOCAL, ISO }
-enum class Group { NONE, DAY, MONTH, LENS, PLACE, KIND }
+enum class Group { NONE, ALBUM, DAY, MONTH, LENS, PLACE, KIND }
 enum class IsoBand(val range: IntRange) { LOW(1..400), MID(401..1600), HIGH(1601..6400), EXTREME(6401..Int.MAX_VALUE) }
 enum class Shape { WIDE, TALL }
 
 data class Query(
     val kinds: Set<Kind> = emptySet(),
     val onlyNew: Boolean = false,
-    val from: LocalDate? = null,
-    val to: LocalDate? = null,
+    val days: Set<LocalDate> = emptySet(),
     val lenses: Set<String> = emptySet(),
     val places: Set<String> = emptySet(),
     val iso: Set<IsoBand> = emptySet(),
@@ -35,7 +34,7 @@ fun select(shots: List<Shot>, metas: Map<String, Meta>, saved: Set<String>, q: Q
         val m = metas[s.key]
         (q.kinds.isEmpty() || s.kind in q.kinds) &&
             (!q.onlyNew || s.key !in saved) &&
-            (q.from == null || !s.day.isBefore(q.from)) && (q.to == null || !s.day.isAfter(q.to)) &&
+            (q.days.isEmpty() || s.day in q.days) &&
             (q.lenses.isEmpty() || m?.lens in q.lenses) &&
             (q.places.isEmpty() || m?.place in q.places) &&
             (q.iso.isEmpty() || m?.iso?.let { i -> q.iso.any { i in it.range } } == true) &&
@@ -64,10 +63,11 @@ fun select(shots: List<Shot>, metas: Map<String, Meta>, saved: Set<String>, q: Q
     })
 }
 
-fun folders(shots: List<Shot>, metas: Map<String, Meta>, group: Group): List<Folder> {
+fun folders(shots: List<Shot>, metas: Map<String, Meta>, group: Group, shelves: Shelves = Shelves()): List<Folder> {
     fun by(f: (Shot) -> Pair<String, String>) = shots.groupBy(f).map { (k, v) -> Folder(k.first, k.second, v) }
     return when (group) {
         Group.NONE -> emptyList()
+        Group.ALBUM -> by { shelves.of(it).let { a -> (a?.id?.toString() ?: "") to (a?.name ?: say.noAlbum) } }.sortedBy { it.title.lowercase() }.sortedBy { it.id.isEmpty() }
         Group.DAY -> by { it.day.toString() to dayTitle(it.day) }
         Group.MONTH -> by { YearMonth.from(it.day).let { m -> m.toString() to monthTitle(m) } }
         Group.LENS -> by { (metas[it.key]?.lens ?: "").let { l -> l to l.ifEmpty { say.lensUnknown } } }.sortedByDescending { it.shots.size }.sortedBy { it.id.isEmpty() }
@@ -92,4 +92,18 @@ fun dayTitle(d: LocalDate, today: LocalDate = LocalDate.now()): String = when (C
 }
 
 fun monthTitle(m: YearMonth): String = m.atDay(1).write("MMMM yyyy")
+/** «Dec», «Dic». */
+fun monthName(m: YearMonth): String = m.atDay(1).write("LLL").take(3)
 fun shortDay(d: LocalDate, year: Boolean = true): String = d.write(if (year) "d MMM yyyy" else "d MMM")
+
+/** «24 Dec 2026», «24 to 26 Dec 2026» o «5 days». */
+fun daysText(days: Set<LocalDate>): String {
+    val a = days.min(); val b = days.max()
+    return when {
+        a == b -> shortDay(a)
+        ChronoUnit.DAYS.between(a, b) + 1 != days.size.toLong() -> say.days(days.size)
+        a.year == b.year && a.month == b.month -> say.range("${a.dayOfMonth}", shortDay(b))
+        a.year == b.year -> say.range(shortDay(a, year = false), shortDay(b))
+        else -> say.range(shortDay(a), shortDay(b))
+    }
+}

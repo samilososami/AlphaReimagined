@@ -1,5 +1,6 @@
 package app.alphareimagined.ui
 
+import androidx.compose.ui.graphics.vector.ImageVector
 import app.alphareimagined.core.say
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -47,17 +48,16 @@ import app.alphareimagined.core.monthTitle
 import java.time.LocalDate
 import java.time.YearMonth
 
-enum class Sheet { GROUP, FILTER, DATES }
+enum class Sheet { GROUP, FILTER }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GallerySheet(sheet: Sheet, st: GalleryState, shots: List<Shot>, metas: Map<String, Meta>, indexing: Count?, peek: Boolean, close: () -> Unit) {
     ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = tones.surface, contentColor = tones.ink,
-        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)) {
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
         when (sheet) {
             Sheet.GROUP -> GroupSheet(st.query.group) { st.query = st.query.copy(group = it); st.folder = null; close() }
             Sheet.FILTER -> FilterSheet(st.query, shots, metas, indexing, peek) { st.query = it }
-            Sheet.DATES -> DateSheet(st.query, shots, { a, b -> st.query = st.query.copy(from = a, to = b) }, close)
         }
     }
 }
@@ -68,6 +68,7 @@ fun GroupSheet(value: Group, pick: (Group) -> Unit) {
     Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
         T(say.groupTitle, Type.title, modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 10.dp))
         for (g in Group.entries) Row(Modifier.fillMaxWidth().clickable { pick(g) }.heightIn(min = 54.dp).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(iconOf(g), null, Modifier.padding(end = 16.dp).size(24.dp), tint = if (g == value) t.accentInk else t.soft)
             T(say.title(g), Type.label, if (g == value) t.accentInk else t.ink, Modifier.weight(1f))
             if (g == value) Icon(Icons.Check, null, tint = t.accentInk)
         }
@@ -76,8 +77,8 @@ fun GroupSheet(value: Group, pick: (Group) -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Block(title: String, content: @Composable () -> Unit) = Column(Modifier.padding(top = 20.dp)) {
-    T(title, Type.label, modifier = Modifier.padding(bottom = 10.dp))
+private fun Block(icon: ImageVector, title: String, content: @Composable () -> Unit) = Column(Modifier.padding(top = 22.dp)) {
+    Row(Modifier.padding(bottom = 10.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { Icon(icon, null, Modifier.size(20.dp), tint = tones.soft); T(title, Type.label) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
 }
 
@@ -94,15 +95,15 @@ fun FilterSheet(q: Query, shots: List<Shot>, metas: Map<String, Meta>, indexing:
         Row(verticalAlignment = Alignment.CenterVertically) {
             T(say.sortFilter, Type.title, modifier = Modifier.weight(1f))
         }
-        Block(say.sortBy) {
+        Block(Icons.Sort, say.sortBy) {
             for (s in Sort.entries) if (s.ordinal < 3 || mine.any { it.lens != null || it.iso != null }) Chip(say.title(s), q.sort == s, { set(q.copy(sort = s)) })
         }
         Segments(listOf(Triple(false, if (q.sort == Sort.DATE) say.newest else say.descending, null), Triple(true, if (q.sort == Sort.DATE) say.oldest else say.ascending, null)),
             q.ascending, { set(q.copy(ascending = it)) }, Modifier.padding(top = 12.dp))
-        Block(say.orientation) { for (s in Shape.entries) Chip(say.title(s), q.shape == s, { set(q.copy(shape = if (q.shape == s) null else s)) }) }
-        if (lenses.isNotEmpty()) Block(say.lens) { for ((l, n) in lenses) Chip("$l  $n", l in q.lenses, { set(q.copy(lenses = q.lenses.flip(l))) }) }
-        if (iso.isNotEmpty()) Block("ISO") { for (b in iso) Chip(say.title(b), b in q.iso, { set(q.copy(iso = q.iso.flip(b))) }) }
-        if (places.isNotEmpty()) Block(say.place) { for ((l, n) in places) Chip("$l  $n", l in q.places, { set(q.copy(places = q.places.flip(l))) }) }
+        Block(Icons.Image, say.orientation) { for (s in Shape.entries) Chip(say.title(s), q.shape == s, { set(q.copy(shape = if (q.shape == s) null else s)) }, icon = if (s == Shape.WIDE) Icons.Wide else Icons.Tall) }
+        if (lenses.isNotEmpty()) Block(Icons.Lens, say.lens) { for ((l, n) in lenses) Chip("$l  $n", l in q.lenses, { set(q.copy(lenses = q.lenses.flip(l))) }) }
+        if (iso.isNotEmpty()) Block(Icons.Iso, "ISO") { for (b in iso) Chip(say.title(b), b in q.iso, { set(q.copy(iso = q.iso.flip(b))) }) }
+        if (places.isNotEmpty()) Block(Icons.Place, say.place) { for ((l, n) in places) Chip("$l  $n", l in q.places, { set(q.copy(places = q.places.flip(l))) }) }
         val note = when {
             indexing != null -> say.indexingNote(indexing.done, indexing.total)
             !peek && lenses.isEmpty() -> say.noPeekNote
@@ -115,54 +116,7 @@ fun FilterSheet(q: Query, shots: List<Shot>, metas: Map<String, Meta>, indexing:
     }
 }
 
-/** Calendario de disparos: cuanto más oscuro el día, más fotos hiciste. */
-@Composable
-fun DateSheet(q: Query, shots: List<Shot>, set: (LocalDate?, LocalDate?) -> Unit, close: () -> Unit) {
-    val t = tones
-    val per = remember(shots) { shots.groupingBy { it.day }.eachCount() }
-    val months = remember(per) { per.keys.map { YearMonth.from(it) }.distinct().sortedDescending() }
-    val most = remember(per) { (per.values.maxOrNull() ?: 1).toFloat() }
-    fun tap(d: LocalDate) = when {
-        q.from == null || q.from != q.to -> set(d, d)
-        d == q.from -> set(null, null)
-        d.isBefore(q.from) -> set(d, q.from)
-        else -> set(q.from, d)
-    }
-    Column(Modifier.navigationBarsPadding()) {
-        Column(Modifier.padding(horizontal = 24.dp)) {
-            T(if (q.from == null) say.pickDays else rangeText(q), Type.title)
-            T(say.pickDaysNote, Type.small, t.soft, Modifier.padding(top = 4.dp, bottom = 12.dp))
-        }
-        LazyColumn(Modifier.weight(1f, fill = false).padding(horizontal = 18.dp)) {
-            items(months, { it.toString() }) { m ->
-                Column(Modifier.padding(bottom = 18.dp)) {
-                    T(monthTitle(m), Type.label, modifier = Modifier.padding(start = 6.dp, bottom = 8.dp))
-                    val lead = m.atDay(1).dayOfWeek.value - 1
-                    for (w in 0 until (lead + m.lengthOfMonth() + 6) / 7) Row {
-                        for (k in 0..6) {
-                            val n = w * 7 + k - lead + 1
-                            Box(Modifier.weight(1f).aspectRatio(1.12f).padding(2.dp), Alignment.Center) {
-                                if (n in 1..m.lengthOfMonth()) {
-                                    val d = m.atDay(n)
-                                    val c = per[d] ?: 0
-                                    val on = q.from != null && !d.isBefore(q.from) && !d.isAfter(q.to)
-                                    val r = kotlin.math.sqrt(c / most)
-                                    val heat = if (c == 0) 0f else if (r < .6f) .07f + .3f * r else .58f + .3f * (r - .6f)
-                                    Box(
-                                        Modifier.fillMaxWidth().aspectRatio(1.12f).clip(RoundedCornerShape(11.dp)).background(if (on) t.accent else t.ink.copy(alpha = heat))
-                                            .then(if (c > 0) Modifier.clickable { tap(d) } else Modifier).semantics { contentDescription = "$n, ${say.files(c)}" }, Alignment.Center,
-                                    ) { T("$n", Type.num.copy(textAlign = TextAlign.Center), if (on) t.onAccent else if (heat > .42f) t.bg else if (c > 0) t.ink else t.soft.copy(alpha = .6f)) }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(10.dp)) {
-            if (q.from != null) Quiet(say.allDays, { set(null, null); close() }, Modifier.weight(1f))
-            Primary(if (q.from == null) say.close else say.view(say.files(per.filterKeys { !it.isBefore(q.from) && !it.isAfter(q.to) }.values.sum())), close, Modifier.weight(1f))
-        }
-        Spacer(Modifier.size(4.dp))
-    }
+internal fun iconOf(g: Group): ImageVector = when (g) {
+    Group.NONE -> Icons.Grid; Group.ALBUM -> Icons.Folder; Group.DAY -> Icons.Day; Group.MONTH -> Icons.Month
+    Group.LENS -> Icons.Lens; Group.PLACE -> Icons.Place; Group.KIND -> Icons.Film
 }

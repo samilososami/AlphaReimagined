@@ -32,9 +32,18 @@ Proyecto personal, sin relación con Sony. La app sale en inglés y se puede cam
 Fuentes: guía de ayuda oficial de la ZV-E10 y los proyectos zv-e10-creators-app-patcher, alpha2go,
 SonyPhotoTransfer y libgphoto2. Aquí no hay código suyo.
 
+## Calendario y álbumes
+
+- **Calendario** por días, meses y años. Naranja, todo en el móvil; gris, una parte; blanco, nada. Tocar abre, mantener
+  selecciona y arrastrar amplía. Sincronizar descarga solo lo que falta.
+- **Actividad**: mapa de calor, día y mes más activos, racha más larga y horas a las que se dispara.
+- **Álbumes**: de días enteros (entran también las fotos que se hagan después) o de fotos sueltas. Cada uno es una
+  subcarpeta de la de la app. Al renombrar o eliminar un álbum las copias se mueven, nunca se borran.
+
 ## Estructura
 
 - `core/` protocolos, EXIF, cola de prioridades, filtros. Kotlin puro, con tests.
+- `core/Albums.kt` álbumes, recuento por días y rachas.
 - `core/Words.kt` todos los textos, en inglés y en español. Tono neutro, nunca en primera persona.
 - `cpp/usbfs.c` lecturas USB con su código de error, desbloqueo de extremos y reinicio del puerto: la API de Java no llega.
 - `link/` USB, Wi-Fi, y lectura de los QR y etiquetas NFC de la cámara.

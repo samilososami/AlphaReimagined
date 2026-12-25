@@ -61,8 +61,8 @@ fun rememberTick(): (strong: Boolean) -> Unit {
 }
 
 @Composable
-fun T(text: String, style: TextStyle = Type.body, color: Color = LocalContentColor.current, modifier: Modifier = Modifier, lines: Int = Int.MAX_VALUE) =
-    Text(text, modifier, color = color, style = style, maxLines = lines, overflow = TextOverflow.Ellipsis)
+fun T(text: String, style: TextStyle = Type.body, color: Color = LocalContentColor.current, modifier: Modifier = Modifier, lines: Int = Int.MAX_VALUE, softWrap: Boolean = true) =
+    Text(text, modifier, color = color, style = style, maxLines = lines, overflow = if (softWrap) TextOverflow.Ellipsis else TextOverflow.Visible, softWrap = softWrap)
 
 /** Se hunde un poco al pulsarlo, como un botón físico. */
 @Composable
@@ -107,7 +107,7 @@ fun Chip(text: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = Mo
     val bg by animateColorAsState(if (on) t.ink else t.raised, label = "chip")
     val fg by animateColorAsState(if (on) t.bg else t.ink, label = "chipText")
     Row(
-        modifier.clip(RoundedCornerShape(13.dp)).background(bg).press(onClick, role = Role.Checkbox).heightIn(min = 42.dp).padding(horizontal = 14.dp),
+        modifier.clip(RoundedCornerShape(12.dp)).background(bg).press(onClick, role = Role.Checkbox).heightIn(min = 42.dp).padding(horizontal = 14.dp),
         Arrangement.spacedBy(7.dp), Alignment.CenterVertically,
     ) {
         if (icon != null) Icon(icon, null, Modifier.size(18.dp), tint = fg)
@@ -136,13 +136,18 @@ fun Lever(on: Boolean) {
     })
 }
 
+/** Icono al principio de una fila, siempre en la misma columna. */
 @Composable
-fun SwitchRow(title: String, note: String?, on: Boolean, onChange: (Boolean) -> Unit) {
+internal fun Lead(icon: ImageVector?) { if (icon != null) Icon(icon, null, Modifier.padding(end = 16.dp).size(24.dp), tint = tones.soft) }
+
+@Composable
+fun SwitchRow(title: String, note: String?, on: Boolean, icon: ImageVector? = null, onChange: (Boolean) -> Unit) {
     val tick = rememberTick()
     Row(
         Modifier.fillMaxWidth().toggleable(on, role = Role.Switch) { tick(false); onChange(it) }.padding(horizontal = 18.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Lead(icon)
         Column(Modifier.weight(1f)) {
             T(title, Type.label)
             if (note != null) T(note, Type.small, tones.soft, Modifier.padding(top = 2.dp))
@@ -153,11 +158,12 @@ fun SwitchRow(title: String, note: String?, on: Boolean, onChange: (Boolean) -> 
 }
 
 @Composable
-fun Row2(title: String, note: String?, onClick: (() -> Unit)?, end: @Composable RowScope.() -> Unit = { Icon(Icons.Next, null, Modifier.size(20.dp), tint = tones.soft) }) {
+fun Row2(title: String, note: String?, onClick: (() -> Unit)?, icon: ImageVector? = null, end: @Composable RowScope.() -> Unit = { Icon(Icons.Next, null, Modifier.size(20.dp), tint = tones.soft) }) {
     Row(
         Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = 18.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Lead(icon)
         Column(Modifier.weight(1f)) {
             T(title, Type.label)
             if (note != null) T(note, Type.small, tones.soft, Modifier.padding(top = 2.dp))

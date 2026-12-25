@@ -145,7 +145,7 @@ class Transfers(private val hub: Hub) {
 
     private suspend fun copy(shot: Shot): String = withContext(Dispatchers.IO) {
         val pending = try {
-            hub.saver.open(shot, hub.prefs.now)
+            hub.saver.open(shot, hub.prefs.now, hub.shelves.value.of(shot))
         } catch (e: Exception) {
             throw SinkError(e)
         }

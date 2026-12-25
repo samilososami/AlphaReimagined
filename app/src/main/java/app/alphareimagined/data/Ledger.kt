@@ -4,19 +4,30 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.database.Cursor
+import app.alphareimagined.core.Album
 import app.alphareimagined.core.Meta
+import app.alphareimagined.core.Shelves
 import app.alphareimagined.core.Shot
+import java.time.LocalDate
 
 /** Memoria de la app: qué se ha guardado ya y qué metadatos conocemos de cada toma. */
-class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 1) {
+class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 2) {
     data class Saved(val key: String, val loose: String, val uri: String)
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE saved(key TEXT PRIMARY KEY, loose TEXT, uri TEXT, at INTEGER)")
         db.execSQL("CREATE TABLE meta(key TEXT PRIMARY KEY, lens TEXT, iso INTEGER, f REAL, exp REAL, focal REAL, lat REAL, lon REAL, orient INTEGER, place TEXT)")
+        albums(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) { if (from < 2) albums(db) }
+
+    private fun albums(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE album(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT)")
+        db.execSQL("CREATE TABLE album_shot(key TEXT PRIMARY KEY, album INTEGER)")
+        db.execSQL("CREATE TABLE album_day(day TEXT PRIMARY KEY, album INTEGER)")
+    }
 
     fun saved(): List<Saved> = readableDatabase.rawQuery("SELECT key, loose, uri FROM saved", null).use { c ->
         buildList { while (c.moveToNext()) add(Saved(c.getString(0), c.getString(1), c.getString(2))) }
@@ -39,6 +50,38 @@ class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 1)
     }
 
     fun forgetAll() { writableDatabase.delete("saved", null, null) }
+
+    /** Una copia ha cambiado de sitio y con ello de dirección. */
+    fun moved(key: String, uri: String) { writableDatabase.update("saved", ContentValues().apply { put("uri", uri) }, "key=?", arrayOf(key)) }
+
+    fun shelves(): Shelves = readableDatabase.run {
+        fun <T> rows(sql: String, f: (Cursor) -> T) = rawQuery(sql, null).use { c -> buildList { while (c.moveToNext()) add(f(c)) } }
+        Shelves(
+            rows("SELECT id, name FROM album ORDER BY name COLLATE NOCASE") { Album(it.getLong(0), it.getString(1)) },
+            rows("SELECT key, album FROM album_shot") { it.getString(0) to it.getLong(1) }.toMap(),
+            rows("SELECT day, album FROM album_day") { LocalDate.parse(it.getString(0)) to it.getLong(1) }.toMap(),
+        )
+    }
+
+    fun newAlbum(name: String): Long = writableDatabase.insert("album", null, ContentValues().apply { put("name", name) })
+    fun renameAlbum(id: Long, name: String) { writableDatabase.update("album", ContentValues().apply { put("name", name) }, "id=?", arrayOf("$id")) }
+    fun dropAlbum(id: Long) = writableDatabase.run {
+        delete("album", "id=?", arrayOf("$id")); delete("album_shot", "album=?", arrayOf("$id")); delete("album_day", "album=?", arrayOf("$id")); Unit
+    }
+
+    /** Días y fotos sueltas a un álbum. Lo que se dijo antes de fotos de esos días deja de valer. */
+    fun shelve(album: Long, keys: Collection<String>, days: Collection<LocalDate>, inDays: Collection<String> = emptyList()) = writableDatabase.run {
+        beginTransaction()
+        try {
+            for (k in inDays) delete("album_shot", "key=?", arrayOf(k))
+            for (k in keys) insertWithOnConflict("album_shot", null, ContentValues().apply { put("key", k); put("album", album) }, SQLiteDatabase.CONFLICT_REPLACE)
+            for (d in days) if (album == Shelves.NONE) delete("album_day", "day=?", arrayOf("$d"))
+            else insertWithOnConflict("album_day", null, ContentValues().apply { put("day", "$d"); put("album", album) }, SQLiteDatabase.CONFLICT_REPLACE)
+            setTransactionSuccessful()
+        } finally {
+            endTransaction()
+        }
+    }
 
     fun metas(): Map<String, Meta> = readableDatabase.rawQuery("SELECT * FROM meta", null).use { c ->
         fun d(i: Int) = if (c.isNull(i)) null else c.getDouble(i)
