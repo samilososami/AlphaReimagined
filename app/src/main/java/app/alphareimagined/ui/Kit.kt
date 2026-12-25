@@ -1,6 +1,9 @@
 package app.alphareimagined.ui
 
 import app.alphareimagined.core.say
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.SoundPool
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -29,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -43,6 +47,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -50,6 +55,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.alphareimagined.R
+import kotlin.random.Random
 
 val LocalHaptics = staticCompositionLocalOf { true }
 
@@ -58,6 +65,29 @@ fun rememberTick(): (strong: Boolean) -> Unit {
     val view = LocalView.current
     val on = LocalHaptics.current
     return remember(view, on) { { strong -> if (on) view.performHapticFeedback(if (strong) HapticFeedbackConstants.LONG_PRESS else HapticFeedbackConstants.CLOCK_TICK) } }
+}
+
+val LocalSounds = staticCompositionLocalOf { true }
+
+/** Clics de una pieza mecánica. Van por el canal del sistema: con el móvil en silencio, callan. */
+private class Clicks(context: Context) {
+    private val pool = SoundPool.Builder().setMaxStreams(4).setAudioAttributes(
+        AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(),
+    ).build()
+    private val notch = pool.load(context, R.raw.notch, 1)
+    private val tick = pool.load(context, R.raw.tick, 1)
+    /** Ni dos muescas suenan exactamente igual en una pieza de verdad. */
+    fun play(strong: Boolean) { pool.play(if (strong) notch else tick, 1f, 1f, if (strong) 1 else 0, 0, 1f + Random.nextFloat() * .06f - .03f) }
+    fun close() = pool.release()
+}
+
+@Composable
+fun rememberClick(): (strong: Boolean) -> Unit {
+    val context = LocalContext.current
+    val on = LocalSounds.current
+    val clicks = remember(on) { if (on) runCatching { Clicks(context.applicationContext) }.getOrNull() else null }
+    DisposableEffect(clicks) { onDispose { clicks?.close() } }
+    return remember(clicks) { { strong -> clicks?.play(strong) } }
 }
 
 @Composable

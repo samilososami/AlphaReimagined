@@ -323,6 +323,9 @@ interface Words {
     val themeDark: String
     val keepScreen: String
     val haptics: String
+    val sounds: String
+    val soundsNote: String
+    fun openSite(name: String): String
     val shareLogNote: String
     val clearPreviews: String
     val noPreviews: String
@@ -673,6 +676,9 @@ object English : Words {
     override val themeDark = "Dark"
     override val keepScreen = "Keep screen on while downloading"
     override val haptics = "Haptic feedback"
+    override val sounds = "Sounds"
+    override val soundsNote = "A soft click as you turn the quality ring. Stays quiet when the phone is muted."
+    override fun openSite(name: String) = "Open the website of $name"
     override val shareLogNote = "Technical record of the latest connections. Contains no passwords or photos."
     override val clearPreviews = "Clear previews"
     override val noPreviews = "No storage in use"
@@ -1016,6 +1022,9 @@ object Spanish : Words {
     override val themeDark = "Oscuro"
     override val keepScreen = "Pantalla encendida al descargar"
     override val haptics = "Respuesta háptica"
+    override val sounds = "Sonidos"
+    override val soundsNote = "Un clic suave al girar el anillo de calidad. Con el móvil en silencio, calla."
+    override fun openSite(name: String) = "Abrir la web de $name"
     override val shareLogNote = "Registro técnico de las últimas conexiones. No contiene contraseñas ni fotos."
     override val clearPreviews = "Borrar vistas previas"
     override val noPreviews = "No ocupan espacio"

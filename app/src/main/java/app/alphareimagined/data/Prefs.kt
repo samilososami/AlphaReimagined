@@ -28,6 +28,7 @@ data class Settings(
     val releaseWifi: Boolean = false,
     val keepScreen: Boolean = true,
     val haptics: Boolean = true,
+    val sounds: Boolean = true,
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val columns: Int = 3,
     /** Calidad de los JPG al guardarlos. 100 es el archivo original, sin tocar. */
@@ -70,6 +71,7 @@ class Prefs(context: Context) {
             putBoolean("release", s.releaseWifi)
             putBoolean("screen", s.keepScreen)
             putBoolean("haptics", s.haptics)
+            putBoolean("sounds", s.sounds)
             putString("theme", s.theme.name)
             putInt("columns", s.columns)
             putInt("quality", s.quality)
@@ -90,6 +92,7 @@ class Prefs(context: Context) {
         releaseWifi = p.getBoolean("release", false),
         keepScreen = p.getBoolean("screen", true),
         haptics = p.getBoolean("haptics", true),
+        sounds = p.getBoolean("sounds", true),
         theme = enum("theme", ThemeMode.SYSTEM),
         language = enum("language", Tongue.ENGLISH),
         usb = enum("usb", UsbAccess.AUTO),

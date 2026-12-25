@@ -323,6 +323,9 @@ private fun Gauge(n: Tally, marks: Int, step: Dp, height: Dp, rest: Color) {
     }
 }
 
+/** El dato pequeño, algo más suave que el número. En blanco sobre naranja, entero: ya va justo de contraste. */
+private fun quiet(ink: Color) = if (ink == Color.White) ink else ink.copy(alpha = .78f)
+
 private val DayNumber = Type.num.copy(fontSize = 16.sp, lineHeight = 18.sp, textAlign = TextAlign.Center)
 private val DayCount = Type.num.copy(fontSize = 11.sp, lineHeight = 12.sp, textAlign = TextAlign.Center)
 
@@ -341,7 +344,7 @@ private fun Month(m: YearMonth, all: Slot, per: Map<LocalDate, Tally>, st: Calen
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     T("$n", DayNumber, ink)
                     per[d]?.let {
-                        T(if (it.state == Tally.State.SOME) "${it.saved}/${it.total}" else "${it.total}", DayCount, ink.copy(alpha = .78f))
+                        T(if (it.state == Tally.State.SOME) "${it.saved}/${it.total}" else "${it.total}", DayCount, quiet(ink))
                         if (it.state == Tally.State.SOME) { Spacer(Modifier.height(2.dp)); Gauge(it, 11, 3.dp, 5.dp, ink.copy(alpha = .3f)) }
                     }
                 }
@@ -361,7 +364,7 @@ private fun Year(y: Int, all: Slot, months: Map<YearMonth, Slot>, st: CalendarSt
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     T(monthName(m), Type.label, ink)
                     if (s != null) {
-                        T(if (s.tally.state == Tally.State.SOME) "${say.number(s.tally.saved)}/${say.number(s.tally.total)}" else say.number(s.tally.total), Type.num.copy(fontSize = 13.sp), ink.copy(alpha = .78f))
+                        T(if (s.tally.state == Tally.State.SOME) "${say.number(s.tally.saved)}/${say.number(s.tally.total)}" else say.number(s.tally.total), Type.num.copy(fontSize = 13.sp), quiet(ink))
                         if (s.tally.state == Tally.State.SOME) { Spacer(Modifier.height(7.dp)); Gauge(s.tally, 21, 3.6.dp, 9.dp, ink.copy(alpha = .3f)) }
                     }
                 }
@@ -380,8 +383,8 @@ private fun YearCard(s: Slot, st: CalendarState, board: Board) =
             }
             Column(horizontalAlignment = Alignment.End) {
                 T(say.files(s.tally.total), Type.label, ink)
-                T(say.savedOf(s.tally.saved, s.tally.total), Type.small, ink.copy(alpha = .78f))
-                T(say.days(s.days.size), Type.small, ink.copy(alpha = .78f))
+                T(say.savedOf(s.tally.saved, s.tally.total), Type.small, quiet(ink))
+                T(say.days(s.days.size), Type.small, quiet(ink))
             }
         }
     }
