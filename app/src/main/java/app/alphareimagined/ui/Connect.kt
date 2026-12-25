@@ -81,7 +81,7 @@ fun MenuPath(steps: List<String>) {
     FlowRow(verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         steps.forEachIndexed { i, s ->
             val last = i == steps.lastIndex
-            Box(Modifier.clip(RoundedCornerShape(9.dp)).background(if (last) t.ink else t.raised).padding(horizontal = 10.dp, vertical = 6.dp)) {
+            Box(Modifier.clip(RoundedCornerShape(10.dp)).background(if (last) t.ink else t.raised).padding(horizontal = 10.dp, vertical = 6.dp)) {
                 T(s, Type.chip, if (last) t.bg else t.ink)
             }
             if (!last) Icon(Icons.Next, null, Modifier.padding(horizontal = 2.dp).size(16.dp), tint = t.soft)
@@ -92,7 +92,7 @@ fun MenuPath(steps: List<String>) {
 @Composable
 private fun Help(question: String, content: @Composable () -> Unit) {
     var open by rememberSaveable(question) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(tones.surface).animateContentSize()) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(tones.surface).animateContentSize()) {
         Row(Modifier.fillMaxWidth().press({ open = !open }, depth = 1f).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
             T(question, Type.label, modifier = Modifier.weight(1f))
             Icon(Icons.Down, null, Modifier.size(20.dp).rotate(if (open) 180f else 0f), tint = tones.soft)
@@ -233,7 +233,7 @@ fun WifiView(
             }
             Column(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp), Arrangement.spacedBy(16.dp)) {
                 Segments(listOf(Triple(WifiWay.QR, say.wayQr, Icons.Qr), Triple(WifiWay.NFC, "NFC", Icons.Nfc), Triple(WifiWay.SETTINGS, say.waySettings, Icons.Wifi)), way, setWay)
-                if (failed != null) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(t.raised).padding(18.dp), Arrangement.spacedBy(12.dp)) {
+                if (failed != null) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(t.raised).padding(18.dp), Arrangement.spacedBy(12.dp)) {
                     T(say.wifiFailed, Type.label)
                     T(failed.why, Type.small, t.soft)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -269,7 +269,7 @@ fun WifiView(
                     }
                     WifiWay.SETTINGS -> Primary(say.openWifi, openWifi, Modifier.fillMaxWidth(), Icons.Wifi)
                 }
-                if (cameras.isNotEmpty()) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(t.surface)) {
+                if (cameras.isNotEmpty()) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(t.surface)) {
                     for (c in cameras.take(3)) Row2(c.model, c.ssid, { connect(CamCode(c.ssid, c.password, c.model)) })
                 }
                 if (way != WifiWay.NFC) {

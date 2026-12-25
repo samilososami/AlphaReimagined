@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -55,6 +56,8 @@ import com.google.zxing.qrcode.QRCodeWriter
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -134,6 +137,9 @@ fun Modifier.heroHome(s: HeroState) = onGloballyPositioned { c -> s.top(c)?.let 
 /** Reserva sitio en las pantallas de conexión: va pegada arriba. */
 fun Modifier.heroTab(s: HeroState) = onGloballyPositioned { c -> s.top(c)?.let { s.tab = it } }
 
+/** true si el usuario ha quitado las animaciones en los ajustes del móvil. */
+private suspend fun still() = currentCoroutineContext()[MotionDurationScale]?.scaleFactor == 0f
+
 private const val SPIN = 1050
 private const val CRANE = 1000
 
@@ -186,8 +192,9 @@ fun Hero(s: HeroState, pose: Pose, connected: Boolean, visible: Boolean, modifie
                 if (connected) {
                     s.cable.animateTo(2f, tween((560 * (2 - s.cable.value)).toInt().coerceAtLeast(1), easing = Ease))
                     s.extra.animateTo(1f, tween(300))
+                    if (still()) { s.loop.snapTo(.5f); awaitCancellation() }
                     while (true) { s.loop.snapTo(0f); s.loop.animateTo(1f, tween(1500, easing = LinearEasing)) }
-                } else while (true) {
+                } else if (still()) { s.cable.snapTo(2f); awaitCancellation() } else while (true) {
                     // Esperando el cable de verdad, este enseña cómo va.
                     s.extra.animateTo(0f, tween(200))
                     s.cable.animateTo(2f, tween(760, easing = Ease))
@@ -205,6 +212,7 @@ fun Hero(s: HeroState, pose: Pose, connected: Boolean, visible: Boolean, modifie
                 launch { reel.ahead((0..reel.turns).map(reel::turn)) }
                 if (s.back.value < 1f) s.back.animateTo(1f, tween((SPIN * (1 - s.back.value)).toInt(), easing = LinearEasing))
                 s.loop.snapTo(0f); s.extra.snapTo(1f)
+                if (still()) { s.loop.snapTo(.6f); awaitCancellation() }
                 while (true) { s.loop.snapTo(0f); s.loop.animateTo(1f, tween(4400, easing = LinearEasing)) }
             }
         }

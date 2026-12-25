@@ -1,5 +1,7 @@
 package app.alphareimagined.ui
 
+import app.alphareimagined.core.daysText
+import app.alphareimagined.core.Album
 import app.alphareimagined.core.say
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
@@ -70,7 +72,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -114,7 +115,7 @@ class GalleryState {
 }
 
 @Composable
-fun GalleryScreen(hub: Hub, st: GalleryState, back: () -> Unit, view: (Int) -> Unit, download: (List<Shot>) -> Unit, openTransfer: () -> Unit) {
+fun GalleryScreen(hub: Hub, st: GalleryState, back: () -> Unit, view: (Int) -> Unit, download: (List<Shot>) -> Unit, openTransfer: () -> Unit, openCalendar: () -> Unit) {
     val t = tones
     val shots by hub.shots.collectAsStateWithLifecycle()
     val metas by hub.metas.collectAsStateWithLifecycle()
@@ -125,13 +126,14 @@ fun GalleryScreen(hub: Hub, st: GalleryState, back: () -> Unit, view: (Int) -> U
     val settings by hub.prefs.flow.collectAsStateWithLifecycle()
     val trouble by hub.trouble.collectAsStateWithLifecycle()
     val notice by hub.notice.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    LaunchedEffect(notice) { notice?.let { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_LONG).show(); hub.noticeSeen() } }
+    val shelves by hub.shelves.collectAsStateWithLifecycle()
     var sheet by remember { mutableStateOf<Sheet?>(null) }
+    var shelving by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Album?>(null) }
     val q = st.query
 
     val list by produceState(emptyList<Shot>(), shots, metas, saved, q) { value = withContext(Dispatchers.Default) { select(shots, metas, saved.keys, q) } }
-    val dirs by produceState(emptyList<Folder>(), list, metas, q.group) { value = withContext(Dispatchers.Default) { folders(list, metas, q.group) } }
+    val dirs by produceState(emptyList<Folder>(), list, metas, q.group, shelves) { value = withContext(Dispatchers.Default) { folders(list, metas, q.group, shelves) } }
     val open = dirs.firstOrNull { it.id == st.folder }
     val showing = if (q.group == Group.NONE) list else open?.shots.orEmpty()
     st.visible = showing
@@ -154,19 +156,24 @@ fun GalleryScreen(hub: Hub, st: GalleryState, back: () -> Unit, view: (Int) -> U
                     T(open?.title ?: modelOf(phase), Type.head, lines = 1)
                     T(subtitle(phase, reading, indexing, open?.shots?.size ?: list.size), Type.small, t.soft, lines = 1)
                 }
-                IconBtn(Icons.Calendar, say.filterDate, { sheet = Sheet.DATES }, tint = if (q.from != null) t.accentInk else t.ink)
+                IconBtn(Icons.Calendar, say.calendar, openCalendar, tint = if (q.days.isNotEmpty()) t.accentInk else t.ink)
                 IconBtn(Icons.Filter, say.sortFilter, { sheet = Sheet.FILTER }, tint = if (q.narrowed || q.sort != Sort.DATE || q.ascending) t.accentInk else t.ink)
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
-                Chip(if (q.group == Group.NONE) say.folders else say.title(q.group), q.group != Group.NONE, { sheet = Sheet.GROUP }, icon = Icons.Folder)
+                Chip(if (q.group == Group.NONE) say.folders else say.title(q.group), q.group != Group.NONE, { sheet = Sheet.GROUP }, icon = if (q.group == Group.NONE) Icons.Folder else iconOf(q.group))
                 Chip(say.notDownloaded, q.onlyNew, { st.query = q.copy(onlyNew = !q.onlyNew) })
                 for (k in listOf(Kind.JPEG, Kind.RAW, Kind.VIDEO)) if (shots.any { it.kind == k })
                     Chip(say.title(k), k in q.kinds, { st.query = q.copy(kinds = if (k in q.kinds) q.kinds - k else q.kinds + k) })
-                if (q.from != null) Chip(rangeText(q), true, { st.query = q.copy(from = null, to = null) }, trailing = Icons.Close)
+                if (q.days.isNotEmpty()) Chip(daysText(q.days), true, { st.query = q.copy(days = emptySet()) }, trailing = Icons.Close)
                 q.shape?.let { Chip(say.title(it), true, { st.query = q.copy(shape = null) }, trailing = Icons.Close) }
                 q.lenses.forEach { l -> Chip(l, true, { st.query = q.copy(lenses = q.lenses - l) }, trailing = Icons.Close) }
                 q.places.forEach { l -> Chip(l, true, { st.query = q.copy(places = q.places - l) }, trailing = Icons.Close) }
                 q.iso.forEach { l -> Chip("ISO ${say.title(l).lowercase()}", true, { st.query = q.copy(iso = q.iso - l) }, trailing = Icons.Close) }
+            }
+            notice?.let { n ->
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(t.raised).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    T(n, Type.small, modifier = Modifier.weight(1f).padding(vertical = 12.dp)); IconBtn(Icons.Close, say.close, hub::noticeSeen)
+                }
             }
             if (phase is Phase.Lost || phase is Phase.Connecting) LostBar(phase, hub::retry)
             else if (hub.source?.pickedOnly == true && reading == null) PickedBar(hub::wholeCard)
@@ -174,7 +181,7 @@ fun GalleryScreen(hub: Hub, st: GalleryState, back: () -> Unit, view: (Int) -> U
             Box(Modifier.weight(1f)) {
                 when {
                     list.isEmpty() -> Empty(reading, shots.isEmpty(), usb, trouble, hub::rescan) { st.query = Query(group = q.group, sort = q.sort, ascending = q.ascending) }
-                    q.group != Group.NONE && open == null -> FolderGrid(hub, dirs, sharp, saved, st) { st.folder = it }
+                    q.group != Group.NONE && open == null -> FolderGrid(hub, dirs, sharp, saved, if (q.group == Group.ALBUM) { id -> shelves.albums.firstOrNull { "${it.id}" == id }?.let { a -> { editing = a } } } else { _ -> null }) { st.folder = it }
                     else -> ShotGrid(hub, showing, st, saved, sharp, settings.columns, q.sort == Sort.DATE && q.group != Group.DAY,
                         { hub.prefs.update { s -> s.copy(columns = it) } }, { view(it) })
                 }
@@ -184,22 +191,28 @@ fun GalleryScreen(hub: Hub, st: GalleryState, back: () -> Unit, view: (Int) -> U
             if (busy) TransferPill(hub, openTransfer)
             val n = if (chosen.isNotEmpty()) chosen else if (st.folder != null) keepPairs(showing.filter { it.key !in saved }, settings.pair) else fresh
             AnimatedVisibility(online && !busy && (chosen.isNotEmpty() || (n.isNotEmpty() && reading == null)), enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(t.surface).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(t.surface).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (chosen.isNotEmpty()) IconBtn(Icons.Close, say.clearSelection, { st.picked = emptySet() })
                     Column(Modifier.weight(1f).padding(start = if (chosen.isEmpty()) 14.dp else 2.dp)) {
                         T(if (chosen.isNotEmpty()) say.picked(chosen.size) else say.pending(n.size), Type.label, lines = 1)
                         val size = n.sumOf { it.size }
                         if (size > 0) T(sizeText(size), Type.small, t.soft)
                     }
+                    if (chosen.isNotEmpty()) IconBtn(Icons.Album, say.addToAlbum, { shelving = true }, Modifier.padding(end = 4.dp))
                     Primary(if (chosen.isEmpty()) say.downloadAll else say.download, { download(n); st.picked = emptySet() }, icon = Icons.Download)
                 }
             }
         }
     }
+    if (shelving) {
+        val picked = remember(st.picked, shots) { shots.filter { it.key in st.picked } }
+        AlbumSheet(shelves, picked.mapNotNullTo(HashSet(), shelves::of), days = false, { shelving = false }) { id, name -> hub.addToAlbum(id, name, st.picked, emptySet()); st.picked = emptySet() }
+    }
+    editing?.let { a -> EditAlbumSheet(a, shelves, { editing = null }, { hub.renameAlbum(a, it) }) { hub.dropAlbum(a) } }
     sheet?.let { s -> GallerySheet(s, st, shots, metas, indexing, sharp, { sheet = null }) }
 }
 
-private fun keepPairs(l: List<Shot>, m: PairMode) = pairing(l, when (m) { PairMode.BOTH -> null; PairMode.JPEG -> Kind.JPEG; PairMode.RAW -> Kind.RAW })
+internal fun keepPairs(l: List<Shot>, m: PairMode) = pairing(l, when (m) { PairMode.BOTH -> null; PairMode.JPEG -> Kind.JPEG; PairMode.RAW -> Kind.RAW })
 
 private fun modelOf(p: Phase) = when (p) { is Phase.Online -> p.model; is Phase.Lost -> p.model; else -> say.card }
 
@@ -209,16 +222,6 @@ private fun subtitle(p: Phase, r: Count?, i: Count?, n: Int) = when {
     i != null -> say.indexing(say.files(n), 100 * i.done / i.total.coerceAtLeast(1))
     p is Phase.Online -> say.over(say.files(n), p.link == Link.USB)
     else -> say.files(n)
-}
-
-fun rangeText(q: Query): String {
-    val a = q.from!!; val b = q.to!!
-    return when {
-        a == b -> shortDay(a)
-        a.year == b.year && a.month == b.month -> say.range("${a.dayOfMonth}", shortDay(b))
-        a.year == b.year -> say.range(shortDay(a, year = false), shortDay(b))
-        else -> say.range(shortDay(a), shortDay(b))
-    }
 }
 
 @Composable
@@ -260,7 +263,7 @@ fun TransferPill(hub: Hub, onClick: () -> Unit) {
     val t = tones
     val now by hub.transfers.flow.collectAsStateWithLifecycle()
     val tr = now ?: return
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(t.ink).press(onClick).height(58.dp).padding(horizontal = 18.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(t.ink).press(onClick).height(58.dp).padding(horizontal = 18.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         AlphaLoader(Modifier.size(28.dp))
         T(if (tr.state == Transfer.State.RECONNECTING) say.reconnecting else say.of(tr.index + 1, tr.items.size), Type.num.copy(fontSize = Type.label.fontSize), t.bg, Modifier.weight(1f))
         T("${(tr.fraction * 100).toInt()} %", Type.num.copy(fontSize = Type.label.fontSize), t.bg)
@@ -469,7 +472,7 @@ private fun Scrubber(grid: LazyGridState, count: Int, height: Int, go: (Int) -> 
 }
 
 @Composable
-private fun FolderGrid(hub: Hub, dirs: List<Folder>, sharp: Boolean, saved: Map<String, String>, st: GalleryState, open: (String) -> Unit) {
+private fun FolderGrid(hub: Hub, dirs: List<Folder>, sharp: Boolean, saved: Map<String, String>, edit: (String) -> (() -> Unit)?, open: (String) -> Unit) {
     val t = tones
     LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 190.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -478,13 +481,15 @@ private fun FolderGrid(hub: Hub, dirs: List<Folder>, sharp: Boolean, saved: Map<
             Column(Modifier.animateItem().press({ open(d.id) })) {
                 // Tres copias apiladas, la primera arriba.
                 Box(Modifier.fillMaxWidth().aspectRatio(1.08f), Alignment.Center) {
-                    d.shots.take(3).withIndex().reversed().forEach { (i, s) ->
-                        Box(Modifier.fillMaxSize(.84f).graphicsLayer { rotationZ = i * (if (i % 2 == 0) -4f else 5f); translationX = i * 5.dp.toPx() * (if (i % 2 == 0) -1 else 1); shadowElevation = 3.dp.toPx(); shape = RoundedCornerShape(12.dp); clip = true }
-                            .background(t.raised).padding(5.dp).clip(RoundedCornerShape(8.dp)).background(t.surface)) { ShotImage(hub, s, sharp, Modifier.fillMaxSize()) }
-                    }
+                    Pile(d.shots) { s, m -> ShotImage(hub, s, sharp, m) }
                 }
-                T(d.title, Type.label, modifier = Modifier.padding(start = 6.dp, top = 8.dp), lines = 2)
-                T(if (fresh == 0) say.allSaved(say.files(d.shots.size)) else if (fresh == d.shots.size) say.files(fresh) else say.someNew(fresh, d.shots.size), Type.small, t.soft, Modifier.padding(start = 6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).padding(start = 6.dp, top = 8.dp)) {
+                        T(d.title, Type.label, lines = 2)
+                        T(if (fresh == 0) say.allSaved(say.files(d.shots.size)) else if (fresh == d.shots.size) say.files(fresh) else say.someNew(fresh, d.shots.size), Type.small, t.soft)
+                    }
+                    edit(d.id)?.let { IconBtn(Icons.Pencil, say.renameAlbum + ", " + d.title, it, tint = t.soft) }
+                }
             }
         }
     }

@@ -95,7 +95,9 @@ fun HomeView(live: Phase.Online?, count: Int, hero: HeroState, open: (Screen) ->
                 Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(t.surface).press(showAlbum).height(54.dp).padding(horizontal = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                T(say.inGallery(count), Type.chip, modifier = Modifier.weight(1f))
+                Lead(Icons.Folder)
+                T(say.albums, Type.label, modifier = Modifier.weight(1f))
+                T(say.onPhone(say.files(count)), Type.small, t.soft, Modifier.padding(end = 8.dp))
                 Icon(Icons.Next, null, Modifier.size(18.dp), tint = t.soft)
             }
         }
@@ -105,7 +107,7 @@ fun HomeView(live: Phase.Online?, count: Int, hero: HeroState, open: (Screen) ->
 @Composable
 private fun Tile(title: String, note: String, image: Int, modifier: Modifier, onClick: () -> Unit) {
     val t = tones
-    Column(modifier.clip(RoundedCornerShape(26.dp)).background(t.raised).press(onClick)) {
+    Column(modifier.clip(RoundedCornerShape(22.dp)).background(t.raised).press(onClick)) {
         Column(Modifier.padding(start = 18.dp, top = 16.dp)) {
             T(title, Type.head)
             T(note, Type.small, t.soft, Modifier.padding(top = 1.dp))

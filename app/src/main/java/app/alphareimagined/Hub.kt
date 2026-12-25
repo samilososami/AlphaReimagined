@@ -7,7 +7,12 @@ import android.location.Geocoder
 import android.net.Uri
 import android.os.Build
 import android.os.storage.StorageVolume
+import app.alphareimagined.core.Album
 import app.alphareimagined.core.CameraSource
+import app.alphareimagined.core.Shelves
+import app.alphareimagined.core.shotOf
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import app.alphareimagined.core.DiskSource
 import app.alphareimagined.core.DlnaSource
 import app.alphareimagined.core.Exif
@@ -38,6 +43,7 @@ import app.alphareimagined.link.CamCode
 import app.alphareimagined.link.Mounts
 import app.alphareimagined.link.UsbLink
 import app.alphareimagined.link.WifiLink
+import app.alphareimagined.ui.Stack
 import java.io.File
 import java.io.IOException
 import java.time.LocalDate
@@ -109,6 +115,10 @@ class Hub(val app: Application) {
     private val _total = MutableStateFlow(0)
     val savedCount: StateFlow<Int> = _total
 
+    private val _shelves = MutableStateFlow(Shelves())
+    /** Los álbumes y lo que va en cada uno. */
+    val shelves: StateFlow<Shelves> = _shelves
+
     @Volatile var source: CameraSource? = null; private set
     private var session: Job? = null
     private var connecting: Job? = null
@@ -117,6 +127,7 @@ class Hub(val app: Application) {
 
     init {
         scope.launch(Dispatchers.IO) {
+            _shelves.value = ledger.shelves()
             _metas.value = ledger.metas()
             _total.value = ledger.saved().size
         }
@@ -284,14 +295,14 @@ class Hub(val app: Application) {
      * Prueba los tres caminos que se conocen: la sesión de transferencia de Sony, una sesión PTP corriente
      * y el DLNA de las antiguas. El Wi-Fi suele estar listo antes que el servicio, así que insiste.
      */
-    internal suspend fun openHost(host: String): CameraSource = withContext(Dispatchers.IO) {
+    internal suspend fun openHost(host: String, port: Int = PtpIpTransport.PORT): CameraSource = withContext(Dispatchers.IO) {
         val until = System.currentTimeMillis() + 40_000
         var refused: RefusedError? = null
         var closed: NoStoreError? = null
         var modern = false
         while (System.currentTimeMillis() < until) {
             for (contents in if (closed == null) listOf(true, false) else listOf(false)) try {
-                return@withContext PtpSource.open(Link.WIFI, PtpIpTransport(host, timeoutMs = 2500), contents)
+                return@withContext PtpSource.open(Link.WIFI, PtpIpTransport(host, port, timeoutMs = 2500), contents)
             } catch (e: NoStoreError) {
                 // Ha hablado con nosotros sin enseñar la tarjeta: queda probar la otra forma de entrar.
                 if (closed == null) closed = e
@@ -480,6 +491,55 @@ class Hub(val app: Application) {
         ledger.remember(shot, uri)
         _saved.value = _saved.value + (shot.key to uri)
         _total.value += 1
+    }
+
+    // Álbumes
+
+    private val tidy = Mutex()
+
+    /** Cambia los álbumes con [change] y, después, lleva las copias del móvil a su carpeta. */
+    private fun shelve(former: Set<String> = emptySet(), change: () -> Unit) {
+        scope.launch(Dispatchers.IO) {
+            tidy.withLock {
+                change()
+                _shelves.value = ledger.shelves()
+                val now = _shelves.value
+                val rows = ledger.saved().mapNotNull { r -> shotOf(r.key)?.let { Triple(r.key, r.uri, it) } }
+                val moved = saver.arrange(rows, prefs.now, former, now::of)
+                if (moved.isNotEmpty()) {
+                    moved.forEach { (k, u) -> ledger.moved(k, u) }
+                    _saved.value = _saved.value.mapValues { (k, u) -> moved[k] ?: u }
+                }
+            }
+        }
+    }
+
+    /** Con el nombre de otro que ya existe, se usa ese. */
+    private fun albumCalled(name: String): Long = _shelves.value.albums.firstOrNull { it.name.equals(name, true) }?.id ?: ledger.newAlbum(name)
+
+    /** Fotos sueltas y días enteros a un álbum, existente ([album]) o nuevo ([name]). Sin ninguno de los dos, fuera de cualquier álbum. */
+    fun addToAlbum(album: Long?, name: String?, keys: Set<String>, days: Set<LocalDate>) = shelve {
+        val clean = name?.let(Shelves::clean)
+        val id = album ?: clean?.let(::albumCalled) ?: Shelves.NONE
+        ledger.shelve(id, keys, days, if (days.isEmpty()) emptyList() else _shots.value.filter { it.day in days }.map { it.key })
+    }
+
+    fun renameAlbum(a: Album, name: String) {
+        val clean = Shelves.clean(name) ?: return
+        if (clean == a.name || _shelves.value.albums.any { it.id != a.id && it.name.equals(clean, true) }) return
+        shelve(setOf(a.name)) { ledger.renameAlbum(a.id, clean) }
+    }
+
+    /** Deshace el álbum. Las fotos vuelven a la carpeta principal. */
+    fun dropAlbum(a: Album) = shelve(setOf(a.name)) { ledger.dropAlbum(a.id) }
+
+    /** Lo que hay en el móvil, por álbumes. Lo más reciente, delante. */
+    suspend fun stacks(): List<Stack> = withContext(Dispatchers.IO) {
+        val now = _shelves.value
+        val rows = ledger.saved()
+        val alive = saver.existing(rows.map { it.uri })
+        val by = rows.filter { it.uri in alive }.mapNotNull { r -> shotOf(r.key)?.let { it to r.uri } }.sortedByDescending { it.first.takenAt }.groupBy({ now.of(it.first)?.id }, { it.second })
+        listOfNotNull(by[null]?.let { Stack(null, it) }) + now.albums.map { Stack(it, by[it.id].orEmpty()) }
     }
 
     fun forgetSaved() {

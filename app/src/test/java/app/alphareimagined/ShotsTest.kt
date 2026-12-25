@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import app.alphareimagined.core.*
@@ -80,8 +81,48 @@ class ShotsTest {
     private fun month(): List<Shot> = (1..23).flatMap { d ->
         List(if (d % 4 == 0) 0 else (d * 7) % 23) { i -> item.copy(handle = d * 100 + i, name = "D$d$i.JPG", takenAt = LocalDate.of(2026, 12, d).atTime(12, i).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()) }
     }
-    @Test fun calendario() = shoot("dates", 500) { DateSheet(Query(from = LocalDate.of(2026, 12, 9), to = LocalDate.of(2026, 12, 14)), month(), { _, _ -> }, {}) }
     @Test fun filtros() = shoot("filter", 500, true) {
         val m = month(); FilterSheet(Query(sort = Sort.DATE, lenses = setOf("E 11mm F1.8")), m, m.withIndex().associate { (i, s) -> s.key to Meta(lens = if (i % 3 == 0) "E 11mm F1.8" else "E PZ 16-50mm F3.5-5.6 OSS", iso = 100 shl (i % 7)) }, null, true) {}
     }
+
+    // Dos años de disparos con sus rachas, sus viajes y sus meses flojos.
+    private val today = LocalDate.now()
+    private val per: Map<LocalDate, Tally> = java.util.Random(7).let { r ->
+        (0..640).mapNotNull { k ->
+            val d = today.minusDays(k.toLong()); val trip = k / 23 % 5 == 1
+            if (r.nextInt(100) > (if (trip) 82 else if (d.dayOfWeek.value > 5) 55 else 22)) return@mapNotNull null
+            val n = 1 + (r.nextInt(if (trip) 150 else 40) * r.nextDouble()).toInt()
+            val saved = when { k < 9 -> 0; k % 11 == 3 -> n / 3; k > 60 || k % 3 != 0 -> n; else -> 0 }
+            d to Tally(n, saved, (n - saved) * 11_400_000L)
+        }.toMap()
+    }
+    private val taken: List<Shot> = java.util.Random(3).let { r -> per.entries.sortedByDescending { it.key }.flatMap { (d, n) ->
+        List(n.total) { i -> Shot(d.dayOfYear * 7 + i, "D$d$i.JPG", 11_400_000, 6000, 4000, d.atTime(((17.5 + r.nextGaussian() * 3.6).toInt() + 24) % 24, i % 60).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(), Kind.JPEG) }
+    } }
+    private val pictures by lazy { System.getenv("CARD")?.let { c -> File(c).listFiles()!!.filter { it.extension == "JPG" }.sorted().take(30).map { BitmapFactory.decodeFile(it.path, BitmapFactory.Options().apply { inSampleSize = 8 }).asImageBitmap() } }.orEmpty() }
+    private val shelves = Shelves(listOf(Album(1, "Lisboa"), Album(2, "Street"), Album(3, "Studio")), emptyMap(), per.keys.sortedDescending().slice(2..6).associateWith { 1L })
+    private fun calendar(name: String, view: CalView, dark: Boolean = false, picked: Int = 0) = shoot(name, 700, dark) {
+        CalendarView(taken, per, shelves, CalendarState(view).apply { this.picked = per.keys.sortedDescending().slice(1..picked).toSet() }, true, { s, m -> pictures.getOrNull(s.handle % 30)?.let { androidx.compose.foundation.Image(it, null, m, contentScale = androidx.compose.ui.layout.ContentScale.Crop) } }, {}, {}, {}, {})
+    }
+    @Test fun calDias() = calendar("cal_days", CalView.DAYS)
+    @Test fun calDiasElegidos() { speak(Tongue.SPANISH); calendar("cal_pick_es_d", CalView.DAYS, true, 6) }
+    @Test fun calMeses() = calendar("cal_months", CalView.MONTHS)
+    @Test fun calMesesOscuro() = calendar("cal_months_d", CalView.MONTHS, true)
+    @Test fun calAnos() = calendar("cal_years", CalView.YEARS)
+    @Test fun calActividad() = calendar("cal_act", CalView.ACTIVITY)
+    @Test fun calActividadOscuro() { speak(Tongue.SPANISH); calendar("cal_act_es_d", CalView.ACTIVITY, true) }
+    @Composable private fun picture(s: Shot, m: Modifier) { pictures.getOrNull(s.handle % 30)?.let { androidx.compose.foundation.Image(it, null, m, contentScale = androidx.compose.ui.layout.ContentScale.Crop) } }
+    private fun activity(name: String, dark: Boolean, byMonth: Boolean) { org.robolectric.RuntimeEnvironment.setQualifiers("+h1240dp"); shoot(name, 900, dark) { Activity(taken, per, { s, m -> picture(s, m) }, {}, byMonth) } }
+    @Test fun actividadEntera() = activity("act_all", false, true)
+    @Test fun actividadEnteraOscura() { speak(Tongue.SPANISH); activity("act_all_es_d", true, false) }
+    // Con la letra grande de los ajustes de accesibilidad.
+    private fun big() = org.robolectric.RuntimeEnvironment.setFontScale(1.3f)
+    @Test fun grandeCalendario() { big(); speak(Tongue.SPANISH); calendar("big_cal", CalView.DAYS, false, 3) }
+    @Test fun grandeMeses() { big(); calendar("big_months", CalView.MONTHS) }
+    @Test fun grandeInicio() { big(); stage("big_home", 600, Pose.HOME) { HomeView(null, 318, it, {}, {}) } }
+    @Test fun grandeActividad() { big(); speak(Tongue.SPANISH); calendar("big_act", CalView.ACTIVITY) }
+    @Test fun agrupar() = shoot("group", 500) { GroupSheet(Group.ALBUM) {} }
+    @Test fun albumElegir() = shoot("album_pick", 500) { androidx.compose.foundation.layout.Column { AlbumChoice(shelves, setOf(shelves.albums[0]), true) { _, _ -> } } }
+    @Test fun albumEditar() = shoot("album_edit", 500, true) { androidx.compose.foundation.layout.Column { AlbumEditor(shelves.albums[0], shelves, {}) {} } }
+    @Test fun albumes() = shoot("albums", 500) { AlbumsView(listOf(Stack(null, List(214) { "" }), Stack(shelves.albums[0], List(87) { "" }), Stack(shelves.albums[1], List(31) { "" }), Stack(shelves.albums[2], emptyList())), shelves, {}, {}, {}) {} }
 }

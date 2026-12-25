@@ -45,6 +45,7 @@ interface Words {
     val cableNote: String
     val wifiNote: String
     fun inGallery(n: Int): String
+    fun onPhone(files: String): String
 
     // Cable
     val cardFailed: String
@@ -113,7 +114,6 @@ interface Words {
 
     // Galería
     val card: String
-    val filterDate: String
     val sortFilter: String
     val folders: String
     val notDownloaded: String
@@ -166,10 +166,6 @@ interface Words {
     val noPeekNote: String
     val somePeekNote: String
     val noPlaceNote: String
-    val pickDays: String
-    val pickDaysNote: String
-    val allDays: String
-    fun view(files: String): String
     fun title(s: Sort): String
     fun title(g: Group): String
     fun title(b: IsoBand): String
@@ -181,6 +177,60 @@ interface Words {
     val yesterday: String
     val dayThisYear: String
     val dayOtherYear: String
+
+    // Calendario
+    val calendar: String
+    val viewDays: String
+    val viewMonths: String
+    val viewYears: String
+    val viewActivity: String
+    val stateAll: String
+    val stateSome: String
+    val stateNone: String
+    val syncNow: String
+    val syncAll: String
+    fun days(n: Int): String
+    fun daysPicked(n: Int): String
+    fun pendingSize(n: Int, size: String): String
+    val nothingPending: String
+    fun savedOf(saved: Int, total: Int): String
+    fun inAlbum(name: String): String
+    val hintDays: String
+    val hintMonths: String
+    val hintYears: String
+    val viewPhotos: String
+    val less: String
+    val more: String
+    val statPeak: String
+    fun streak(n: Int): String
+    val timeOfDay: String
+    val peakHour: String
+    val morning: String
+    val afternoon: String
+    val evening: String
+    val night: String
+    val statMonth: String
+    val weekdays: List<String>
+
+    // Álbumes
+    val albums: String
+    val addToAlbum: String
+    val newAlbum: String
+    val albumName: String
+    val create: String
+    val save: String
+    val noAlbum: String
+    val removeFromAlbum: String
+    val renameAlbum: String
+    val albumTaken: String
+    val deleteAlbum: String
+    val deleteAlbumSure: String
+    val deleteAlbumNote: String
+    val albumDaysNote: String
+    val albumShotsNote: String
+    val albumsEmpty: String
+    fun albumWithDays(files: String, days: Int): String
+    val mainFolder: String
 
     // Descargas
     val interrupted: String
@@ -319,6 +369,7 @@ object English : Words {
     override val cableNote = "Fastest transfer"
     override val wifiNote = "QR, NFC or manual"
     override fun inGallery(n: Int) = "${files(n)} in gallery"
+    override fun onPhone(files: String) = "$files on the phone"
 
     override val cardFailed = "Card could not be opened"
     override val cardOpening = "Opening card"
@@ -383,7 +434,6 @@ object English : Words {
     override val wifiNames = listOf("Home", "DIRECT-AR16", "Studio 5G", "Guest")
 
     override val card = "Card"
-    override val filterDate = "Filter by date"
     override val sortFilter = "Sort and filter"
     override val folders = "Folders"
     override val notDownloaded = "Not downloaded"
@@ -434,12 +484,8 @@ object English : Words {
     override val noPeekNote = "Over Wi-Fi, this camera does not provide lens or ISO data without downloading the photo. Connect once by cable to add these filters."
     override val somePeekNote = "Lens, ISO and location are available for photos already read by cable or opened in full screen."
     override val noPlaceNote = "No photos include location data. The camera records it only while linked to a phone over Bluetooth."
-    override val pickDays = "Select dates"
-    override val pickDaysNote = "Tap one day, or the first and last day of a range."
-    override val allDays = "All dates"
-    override fun view(files: String) = "View $files"
     override fun title(s: Sort) = when (s) { Sort.DATE -> "Date"; Sort.NAME -> "Name"; Sort.SIZE -> "Size"; Sort.LENS -> "Lens"; Sort.FOCAL -> "Focal length"; Sort.ISO -> "ISO" }
-    override fun title(g: Group) = when (g) { Group.NONE -> "No folders"; Group.DAY -> "By day"; Group.MONTH -> "By month"; Group.LENS -> "By lens"; Group.PLACE -> "By location"; Group.KIND -> "By type" }
+    override fun title(g: Group) = when (g) { Group.NONE -> "No folders"; Group.ALBUM -> "By album"; Group.DAY -> "By day"; Group.MONTH -> "By month"; Group.LENS -> "By lens"; Group.PLACE -> "By location"; Group.KIND -> "By type" }
     override fun title(b: IsoBand) = when (b) { IsoBand.LOW -> "Up to 400"; IsoBand.MID -> "500 to 1600"; IsoBand.HIGH -> "2000 to 6400"; IsoBand.EXTREME -> "Above 6400" }
     override fun title(s: Shape) = when (s) { Shape.WIDE -> "Landscape"; Shape.TALL -> "Portrait" }
     override fun title(k: Kind) = when (k) { Kind.JPEG -> "JPG"; Kind.RAW -> "RAW"; Kind.VIDEO -> "Video"; Kind.OTHER -> "Other" }
@@ -449,6 +495,58 @@ object English : Words {
     override val yesterday = "Yesterday"
     override val dayThisYear = "EEEE d MMMM"
     override val dayOtherYear = "d MMMM yyyy"
+
+    override val calendar = "Calendar"
+    override val viewDays = "Days"
+    override val viewMonths = "Months"
+    override val viewYears = "Years"
+    override val viewActivity = "Activity"
+    override val stateAll = "Synced"
+    override val stateSome = "Partial"
+    override val stateNone = "Pending"
+    override val syncNow = "Sync"
+    override val syncAll = "Sync all"
+    override fun days(n: Int) = if (n == 1) "1 day" else "${number(n)} days"
+    override fun daysPicked(n: Int) = "${days(n)} selected"
+    override fun pendingSize(n: Int, size: String) = "${number(n)} pending" + if (size.isEmpty()) "" else ", $size"
+    override val nothingPending = "Everything is on the phone"
+    override fun savedOf(saved: Int, total: Int) = "${of(saved, total)} synced"
+    override fun inAlbum(name: String) = "Album: $name"
+    override val hintDays = "Tap a day to view its photos. Hold to select, then drag or tap more days."
+    override val hintMonths = "Tap a month to view its days. Hold to select, then drag or tap more months."
+    override val hintYears = "Tap a year to view its months. Hold to select it."
+    override val viewPhotos = "View photos"
+    override val less = "Less"
+    override val more = "More"
+    override val statPeak = "Most active day"
+    override fun streak(n: Int) = "$n days in a row"
+    override val timeOfDay = "Time of day"
+    override val peakHour = "peak hour"
+    override val morning = "Morning"
+    override val afternoon = "Afternoon"
+    override val evening = "Evening"
+    override val night = "Night"
+    override val statMonth = "Most active month"
+    override val weekdays = listOf("M", "T", "W", "T", "F", "S", "S")
+
+    override val albums = "Albums"
+    override val addToAlbum = "Add to album"
+    override val newAlbum = "New album"
+    override val albumName = "Name"
+    override val create = "Create"
+    override val save = "Save"
+    override val noAlbum = "No album"
+    override val removeFromAlbum = "Remove from album"
+    override val renameAlbum = "Edit album"
+    override val albumTaken = "Another album already uses this name."
+    override val deleteAlbum = "Delete album"
+    override val deleteAlbumSure = "Tap again to delete"
+    override val deleteAlbumNote = "Photos are kept and return to the main folder."
+    override val albumDaysNote = "Includes every photo from the selected days, also those taken later. Each album is a folder inside Alpha Reimagined on the phone."
+    override val albumShotsNote = "Each album is a folder inside Alpha Reimagined on the phone. Photos already downloaded are moved to it."
+    override val albumsEmpty = "Albums are created from the calendar or by selecting photos on the card."
+    override fun albumWithDays(files: String, days: Int) = "$files, ${days(days)}"
+    override val mainFolder = "Main folder"
 
     override val interrupted = "Connection interrupted. Reconnecting to the camera"
     override val stopping = "Stopping after the current file"
@@ -578,6 +676,7 @@ object Spanish : Words {
     override val cableNote = "Máxima velocidad"
     override val wifiNote = "QR, NFC o manual"
     override fun inGallery(n: Int) = "${files(n)} en la galería"
+    override fun onPhone(files: String) = "$files en el móvil"
 
     override val cardFailed = "No se pudo abrir la tarjeta"
     override val cardOpening = "Abriendo la tarjeta"
@@ -642,7 +741,6 @@ object Spanish : Words {
     override val wifiNames = listOf("Casa", "DIRECT-AR16", "Estudio 5G", "Invitados")
 
     override val card = "Tarjeta"
-    override val filterDate = "Filtrar por fecha"
     override val sortFilter = "Ordenar y filtrar"
     override val folders = "Carpetas"
     override val notDownloaded = "Sin descargar"
@@ -693,12 +791,8 @@ object Spanish : Words {
     override val noPeekNote = "Por Wi-Fi, esta cámara no facilita el objetivo ni la ISO sin descargar la foto. Conéctala una vez por cable para añadir estos filtros."
     override val somePeekNote = "El objetivo, la ISO y el lugar están disponibles en las fotos ya leídas por cable o abiertas a pantalla completa."
     override val noPlaceNote = "Ninguna foto incluye ubicación. La cámara solo la registra si está enlazada con un móvil por Bluetooth."
-    override val pickDays = "Selecciona las fechas"
-    override val pickDaysNote = "Toca un día, o el primero y el último de un intervalo."
-    override val allDays = "Todas las fechas"
-    override fun view(files: String) = "Ver $files"
     override fun title(s: Sort) = when (s) { Sort.DATE -> "Fecha"; Sort.NAME -> "Nombre"; Sort.SIZE -> "Tamaño"; Sort.LENS -> "Objetivo"; Sort.FOCAL -> "Focal"; Sort.ISO -> "ISO" }
-    override fun title(g: Group) = when (g) { Group.NONE -> "Sin carpetas"; Group.DAY -> "Por día"; Group.MONTH -> "Por mes"; Group.LENS -> "Por objetivo"; Group.PLACE -> "Por lugar"; Group.KIND -> "Por tipo" }
+    override fun title(g: Group) = when (g) { Group.NONE -> "Sin carpetas"; Group.ALBUM -> "Por álbum"; Group.DAY -> "Por día"; Group.MONTH -> "Por mes"; Group.LENS -> "Por objetivo"; Group.PLACE -> "Por lugar"; Group.KIND -> "Por tipo" }
     override fun title(b: IsoBand) = when (b) { IsoBand.LOW -> "Hasta 400"; IsoBand.MID -> "500 a 1600"; IsoBand.HIGH -> "2000 a 6400"; IsoBand.EXTREME -> "Más de 6400" }
     override fun title(s: Shape) = when (s) { Shape.WIDE -> "Horizontales"; Shape.TALL -> "Verticales" }
     override fun title(k: Kind) = when (k) { Kind.JPEG -> "JPG"; Kind.RAW -> "RAW"; Kind.VIDEO -> "Vídeo"; Kind.OTHER -> "Otros" }
@@ -708,6 +802,58 @@ object Spanish : Words {
     override val yesterday = "Ayer"
     override val dayThisYear = "EEEE d 'de' MMMM"
     override val dayOtherYear = "d 'de' MMMM 'de' yyyy"
+
+    override val calendar = "Calendario"
+    override val viewDays = "Días"
+    override val viewMonths = "Meses"
+    override val viewYears = "Años"
+    override val viewActivity = "Actividad"
+    override val stateAll = "Sincronizado"
+    override val stateSome = "Parcial"
+    override val stateNone = "Pendiente"
+    override val syncNow = "Sincronizar"
+    override val syncAll = "Sincronizar todo"
+    override fun days(n: Int) = if (n == 1) "1 día" else "${number(n)} días"
+    override fun daysPicked(n: Int) = if (n == 1) "1 día seleccionado" else "${number(n)} días seleccionados"
+    override fun pendingSize(n: Int, size: String) = (if (n == 1) "1 pendiente" else "${number(n)} pendientes") + if (size.isEmpty()) "" else ", $size"
+    override val nothingPending = "Todo está en el móvil"
+    override fun savedOf(saved: Int, total: Int) = "${of(saved, total)} sincronizados"
+    override fun inAlbum(name: String) = "Álbum: $name"
+    override val hintDays = "Toca un día para ver sus fotos. Mantén pulsado para seleccionar y arrastra o toca más días."
+    override val hintMonths = "Toca un mes para ver sus días. Mantén pulsado para seleccionar y arrastra o toca más meses."
+    override val hintYears = "Toca un año para ver sus meses. Mantén pulsado para seleccionarlo."
+    override val viewPhotos = "Ver fotos"
+    override val less = "Menos"
+    override val more = "Más"
+    override val statPeak = "Día más activo"
+    override fun streak(n: Int) = "$n días seguidos"
+    override val timeOfDay = "Horas del día"
+    override val peakHour = "hora punta"
+    override val morning = "Mañana"
+    override val afternoon = "Tarde"
+    override val evening = "Atardecer"
+    override val night = "Noche"
+    override val statMonth = "Mes más activo"
+    override val weekdays = listOf("L", "M", "X", "J", "V", "S", "D")
+
+    override val albums = "Álbumes"
+    override val addToAlbum = "Añadir a un álbum"
+    override val newAlbum = "Álbum nuevo"
+    override val albumName = "Nombre"
+    override val create = "Crear"
+    override val save = "Guardar"
+    override val noAlbum = "Sin álbum"
+    override val removeFromAlbum = "Quitar del álbum"
+    override val renameAlbum = "Editar álbum"
+    override val albumTaken = "Ya hay otro álbum con ese nombre."
+    override val deleteAlbum = "Eliminar álbum"
+    override val deleteAlbumSure = "Toca de nuevo para eliminar"
+    override val deleteAlbumNote = "Las fotos se conservan y vuelven a la carpeta principal."
+    override val albumDaysNote = "Incluye todas las fotos de los días seleccionados, también las que se hagan después. Cada álbum es una carpeta dentro de Alpha Reimagined en el móvil."
+    override val albumShotsNote = "Cada álbum es una carpeta dentro de Alpha Reimagined en el móvil. Las fotos ya descargadas se mueven a ella."
+    override val albumsEmpty = "Los álbumes se crean desde el calendario o al seleccionar fotos de la tarjeta."
+    override fun albumWithDays(files: String, days: Int) = "$files, ${days(days)}"
+    override val mainFolder = "Carpeta principal"
 
     override val interrupted = "Conexión interrumpida. Reconectando con la cámara"
     override val stopping = "La descarga se detendrá al terminar este archivo"

@@ -7,6 +7,10 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import androidx.test.core.app.ApplicationProvider
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** Contra tools/fakecam.py. FAKECAM=carpeta, con una cámara por modo: card en el puerto 15740, picked en el 15741, pcremote en el 15742 y plain en el 15743. */
 class FakeCamTest {
@@ -70,5 +74,23 @@ class FakeCamTest {
         val e = runCatching { open() }.exceptionOrNull()
         assertTrue("$e", e is NoStoreError && e.message == say.noStoreWifi)
         println(Trace.text())
+    }
+}
+
+/** El camino completo de la app por Wi-Fi, con sus intentos, contra cada comportamiento de la cámara. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = android.app.Application::class)
+class HubWifiTest {
+    private val dir = System.getenv("FAKECAM")
+    private fun open(port: Int) = runBlocking { Hub(ApplicationProvider.getApplicationContext()).openHost("127.0.0.1", port) }
+    private fun count(s: CameraSource) = runBlocking { s.list().toList().sumOf { it.shots.size } }.also { runBlocking { s.leave() }; s.close() }
+    private val total get() = File(dir!!).listFiles()!!.count { !it.name.startsWith(".") }
+
+    @Test fun conLaSesionDeSony() { assumeTrue(dir != null); assertEquals(total, count(open(15740))) }
+    @Test fun conLaCorrienteCuandoLaDeSonyNoEnsenaNada() { assumeTrue(dir != null); assertEquals(total, count(open(15743))) }
+    @Test fun enPcRemotoLoExplica() {
+        assumeTrue(dir != null)
+        val t0 = System.nanoTime(); val e = runCatching { open(15742) }.exceptionOrNull()
+        assertTrue("$e", e is NoStoreError && e.explain() == say.noStoreWifi); assertTrue("no se eterniza", System.nanoTime() - t0 < 25e9)
     }
 }
