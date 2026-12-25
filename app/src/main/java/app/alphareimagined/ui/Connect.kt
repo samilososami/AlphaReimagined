@@ -108,11 +108,11 @@ fun UsbScreen(hub: Hub, back: () -> Unit) {
             else -> {}
         }
     }
-    UsbView(usb, phase, back, { hub.usb.ask(it.device) }, hub::retry)
+    UsbView(usb, phase, back, { hub.usb.ask(it.device) }, hub::retry, rememberReport())
 }
 
 @Composable
-fun UsbView(usb: UsbLink.State, phase: Phase, back: () -> Unit, ask: (UsbLink.State.NeedsPermission) -> Unit, retry: () -> Unit) {
+fun UsbView(usb: UsbLink.State, phase: Phase, back: () -> Unit, ask: (UsbLink.State.NeedsPermission) -> Unit, retry: () -> Unit, report: () -> Unit = {}) {
     val t = tones
     val failed = (phase as? Phase.Failed)?.takeIf { it.link == Link.USB }
     Column(Modifier.fillMaxSize().backdrop(.28f).statusBarsPadding().navigationBarsPadding()) {
@@ -126,21 +126,24 @@ fun UsbView(usb: UsbLink.State, phase: Phase, back: () -> Unit, ask: (UsbLink.St
                         when {
                             why != null && s is UsbLink.State.Ready -> {
                                 T("No se ha podido abrir", Type.title); T(why, color = t.soft)
-                                Primary("Reintentar", retry, Modifier.fillMaxWidth())
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Quiet("Enviar registro", report, Modifier.weight(1f)); Primary("Reintentar", retry, Modifier.weight(1f))
+                                }
                             }
                             s is UsbLink.State.Ready || busy -> { T("Abriendo la tarjeta", Type.title); T("Un segundo, estoy leyendo lo que hay dentro.", color = t.soft) }
                             s is UsbLink.State.NeedsPermission -> {
                                 T("Falta tu permiso", Type.title); T("Android pregunta antes de dejar que una app abra la cámara.", color = t.soft)
                                 Primary("Dar permiso", { ask(s) }, Modifier.fillMaxWidth())
                             }
-                            s is UsbLink.State.WrongMode -> {
-                                T("La cámara está en modo disco", Type.title); T("Cámbiala a MTP y vuelve a enchufar el cable.", color = t.soft)
-                                MenuPath("MENU", "Ajustes", "Conexión USB", "MTP")
+                            s is UsbLink.State.Useless -> {
+                                T("La veo, pero no comparte la tarjeta", Type.title); T("Está en modo webcam o de control. Cambia estos dos ajustes y vuelve a enchufar el cable.", color = t.soft)
+                                MenuPath("MENU", "Ajustes", "Conexión USB", "Almac.masivo")
+                                MenuPath("MENU", "Red", "Función PC remoto", "PC remoto", "Desactivar")
                             }
                             else -> {
                                 T("Une la cámara y el móvil", Type.title)
-                                T("Con las dos cosas encendidas y la cámara en MTP. En cuanto la vea, entro solo.", color = t.soft)
-                                MenuPath("MENU", "Ajustes", "Conexión USB", "MTP")
+                                T("Con las dos cosas encendidas. En la cámara, Conexión USB en Automático o en Almac.masivo. En cuanto la vea, entro solo.", color = t.soft)
+                                MenuPath("MENU", "Ajustes", "Conexión USB", "Almac.masivo")
                             }
                         }
                     }
@@ -150,10 +153,11 @@ fun UsbView(usb: UsbLink.State, phase: Phase, back: () -> Unit, ask: (UsbLink.St
             Column(Modifier.padding(16.dp).padding(top = 6.dp)) {
                 if (usb !is UsbLink.State.Ready) Help("No la detecta") {
                     T("Usa un cable de datos: los que solo cargan no sirven. Si tu cámara lleva micro USB, necesitas un adaptador OTG.", Type.small, t.soft)
-                    T("Con el control por smartphone o el PC remoto encendidos, la cámara no comparte la tarjeta. Apágalos:", Type.small, t.soft)
+                    T("Si el móvil saca un aviso de unidad USB, ciérralo: la app lee la tarjeta por su cuenta.", Type.small, t.soft)
+                    T("Con estas dos funciones encendidas, la cámara no comparte la tarjeta. Apágalas:", Type.small, t.soft)
                     MenuPath("MENU", "Red", "Conex. smartphone", "Desactivar")
                     MenuPath("MENU", "Red", "Función PC remoto", "PC remoto", "Desactivar")
-                    T("En las alphas más nuevas el ajuste se llama Modo conexión USB.", Type.small, t.soft)
+                    T("Hay móviles que cortan la corriente al puerto. Busca «OTG» en sus ajustes y actívalo.", Type.small, t.soft)
                 }
             }
         }
@@ -178,7 +182,7 @@ fun WifiScreen(hub: Hub, nfc: NfcState, back: () -> Unit, scan: () -> Unit, open
             hub.connectWifi(CamCode(last.ssid, last.password, last.model))
     }
     WifiView(phase, s.cameras, nfc, { if (phase is Phase.Connecting) hub.cancelConnecting() else back() }, scan, openWifi, openNfc,
-        { hub.connectWifi(it) }, hub::cancelConnecting, hub::retry)
+        { hub.connectWifi(it) }, hub::cancelConnecting, hub::retry, report = rememberReport())
 }
 
 enum class NfcState { NONE, OFF, READY }
@@ -186,12 +190,17 @@ enum class NfcState { NONE, OFF, READY }
 @Composable
 fun WifiView(
     phase: Phase, cameras: List<SavedCamera>, nfc: NfcState, back: () -> Unit, scan: () -> Unit, openWifi: () -> Unit, openNfc: () -> Unit,
-    connect: (CamCode) -> Unit, cancel: () -> Unit, retry: () -> Unit, start: WifiWay = WifiWay.QR,
+    connect: (CamCode) -> Unit, cancel: () -> Unit, retry: () -> Unit, start: WifiWay = WifiWay.QR, report: () -> Unit = {},
 ) {
     val t = tones
     var way by rememberSaveable { mutableStateOf(start) }
     var typing by rememberSaveable { mutableStateOf(false) }
-    val busy = (phase as? Phase.Connecting)?.takeIf { it.link == Link.WIFI }
+    // Ya dentro seguimos en esta vista hasta que entra la galería, para que no asome otra vez el código QR.
+    val busy = when (phase) {
+        is Phase.Connecting -> phase.what.takeIf { phase.link == Link.WIFI }
+        is Phase.Online -> "Conectada".takeIf { phase.link == Link.WIFI }
+        else -> null
+    }
     val failed = (phase as? Phase.Failed)?.takeIf { it.link == Link.WIFI }
     Column(Modifier.fillMaxSize().backdrop(.28f).statusBarsPadding().navigationBarsPadding().imePadding()) {
         TopBar(null, back)
@@ -199,7 +208,7 @@ fun WifiView(
             Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 22.dp), Arrangement.Center, Alignment.CenterHorizontally) {
                 CableStage(connected = true, link = false)
                 Spacer(Modifier.size(18.dp))
-                T(busy.what, Type.title)
+                T(busy, Type.title)
                 T("Si Android te pregunta, acepta la conexión.", color = t.soft, modifier = Modifier.padding(top = 8.dp))
             }
             Quiet("Cancelar", cancel, Modifier.fillMaxWidth().padding(16.dp))
@@ -213,23 +222,25 @@ fun WifiView(
                 if (failed != null) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(t.raised).padding(18.dp), Arrangement.spacedBy(12.dp)) {
                     T("No he podido entrar", Type.label)
                     T(failed.why, Type.small, t.soft)
-                    Quiet("Reintentar", retry, Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Quiet("Enviar registro", report, Modifier.weight(1f)); Primary("Reintentar", retry, Modifier.weight(1f))
+                    }
                 }
                 Column(Modifier.padding(horizontal = 6.dp), Arrangement.spacedBy(12.dp)) {
                     when (way) {
                         WifiWay.QR -> {
                             T("Escanea el código de la cámara", Type.title)
-                            T("Abre en ella el envío al smartphone y saldrá el código en su pantalla.", color = t.soft)
-                            MenuPath("MENU", "Red", "Func Enviar a smart.", "Enviar a smartphone")
+                            T("Sale en su pantalla con este menú. Antes activa Conex. smartphone, justo encima.", color = t.soft)
+                            MenuPath("MENU", "Red", "Conex. smartphone", "Conexión")
                         }
                         WifiWay.NFC -> {
                             T("Acerca el móvil a la N", Type.title)
-                            T("Con una foto abierta en la cámara, junta la parte trasera del móvil con la N grabada en la empuñadura o el lateral.", color = t.soft)
+                            T("Junta la parte trasera del móvil con la N grabada en la empuñadura o el lateral de la cámara, con una foto abierta en ella.", color = t.soft)
                             T("Si tu cámara no tiene esa N (la ZV-E10, por ejemplo), usa el código QR.", Type.small, t.soft)
                         }
                         WifiWay.SETTINGS -> {
                             T("Únete a su red a mano", Type.title)
-                            T("Busca la red que empieza por DIRECT. La clave sale en la cámara pulsando la papelera sobre el código QR. Al volver, entro solo.", color = t.soft)
+                            T("Con el código QR en la cámara, pulsa su papelera y verás la red, que empieza por DIRECT, y la clave. Al volver, entro solo.", color = t.soft)
                         }
                     }
                 }

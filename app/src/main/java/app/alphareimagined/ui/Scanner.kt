@@ -75,7 +75,7 @@ fun ScanScreen(back: () -> Unit, found: (CamCode) -> Unit) {
                 T(when {
                     hit != null -> "Entrando en su red"
                     wrong -> "Ese código no es de una cámara Sony."
-                    else -> "El código sale al abrir el envío al smartphone."
+                    else -> "Sale en Red, Conex. smartphone, Conexión."
                 }, Type.body, Color.White.copy(alpha = .75f))
                 if (!allowed && asked) Primary("Permitir la cámara", { ask.launch(Manifest.permission.CAMERA) }, Modifier.fillMaxWidth())
             }

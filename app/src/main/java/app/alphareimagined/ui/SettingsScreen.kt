@@ -115,9 +115,10 @@ fun SettingsView(s: Settings, count: Int, cache: Long, back: () -> Unit, set: ((
                 }
                 SwitchRow("Pantalla encendida al descargar", null, s.keepScreen) { v -> set { it.copy(keepScreen = v) } }
                 SwitchRow("Vibración", null, s.haptics) { v -> set { it.copy(haptics = v) } }
+                Row2("Enviar registro de conexión", "Si la cámara no conecta o no salen fotos, dice exactamente qué ha pasado", rememberReport())
                 Row2("Vaciar vistas previas", if (cache == 0L) "No ocupan nada" else "Ocupan ${sizeText(cache)}", clearCache, {})
             }
-            T("Alpha Reimagined 1.0. Proyecto independiente, sin relación con Sony.", Type.small, t.soft, Modifier.padding(start = 8.dp, top = 26.dp))
+            T("Alpha Reimagined ${app.alphareimagined.BuildConfig.VERSION_NAME}. Proyecto independiente, sin relación con Sony.", Type.small, t.soft, Modifier.padding(start = 8.dp, top = 26.dp))
         }
     }
     if (folders) ModalBottomSheet({ folders = false }, containerColor = t.surface, contentColor = t.ink, shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)) {

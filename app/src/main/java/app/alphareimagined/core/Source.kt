@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class Batch(val shots: List<Shot>, val seen: Int, val total: Int)
 
@@ -21,6 +22,11 @@ interface CameraSource : Closeable {
     val alive: StateFlow<Boolean>
     /** Aviso para el usuario sobre lo que esta cámara no permite. */
     val limit: String? get() = null
+    /** La cámara solo enseña lo marcado en ella, pero se le puede pedir la tarjeta entera. */
+    val pickedOnly: Boolean get() = false
+    suspend fun wholeCard(): Boolean = false
+    /** Despedida ordenada antes de cerrar. */
+    suspend fun leave() {}
     fun list(): Flow<Batch>
     suspend fun thumb(shot: Shot): ByteArray?
     suspend fun peek(shot: Shot, offset: Long, size: Int, priority: Priority = Priority.BROWSE): ByteArray?
@@ -33,21 +39,23 @@ class PtpSource private constructor(
     private val client: PtpClient,
     private val lane: Lane,
     override val link: Link,
+    private var shelf: Shelf,
 ) : CameraSource {
     private val state = MutableStateFlow(true)
     override val alive: StateFlow<Boolean> = state
     override val model get() = client.model
-    // Por Wi-Fi las Sony anuncian la lectura parcial pero responden InvalidObjectHandle.
-    @Volatile override var canPeek = link == Link.USB && Op.PARTIAL in client.operations; private set
+    override val canPeek get() = client.canPeek
+    override val pickedOnly get() = shelf == Shelf.PICKED
 
     private suspend fun <T> on(p: Priority, block: () -> T): T = lane.run(p) {
         try {
             block()
-        } catch (e: PtpError) {
+        } catch (e: CameraError) {
             throw e
         } catch (e: SinkError) {
             throw e
         } catch (e: IOException) {
+            Trace.add("Conexión perdida: ${e.javaClass.simpleName} ${e.message}")
             state.value = false
             throw e
         } catch (e: RuntimeException) {
@@ -57,38 +65,48 @@ class PtpSource private constructor(
     }
 
     override fun list(): Flow<Batch> = flow {
-        val queue = ArrayDeque(on(Priority.BROWSE) { client.handles() })
+        val queue = ArrayDeque(on(Priority.BROWSE) { client.roots() })
         val seen = HashSet(queue)
         var total = queue.size
         var done = 0
+        var bad = 0
         emit(Batch(emptyList(), 0, total))
         while (queue.isNotEmpty()) {
             val chunk = List(minOf(CHUNK, queue.size)) { queue.removeFirst() }
-            val entries = on(Priority.BROWSE) {
-                chunk.mapNotNull { h -> try { client.info(h) } catch (_: PtpError) { null } catch (_: RuntimeException) { null } }
+            val shots = ArrayList<Shot>()
+            val folders = ArrayList<PtpClient.Ref>()
+            on(Priority.BROWSE) {
+                for (ref in chunk) try {
+                    when (val e = client.info(ref.handle)) {
+                        is PtpClient.File -> if (e.shot.kind != Kind.OTHER) shots += e.shot
+                        PtpClient.Folder -> folders += ref
+                    }
+                } catch (_: PtpError) {
+                    bad++
+                } catch (e: RuntimeException) {
+                    if (bad++ == 0) Trace.add("Ficha ilegible: $e")
+                }
             }
-            // Algunos cuerpos listan solo la raíz: bajamos nosotros por las carpetas.
-            for (f in entries.filterIsInstance<PtpClient.Folder>()) {
-                val kids = on(Priority.BROWSE) { try { client.children(f.handle) } catch (_: PtpError) { emptyList() } }
-                    .filter { seen.add(it) }
-                queue.addAll(kids.asReversed()); total += kids.size
+            // Si la cámara solo lista un nivel, bajamos nosotros; la carpeta más reciente, primero.
+            for (f in folders.asReversed()) {
+                val kids = on(Priority.BROWSE) { client.children(f) }.filter { seen.add(it) }
+                queue.addAll(0, kids); total += kids.size
             }
             done += chunk.size
-            emit(Batch(entries.filterIsInstance<PtpClient.File>().map { it.shot }.filter { it.kind != Kind.OTHER }, done, total))
+            emit(Batch(shots, done, total))
         }
+        Trace.add("Listado: $done objetos, $bad ilegibles")
     }
+
+    override suspend fun wholeCard(): Boolean = on(Priority.OPEN) { client.wholeCard() }.also { if (it) shelf = Shelf.CARD }
 
     override suspend fun thumb(shot: Shot) = on(Priority.BROWSE) { client.thumb(shot.handle) }
 
     override suspend fun peek(shot: Shot, offset: Long, size: Int, priority: Priority): ByteArray? {
-        if (!canPeek || offset > UINT_MAX) return null
+        if (!canPeek) return null
         return on(priority) {
-            try {
-                MemorySink().also { client.partial(shot.handle, offset, size, it) }.bytes.takeIf { it.isNotEmpty() }
-            } catch (e: PtpError) {
-                if (offset == 0L) canPeek = false
-                null
-            }
+            val m = MemorySink()
+            try { if (client.partial(shot.handle, offset, size, m)) m.bytes else null } catch (_: PtpError) { null }
         }
     }
 
@@ -98,25 +116,31 @@ class PtpSource private constructor(
             val now = client.info(shot.handle)
             if (now !is PtpClient.File || now.shot.key != shot.key) throw MovedError()
         }
-        if (canPeek && shot.size in SLICED..UINT_MAX) {
+        // A trozos se puede parar en seco; por cable solo compensa en los archivos grandes.
+        if (canPeek && shot.size > (if (link == Link.WIFI) SLICE.toLong() else SLICED) && shot.size != UINT_MAX) {
             sink.begin(shot.size)
             var at = 0L
             while (at < shot.size) {
                 currentCoroutineContext().ensureActive()
                 val want = minOf(SLICE.toLong(), shot.size - at).toInt()
                 var got = 0
-                on(priority) {
+                val ok = on(priority) {
                     client.partial(shot.handle, at, want, object : Sink {
                         override fun write(buf: ByteArray, off: Int, len: Int) { sink.write(buf, off, len); got += len }
                     })
                 }
+                if (!ok && at == 0L) break
                 if (got <= 0) throw IOException("La cámara ha dejado de enviar datos")
                 at += got
             }
-        } else on(priority) { client.fetch(shot.handle, sink) }
+            if (at > 0) return
+        }
+        on(priority) { client.fetch(shot.handle, sink) }
     }
 
     override suspend fun ping() = on(Priority.IDLE) { client.ping() }
+
+    override suspend fun leave() { withTimeoutOrNull(2500) { runCatching { on(Priority.OPEN) { client.leave() } } } }
 
     override fun close() {
         state.value = false
@@ -126,24 +150,28 @@ class PtpSource private constructor(
 
     companion object {
         private const val CHUNK = 12
-        private const val SLICE = 4 * 1024 * 1024
+        private const val SLICE = 3 * 1024 * 1024
         private const val SLICED = 48L * 1024 * 1024
         private const val UINT_MAX = 0xFFFFFFFFL
 
-        /** Bloqueante: abre sesión y averigua qué cámara es. */
+        /** Bloqueante: abre sesión, averigua qué cámara es y consigue que enseñe la tarjeta. */
         fun open(link: Link, transport: PtpTransport): PtpSource {
             val client = PtpClient(transport)
             try {
-                client.open()
+                client.open(contents = link == Link.WIFI)
+                val shelf = client.reveal() ?: throw NoStoreError(
+                    if (link == Link.WIFI) "La cámara ha contestado, pero no enseña la tarjeta. Apaga PC remoto y entra en Conex. smartphone, Conexión."
+                    else "La cámara está en PC remoto y así no enseña la tarjeta. Apágalo en Red, Función PC remoto.")
+                return PtpSource(client, Lane("ptp"), link, shelf)
             } catch (e: Throwable) {
+                Trace.add("No se ha podido abrir: ${e.message}")
                 transport.close()
                 throw if (e is RuntimeException) BadReply(e) else e
             }
-            return PtpSource(client, Lane("ptp"), link)
         }
     }
 }
 
-class BadReply(cause: Throwable) : IOException("La cámara ha respondido algo que no entiendo", cause)
+class BadReply(cause: Throwable) : CameraError("La cámara ha respondido algo que no entiendo", cause)
 
-class MovedError : IOException("La tarjeta ha cambiado. Vuelve a conectar la cámara.")
+class MovedError : CameraError("La tarjeta ha cambiado. Vuelve a conectar la cámara.")

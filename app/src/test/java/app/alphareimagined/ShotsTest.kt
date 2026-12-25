@@ -38,7 +38,8 @@ class ShotsTest {
         assumeTrue(out != null)
         rule.mainClock.autoAdvance = false
         rule.setContent { AlphaTheme(dark) { Box(Modifier.fillMaxSize().background(tones.bg)) { ui() } } }
-        rule.mainClock.advanceTimeBy(at)
+        repeat(12) { rule.mainClock.advanceTimeBy(at / 12); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(30) }
+        repeat(3) { rule.mainClock.advanceTimeByFrame(); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(40) }
         rule.onRoot().captureRoboImage(File(out!!, "$name.png").path)
     }
 
@@ -46,14 +47,15 @@ class ShotsTest {
     private fun tr(i: Int, f: Float, link: Link = Link.USB, state: Transfer.State = Transfer.State.RUNNING) = Transfer(
         List(48) { item }, link, i, List(i) { "" }, 6, bytes = i * item.size, itemBytes = (item.size * f).toLong(), itemTotal = item.size, total = 48 * item.size, speed = if (link == Link.USB) 38.4e6 else 4.1e6, state = state)
 
-    @Test fun usbEspera() = shoot("usb_a", 900) { UsbView(UsbLink.State.Empty, Phase.Offline, {}, {}, {}) }
-    @Test fun usbPulso() = shoot("usb_b", 2650, true) { UsbView(UsbLink.State.Empty, Phase.Offline, {}, {}, {}) }
+    @Test fun usbEspera() = shoot("usb_a", 100) { UsbView(UsbLink.State.Empty, Phase.Offline, {}, {}, {}) }
+    @Test fun usbPulso() = shoot("usb_b", 2000, true) { UsbView(UsbLink.State.Empty, Phase.Offline, {}, {}, {}) }
     @Test fun wifiQr() = shoot("wifi_qr", 2500) { WifiView(Phase.Offline, listOf(SavedCamera("DIRECT-AB12:ZV-E10", "", "ZV-E10")), NfcState.READY, {}, {}, {}, {}, {}, {}, {}) }
     @Test fun wifiNfc() = shoot("wifi_nfc", 2300, true) { WifiView(Phase.Offline, emptyList(), NfcState.READY, {}, {}, {}, {}, {}, {}, {}, WifiWay.NFC) }
     @Test fun wifiAjustes() = shoot("wifi_set", 2900) { WifiView(Phase.Offline, emptyList(), NfcState.READY, {}, {}, {}, {}, {}, {}, {}, WifiWay.SETTINGS) }
-    @Test fun bajando() = shoot("tr_usb", 3000) { TransferView(tr(17, .62f), sample, {}, {}, {}, {}) }
+    @Test fun bajando() = shoot("tr_usb", 3300) { TransferView(tr(17, .62f), sample, {}, {}, {}, {}) }
     @Test fun bajandoWifi() = shoot("tr_wifi", 3000, true) { TransferView(tr(3, .35f, Link.WIFI), sample, {}, {}, {}, {}) }
     @Test fun hecho() = shoot("tr_done", 3000, true) { TransferView(tr(42, 0f, state = Transfer.State.DONE), sample, {}, {}, {}, {}) }
+    @Test fun usbDesconocida() = shoot("usb_fail", 900) { UsbView(UsbLink.State.Empty, Phase.Failed(app.alphareimagined.core.Link.USB, "x"), {}, {}, {}) }
     @Test fun ajustes() = shoot("settings", 500) { SettingsView(Settings(), 318, 84_000_000, {}, {}, {}, {}, {}) }
     @Test fun ajustesOscuro() = shoot("settings_d", 500, true) { SettingsView(Settings(), 318, 84_000_000, {}, {}, {}, {}, {}) }
 

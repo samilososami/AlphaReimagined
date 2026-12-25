@@ -35,7 +35,7 @@ class DlnaSource private constructor(private val base: String, override val mode
     private suspend fun <T> on(p: Priority, block: () -> T): T = lane.run(p) {
         try {
             block()
-        } catch (e: HttpError) {
+        } catch (e: CameraError) {
             throw e
         } catch (e: SinkError) {
             throw e
@@ -153,7 +153,7 @@ class DlnaSource private constructor(private val base: String, override val mode
         return c.inputStream.use(InputStream::readBytes).toString(Charsets.UTF_8)
     }
 
-    class HttpError(val code: Int) : IOException("La cámara respondió HTTP $code")
+    class HttpError(val code: Int) : CameraError("La cámara respondió HTTP $code")
 
     companion object {
         const val PORT = 64321
@@ -166,9 +166,21 @@ class DlnaSource private constructor(private val base: String, override val mode
             val desc = listOf("DmsDescPush.xml", "dd.xml", "DmsDesc.xml").firstNotNullOfOrNull { path ->
                 try { MemorySink().also { get("$base/$path", it) }.bytes } catch (_: HttpError) { null }
             } ?: throw IOException("La cámara no ofrece sus fotos")
+            Trace.add("Descripción DLNA en $base")
             val name = runCatching { xml(desc.toString(Charsets.UTF_8)).first("friendlyName")?.textContent?.trim() }.getOrNull()
-            return DlnaSource(base, name?.takeIf { it.isNotEmpty() } ?: "Cámara Sony")
+            val source = DlnaSource(base, name?.takeIf { it.isNotEmpty() } ?: "Cámara Sony")
+            // Las alphas modernas también contestan aquí, pero sin fotos detrás: solo vale si deja listar.
+            val works = listOf("PushRoot", "PhotoRoot").any { try { source.browse(it, 0); true } catch (_: HttpError) { false } }
+            if (!works) { source.lane.close(); throw IOException("La cámara no ofrece sus fotos por DLNA") }
+            return source
         }
+
+        /** true si la cámara declara que sus fotos van por PTP/IP: entonces no hay que buscar más. */
+        fun saysPtp(host: String): Boolean = try {
+            val d = MemorySink().also { get("http://$host:$PORT/DigitalImagingDesc.xml", it) }.bytes.toString(Charsets.UTF_8)
+            Trace.add("Ficha de la cámara: " + Regex("<(?:\\w+:)?(X_[A-Za-z_]*(?:Version|Versions|Function|Necessity|Name|MediaServer\\w*))>([^<]*)<").findAll(d).joinToString { it.groupValues[1] + "=" + it.groupValues[2] })
+            "X_PTP" in d
+        } catch (_: IOException) { false }
 
         private fun get(url: String, sink: Sink) {
             val c = URL(url).openConnection() as HttpURLConnection

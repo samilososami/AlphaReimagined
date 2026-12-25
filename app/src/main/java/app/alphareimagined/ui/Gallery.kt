@@ -69,6 +69,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -121,8 +122,11 @@ fun GalleryScreen(hub: Hub, st: GalleryState, back: () -> Unit, view: (Int) -> U
     val phase by hub.phase.collectAsStateWithLifecycle()
     val reading by hub.reading.collectAsStateWithLifecycle()
     val indexing by hub.indexing.collectAsStateWithLifecycle()
-    val transfer by hub.transfers.flow.collectAsStateWithLifecycle()
     val settings by hub.prefs.flow.collectAsStateWithLifecycle()
+    val trouble by hub.trouble.collectAsStateWithLifecycle()
+    val notice by hub.notice.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    LaunchedEffect(notice) { notice?.let { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_LONG).show(); hub.noticeSeen() } }
     var sheet by remember { mutableStateOf<Sheet?>(null) }
     val q = st.query
 
@@ -131,9 +135,11 @@ fun GalleryScreen(hub: Hub, st: GalleryState, back: () -> Unit, view: (Int) -> U
     val open = dirs.firstOrNull { it.id == st.folder }
     val showing = if (q.group == Group.NONE) list else open?.shots.orEmpty()
     st.visible = showing
-    val sharp = (phase as? Phase.Online)?.link == Link.USB
+    val usb = (phase as? Phase.Online)?.link == Link.USB
+    // Si la cámara deja leer trozos, las miniaturas pasan a la vista previa buena.
+    val sharp = phase is Phase.Online && hub.source?.canPeek == true
     val online = phase is Phase.Online
-    val busy = transfer?.active == true
+    val busy by hub.transfers.active.collectAsStateWithLifecycle()
     val fresh = remember(list, saved, settings.pair) { keepPairs(list.filter { it.key !in saved }, settings.pair) }
     val chosen = remember(st.picked, shots, settings.pair) { keepPairs(shots.filter { it.key in st.picked }, settings.pair) }
 
@@ -163,10 +169,11 @@ fun GalleryScreen(hub: Hub, st: GalleryState, back: () -> Unit, view: (Int) -> U
                 q.iso.forEach { l -> Chip("ISO ${l.title.lowercase()}", true, { st.query = q.copy(iso = q.iso - l) }, trailing = Icons.Close) }
             }
             if (phase is Phase.Lost || phase is Phase.Connecting) LostBar(phase, hub::retry)
+            else if (hub.source?.pickedOnly == true && reading == null) PickedBar(hub::wholeCard)
             else hub.source?.limit?.let { T(it, Type.small, t.soft, Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) }
             Box(Modifier.weight(1f)) {
                 when {
-                    list.isEmpty() -> Empty(reading, shots.isEmpty(), sharp) { st.query = Query(group = q.group, sort = q.sort, ascending = q.ascending) }
+                    list.isEmpty() -> Empty(reading, shots.isEmpty(), usb, trouble, hub::rescan) { st.query = Query(group = q.group, sort = q.sort, ascending = q.ascending) }
                     q.group != Group.NONE && open == null -> FolderGrid(hub, dirs, sharp, saved, st) { st.folder = it }
                     else -> ShotGrid(hub, showing, st, saved, sharp, settings.columns, q.sort == Sort.DATE && q.group != Group.DAY,
                         { hub.prefs.update { s -> s.copy(columns = it) } }, { view(it) })
@@ -174,7 +181,7 @@ fun GalleryScreen(hub: Hub, st: GalleryState, back: () -> Unit, view: (Int) -> U
             }
         }
         Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp), Arrangement.spacedBy(8.dp)) {
-            transfer?.takeIf { it.active }?.let { TransferPill(it, openTransfer) }
+            if (busy) TransferPill(hub, openTransfer)
             val n = if (chosen.isNotEmpty()) chosen else if (st.folder != null) keepPairs(showing.filter { it.key !in saved }, settings.pair) else fresh
             AnimatedVisibility(online && !busy && (chosen.isNotEmpty() || (n.isNotEmpty() && reading == null)), enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(t.surface).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -224,18 +231,35 @@ private fun LostBar(p: Phase, retry: () -> Unit) {
 }
 
 @Composable
-private fun Empty(reading: Count?, none: Boolean, usb: Boolean, clear: () -> Unit) {
+private fun PickedBar(all: () -> Unit) {
+    val t = tones
+    Row(Modifier.padding(horizontal = 14.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(t.raised).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        T("Solo ves lo que has marcado en la cámara", Type.chip, modifier = Modifier.weight(1f).padding(vertical = 12.dp))
+        Chip("Ver todo", true, all)
+    }
+}
+
+@Composable
+private fun Empty(reading: Count?, none: Boolean, usb: Boolean, trouble: String?, again: () -> Unit, clear: () -> Unit) {
     val t = tones
     Column(Modifier.fillMaxSize().padding(32.dp), Arrangement.Center, Alignment.CenterHorizontally) {
         if (reading != null) { AlphaLoader(Modifier.size(84.dp)); Spacer(Modifier.height(18.dp)); T("Leyendo la tarjeta", Type.head) }
-        else if (none) { T("No veo ninguna foto", Type.head); T(if (usb) "Si sabes que las hay, comprueba que la cámara está en MTP y con el PC remoto apagado." else "Si sabes que las hay, vuelve a abrir en la cámara el envío al smartphone.", Type.body.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), t.soft, modifier = Modifier.padding(top = 6.dp)) }
+        else if (none) {
+            val say = trouble ?: if (usb) "La cámara comparte la tarjeta, pero no hay fotos ni vídeos en ella." else "La cámara está conectada, pero no ha enseñado ningún archivo."
+            T("No veo ninguna foto", Type.head)
+            T(say, Type.body.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), t.soft, Modifier.padding(top = 6.dp, bottom = 18.dp))
+            val report = rememberReport()
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Quiet("Enviar registro", report); Primary("Reintentar", again) }
+        }
         else { T("Nada con estos filtros", Type.head); Spacer(Modifier.height(16.dp)); Quiet("Quitar filtros", clear) }
     }
 }
 
 @Composable
-fun TransferPill(tr: Transfer, onClick: () -> Unit) {
+fun TransferPill(hub: Hub, onClick: () -> Unit) {
     val t = tones
+    val now by hub.transfers.flow.collectAsStateWithLifecycle()
+    val tr = now ?: return
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(t.ink).press(onClick).height(58.dp).padding(horizontal = 18.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         AlphaLoader(Modifier.size(28.dp))
         T(if (tr.state == Transfer.State.RECONNECTING) "Reconectando" else "${tr.index + 1} de ${tr.items.size}", Type.num.copy(fontSize = Type.label.fontSize), t.bg, Modifier.weight(1f))
@@ -252,7 +276,7 @@ fun ShotImage(hub: Hub, shot: Shot, sharp: Boolean, modifier: Modifier = Modifie
     LaunchedEffect(shot.key, sharp) {
         try {
             if (bmp == null) { delay(40); bmp = hub.images.thumb(shot); fade.animateTo(1f, tween(180)) }
-            if (sharp) { delay(120); hub.images.sharp(shot)?.let { bmp = it }; fade.snapTo(1f) }
+            if (sharp) { delay(if (hub.source?.link == Link.WIFI) 380 else 120); hub.images.sharp(shot)?.let { bmp = it }; fade.snapTo(1f) }
         } catch (_: IOException) {
         }
     }

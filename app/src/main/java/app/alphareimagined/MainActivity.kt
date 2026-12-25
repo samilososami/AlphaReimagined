@@ -44,7 +44,7 @@ class MainActivity : ComponentActivity() {
         handle(intent)
         setContent {
             val s by hub.prefs.flow.collectAsStateWithLifecycle()
-            val transfer by hub.transfers.flow.collectAsStateWithLifecycle()
+            val copying by hub.transfers.active.collectAsStateWithLifecycle()
             val dark = isDark(s.theme)
             val over = router.top is Screen.Viewer || router.top == Screen.Scan
             LaunchedEffect(dark, over) {
@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
                 val style = if (dark || over) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
                 enableEdgeToEdge(style, style)
             }
-            val awake = s.keepScreen && transfer?.active == true && router.top == Screen.Transfer
+            val awake = s.keepScreen && copying && router.top == Screen.Transfer
             LaunchedEffect(awake) {
                 if (awake) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
