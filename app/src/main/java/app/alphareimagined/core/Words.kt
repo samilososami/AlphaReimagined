@@ -204,6 +204,28 @@ interface Words {
     val noPlaceNote: String
     fun title(s: Sort): String
     fun title(g: Group): String
+    fun title(s: Subject): String
+    val noSubject: String
+    val notSeen: String
+    val subject: String
+    val groupHint: String
+    fun looking(files: String, percent: Int): String
+    fun comparing(series: Int, percent: Int): String
+    val noSeries: String
+    val noSeriesNote: String
+    val stillLooking: String
+    fun sharpest(n: Int): String
+    val sharpestTag: String
+    val findSimilar: String
+    fun similarTo(name: String): String
+    val recognition: String
+    val recognize: String
+    val recognizeNote: String
+    val recognizeUnable: String
+    val recognized: String
+    val forgetRecognized: String
+    val forgetRecognizedNote: String
+    fun photos(n: Int): String
     fun title(b: IsoBand): String
     fun title(s: Shape): String
     fun title(k: Kind): String
@@ -560,7 +582,33 @@ object English : Words {
     override val somePeekNote = "Lens, ISO and location are available for photos already read by cable or opened in full screen."
     override val noPlaceNote = "No photos include location data. The camera records it only while linked to a phone over Bluetooth."
     override fun title(s: Sort) = when (s) { Sort.DATE -> "Date"; Sort.NAME -> "Name"; Sort.SIZE -> "Size"; Sort.LENS -> "Lens"; Sort.FOCAL -> "Focal length"; Sort.ISO -> "ISO" }
-    override fun title(g: Group) = when (g) { Group.NONE -> "No folders"; Group.ALBUM -> "By album"; Group.DAY -> "By day"; Group.MONTH -> "By month"; Group.LENS -> "By lens"; Group.PLACE -> "By location"; Group.KIND -> "By type" }
+    override fun title(g: Group) = when (g) { Group.NONE -> "No folders"; Group.ALBUM -> "By album"; Group.SUBJECT -> "By subject"; Group.ALIKE -> "Near-identical"; Group.DAY -> "By day"; Group.MONTH -> "By month"; Group.LENS -> "By lens"; Group.PLACE -> "By location"; Group.KIND -> "By file type" }
+    override fun title(s: Subject) = when (s) {
+        Subject.PORTRAIT -> "Portraits"; Subject.PEOPLE -> "People"; Subject.ACTION -> "Sports and action"; Subject.LANDSCAPE -> "Landscapes"; Subject.WATER -> "Sea and water"
+        Subject.CITY -> "City"; Subject.INDOOR -> "Interiors"; Subject.NIGHT -> "Night"; Subject.SUNSET -> "Sunset"; Subject.ANIMAL -> "Animals"; Subject.FOOD -> "Food"
+        Subject.PLANT -> "Flowers and detail"; Subject.VEHICLE -> "Vehicles"; Subject.OBJECT -> "Objects"
+    }
+    override val noSubject = "No clear subject"
+    override val notSeen = "Not recognized yet"
+    override val subject = "Subject"
+    override val groupHint = "Recognized on this phone"
+    override fun looking(files: String, percent: Int) = "$files, recognizing $percent %"
+    override fun comparing(series: Int, percent: Int) = "${number(series)} series, comparing sharpness $percent %"
+    override val noSeries = "No near-identical photos"
+    override val noSeriesNote = "Shots of the same scene taken one after another appear here, with the sharpest marked."
+    override val stillLooking = "Still looking through the photos."
+    override fun sharpest(n: Int) = if (n == 1) "Sharpest photo" else "${number(n)} sharpest"
+    override val sharpestTag = "Sharpest"
+    override val findSimilar = "Find similar photos"
+    override fun similarTo(name: String) = "Similar to $name"
+    override val recognition = "Photo recognition"
+    override val recognize = "Recognize photos"
+    override val recognizeNote = "Sorts them by subject, groups near-identical shots and finds similar ones. Photos never leave this phone."
+    override val recognizeUnable = "This phone does not have enough memory for it."
+    override val recognized = "Recognized photos"
+    override val forgetRecognized = "Clear recognized photos?"
+    override val forgetRecognizedNote = "The app recognizes them again the next time the camera is connected."
+    override fun photos(n: Int) = if (n == 1) "1 photo" else "${number(n)} photos"
     override fun title(b: IsoBand) = when (b) { IsoBand.LOW -> "Up to 400"; IsoBand.MID -> "500 to 1600"; IsoBand.HIGH -> "2000 to 6400"; IsoBand.EXTREME -> "Above 6400" }
     override fun title(s: Shape) = when (s) { Shape.WIDE -> "Landscape"; Shape.TALL -> "Portrait" }
     override fun title(k: Kind) = when (k) { Kind.JPEG -> "JPG"; Kind.RAW -> "RAW"; Kind.VIDEO -> "Video"; Kind.OTHER -> "Other" }
@@ -906,7 +954,33 @@ object Spanish : Words {
     override val somePeekNote = "El objetivo, la ISO y el lugar están disponibles en las fotos ya leídas por cable o abiertas a pantalla completa."
     override val noPlaceNote = "Ninguna foto incluye ubicación. La cámara solo la registra si está enlazada con un móvil por Bluetooth."
     override fun title(s: Sort) = when (s) { Sort.DATE -> "Fecha"; Sort.NAME -> "Nombre"; Sort.SIZE -> "Tamaño"; Sort.LENS -> "Objetivo"; Sort.FOCAL -> "Focal"; Sort.ISO -> "ISO" }
-    override fun title(g: Group) = when (g) { Group.NONE -> "Sin carpetas"; Group.ALBUM -> "Por álbum"; Group.DAY -> "Por día"; Group.MONTH -> "Por mes"; Group.LENS -> "Por objetivo"; Group.PLACE -> "Por lugar"; Group.KIND -> "Por tipo" }
+    override fun title(g: Group) = when (g) { Group.NONE -> "Sin carpetas"; Group.ALBUM -> "Por álbum"; Group.SUBJECT -> "Por tema"; Group.ALIKE -> "Casi iguales"; Group.DAY -> "Por día"; Group.MONTH -> "Por mes"; Group.LENS -> "Por objetivo"; Group.PLACE -> "Por lugar"; Group.KIND -> "Por tipo de archivo" }
+    override fun title(s: Subject) = when (s) {
+        Subject.PORTRAIT -> "Retratos"; Subject.PEOPLE -> "Gente"; Subject.ACTION -> "Deporte y acción"; Subject.LANDSCAPE -> "Paisaje"; Subject.WATER -> "Mar y agua"
+        Subject.CITY -> "Ciudad"; Subject.INDOOR -> "Interiores"; Subject.NIGHT -> "Noche"; Subject.SUNSET -> "Atardecer"; Subject.ANIMAL -> "Animales"; Subject.FOOD -> "Comida"
+        Subject.PLANT -> "Flores y detalle"; Subject.VEHICLE -> "Vehículos"; Subject.OBJECT -> "Objetos"
+    }
+    override val noSubject = "Sin tema claro"
+    override val notSeen = "Aún sin reconocer"
+    override val subject = "Tema"
+    override val groupHint = "Se reconocen en este móvil"
+    override fun looking(files: String, percent: Int) = "$files, reconociendo $percent %"
+    override fun comparing(series: Int, percent: Int) = "${number(series)} series, comparando nitidez $percent %"
+    override val noSeries = "No hay fotos casi iguales"
+    override val noSeriesNote = "Aquí aparecen las tomas seguidas de una misma escena, con la más nítida marcada."
+    override val stillLooking = "Aún se están mirando las fotos."
+    override fun sharpest(n: Int) = if (n == 1) "La más nítida" else "Las ${number(n)} más nítidas"
+    override val sharpestTag = "La más nítida"
+    override val findSimilar = "Buscar fotos parecidas"
+    override fun similarTo(name: String) = "Parecidas a $name"
+    override val recognition = "Reconocimiento de fotos"
+    override val recognize = "Reconocer las fotos"
+    override val recognizeNote = "Las agrupa por tema, junta las casi iguales y encuentra parecidas. Las fotos no salen de este móvil."
+    override val recognizeUnable = "Este móvil no tiene memoria suficiente."
+    override val recognized = "Fotos reconocidas"
+    override val forgetRecognized = "Borrar las fotos reconocidas"
+    override val forgetRecognizedNote = "La app las vuelve a reconocer la próxima vez que se conecte la cámara."
+    override fun photos(n: Int) = if (n == 1) "1 foto" else "${number(n)} fotos"
     override fun title(b: IsoBand) = when (b) { IsoBand.LOW -> "Hasta 400"; IsoBand.MID -> "500 a 1600"; IsoBand.HIGH -> "2000 a 6400"; IsoBand.EXTREME -> "Más de 6400" }
     override fun title(s: Shape) = when (s) { Shape.WIDE -> "Horizontales"; Shape.TALL -> "Verticales" }
     override fun title(k: Kind) = when (k) { Kind.JPEG -> "JPG"; Kind.RAW -> "RAW"; Kind.VIDEO -> "Vídeo"; Kind.OTHER -> "Otros" }

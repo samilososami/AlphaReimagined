@@ -96,6 +96,7 @@ class Hub(val app: Application) {
     val wifi = WifiLink(app)
     val images = Images(app, { source }, ::learn)
     val transfers = Transfers(this)
+    val curator = Curator(this)
 
     private val _phase = MutableStateFlow<Phase>(Phase.Offline)
     val phase: StateFlow<Phase> = _phase
@@ -394,6 +395,7 @@ class Hub(val app: Application) {
 
     private fun dropSession(): Job? {
         session?.cancel()
+        curator.stop()
         val s = source
         source = null
         _reading.value = null
@@ -419,6 +421,7 @@ class Hub(val app: Application) {
             try {
                 read(s, keepShots)
                 if (s.model != (_phase.value as? Phase.Online)?.model) (_phase.value as? Phase.Online)?.let { _phase.value = it.copy(model = s.model) }
+                curator.start(s)
                 index(s)
                 while (true) { delay(15_000); s.ping() }
             } catch (e: IOException) {
@@ -609,6 +612,9 @@ class Hub(val app: Application) {
     private val _notice = MutableStateFlow<String?>(null)
     val notice: StateFlow<String?> = _notice
     fun noticeSeen() { _notice.value = null }
+
+    /** Enciende o apaga el reconocimiento de fotos; al encenderlo se pone con lo que haya en la tarjeta. */
+    fun recognize(on: Boolean) { prefs.update { it.copy(recognize = on) }; val s = source; if (on && s != null && _reading.value == null) curator.start(s) else curator.stop() }
 
     fun rescan() { source?.let { begin(it, keepShots = true) } }
 }

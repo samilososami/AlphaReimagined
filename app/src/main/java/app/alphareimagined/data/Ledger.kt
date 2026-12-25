@@ -6,13 +6,14 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.database.Cursor
 import app.alphareimagined.core.Album
+import app.alphareimagined.core.Glance
 import app.alphareimagined.core.Meta
 import app.alphareimagined.core.Shelves
 import app.alphareimagined.core.Shot
 import java.time.LocalDate
 
 /** Memoria de la app: qué se ha guardado ya y qué metadatos conocemos de cada toma. */
-class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 3) {
+class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 4) {
     data class Saved(val key: String, val loose: String, val uri: String)
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -20,9 +21,10 @@ class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 3)
         db.execSQL("CREATE TABLE meta(key TEXT PRIMARY KEY, lens TEXT, iso INTEGER, f REAL, exp REAL, focal REAL, lat REAL, lon REAL, orient INTEGER, place TEXT)")
         albums(db)
         audits(db)
+        looks(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) { if (from < 2) albums(db); if (from < 3) audits(db) }
+    override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) { if (from < 2) albums(db); if (from < 3) audits(db); if (from < 4) looks(db) }
 
     /** Copias ya revisadas de principio a fin. Las incompletas esperan aquí a que se vuelvan a descargar. */
     private fun audits(db: SQLiteDatabase) { db.execSQL("CREATE TABLE audit(uri TEXT PRIMARY KEY, key TEXT, sound INTEGER)") }
@@ -34,6 +36,23 @@ class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 3)
         writableDatabase.insertWithOnConflict("audit", null, ContentValues().apply { put("uri", uri); put("key", key); put("sound", if (sound) 1 else 0) }, SQLiteDatabase.CONFLICT_REPLACE)
     }
     fun mended(key: String) { writableDatabase.delete("audit", "key=? AND sound=0", arrayOf(key)) }
+
+    /** Lo que se ha visto en cada foto, y con qué versión del modelo. */
+    private fun looks(db: SQLiteDatabase) { db.execSQL("CREATE TABLE glance(key TEXT PRIMARY KEY, eye INTEGER, print BLOB, crisp REAL)") }
+
+    fun glances(eye: Int): Map<String, Glance> = readableDatabase.rawQuery("SELECT key, print, crisp FROM glance WHERE eye=?", arrayOf("$eye")).use { c ->
+        buildMap { while (c.moveToNext()) put(c.getString(0), Glance(Glance.of(c.getBlob(1)), null, if (c.isNull(2)) null else c.getFloat(2))) }
+    }
+    fun putGlances(items: Map<String, Glance>, eye: Int) = writableDatabase.run {
+        beginTransaction()
+        try {
+            for ((k, g) in items) insertWithOnConflict("glance", null, ContentValues().apply { put("key", k); put("eye", eye); put("print", g.bytes()); put("crisp", g.crisp) }, SQLiteDatabase.CONFLICT_REPLACE)
+            setTransactionSuccessful()
+        } finally {
+            endTransaction()
+        }
+    }
+    fun forgetGlances() { writableDatabase.delete("glance", null, null) }
 
     private fun albums(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE album(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT)")

@@ -84,7 +84,7 @@ class DiskSource private constructor(private val cable: Closeable, private val s
 
     private fun bytes(v: Store, n: Node, offset: Long, size: Int) = MemorySink().also { v.read(n, offset, size.toLong(), it) }.bytes
 
-    override suspend fun thumb(shot: Shot): Mini? = on(Priority.BROWSE) {
+    override suspend fun thumb(shot: Shot, priority: Priority): Mini? = on(priority) {
         val i = item(shot)
         if (shot.kind == Kind.VIDEO) return@on i.cover?.let { Mini(bytes(i.store, it, 0, it.size.toInt())) }
         val head = bytes(i.store, i.node, 0, minOf(64 * 1024L, shot.size).toInt())

@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -65,6 +66,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -168,6 +170,7 @@ fun Hero(s: HeroState, pose: Pose, connected: Boolean, visible: Boolean, modifie
     var frame by remember { mutableStateOf<ImageBitmap?>(null) }
     var seen by remember { mutableStateOf(-1) }
 
+    val showing by rememberUpdatedState(visible)
     // El fotograma que toca; si aún no está descodificado, se queda el anterior.
     LaunchedEffect(Unit) {
         snapshotFlow { Triple(s.cable.value, s.back.value, frame == null || !(s.cable.isRunning || s.back.isRunning)) }.collect { (c, b, wait) ->
@@ -237,8 +240,8 @@ fun Hero(s: HeroState, pose: Pose, connected: Boolean, visible: Boolean, modifie
                 launch { reel.ahead((0..reel.turns).map(reel::turn)) }
                 if (s.back.value < 1f) s.back.animateTo(1f, tween((SPIN * (1 - s.back.value)).toInt(), easing = LinearEasing))
                 s.loop.snapTo(0f); s.extra.snapTo(1f)
-                if (still()) { s.loop.snapTo(.6f); awaitCancellation() }
-                while (true) { s.loop.snapTo(0f); s.loop.animateTo(1f, tween(4400, easing = LinearEasing)) }
+                // Una vez cada vez que se llega a la pestaña del código.
+                snapshotFlow { showing }.collectLatest { if (it) s.loop.tell(WifiWay.QR) }
             }
         }
     }
@@ -298,11 +301,11 @@ private fun DrawScope.menu(tm: TextMeasurer, qr: List<BooleanArray>) {
 /** El móvil sube, localiza el código, el recuadro se engancha a él, se acerca y lo lee. Lo mismo que hace el escáner. */
 private fun DrawScope.finder(props: Props, qr: List<BooleanArray>, w: Float, loop: Float, stay: Float, accent: Color, dark: Float) {
     val u = w / 14.6f
-    val up = (ramp(loop, .03f, .24f) - ramp(loop, .92f, 1f)) * stay
+    val up = ramp(loop, .03f, .24f) * stay
     if (up <= 0f) return
     val seen = ramp(loop, .27f, .37f)
     val close = ramp(loop, .40f, .62f)
-    val got = ramp(loop, .64f, .70f) - ramp(loop, .92f, .98f)
+    val got = ramp(loop, .64f, .70f)
     val ph = Offset((9.2f - 2.2f * up) * u, (24f - 9.4f * up) * u)
     rotate(8f * (1 - up), ph) {
         shadow(box(ph.x, ph.y, 7.2f * u, 15.4f * u, 1.1f * u), .45f * u, .7f * u, dark)

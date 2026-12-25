@@ -1,15 +1,15 @@
 package app.alphareimagined.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.EaseInOutCubic
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -36,25 +36,34 @@ enum class WifiWay { QR, NFC, SETTINGS }
 
 internal fun ramp(t: Float, a: Float, b: Float) = EaseInOutCubic.transform(((t - a) / (b - a)).coerceIn(0f, 1f))
 
+/** Lo que dura contar una de las tres formas de entrar, y dónde se queda: con la cámara ya conectada. */
+private const val TALE = 4400
+internal val WifiWay.end get() = when (this) { WifiWay.QR -> .89f; WifiWay.NFC -> .80f; WifiWay.SETTINGS -> .90f }
+
+/** Se cuenta una vez y se queda en el final. Vuelve a empezar al volver a la pestaña. */
+internal suspend fun Animatable<Float, AnimationVector1D>.tell(way: WifiWay) { snapTo(0f); animateTo(way.end, tween((TALE * way.end).toInt(), easing = LinearEasing)) }
+
 /** Cómo se entra por NFC y a mano, contado con las mismas piezas. */
 @Composable
 fun WifiStage(way: WifiWay, modifier: Modifier = Modifier) {
     val props = rememberProps()
     val t = tones
     val tm = rememberTextMeasurer()
-    val loop by rememberInfiniteTransition(label = "wifi").animateFloat(0f, 1f, infiniteRepeatable(tween(4400, easing = LinearEasing)), label = "l")
+    val tale = remember(way) { Animatable(0f) }
+    LaunchedEffect(way) { tale.tell(way) }
     Canvas(modifier.fillMaxWidth().aspectRatio(1f).clipToBounds().fadeBottom(.09f)) {
+        val loop = tale.value
         val sh = if (t.dark) .6f else .33f
         when (way) {
             // El código lo enseña la propia cámara en la escena común.
             WifiWay.QR -> {}
             WifiWay.NFC -> {
                 val u = size.width / 15.2f
-                // Respira al acercarse, choca un instante y se separa.
-                val near = ramp(loop, .05f, .30f) - ramp(loop, .84f, .98f)
+                // Se acerca, choca un instante y se queda conectado.
+                val near = ramp(loop, .05f, .30f)
                 val hit = part(loop, .30f, .36f)
                 val kick = kotlin.math.sin(hit * Math.PI).toFloat() * .22f
-                val linked = ramp(loop, .40f, .50f) - ramp(loop, .82f, .90f)
+                val linked = ramp(loop, .40f, .50f)
                 val cam = Offset((8.6f + kick) * u, 5.5f * u)
                 shadow(box(cam.x, cam.y + 2.6f * u, 11f * u, 1.6f * u, .8f * u), .7f * u, .8f * u, sh)
                 sprite(props.front, cam, 13.4f * u, 8.933f * u)
@@ -94,12 +103,11 @@ fun WifiStage(way: WifiWay, modifier: Modifier = Modifier) {
                 sprite(props.phone, ph, 8.3f * u, 16.6f * u)
                 val scr = box(ph.x, ph.y, 6.74f * u, 15.04f * u, .86f * u)
                 drawPath(scr, Color(0xFF17181A))
-                val out = ramp(loop, .93f, 1f)
                 val tap = part(loop, .20f, .27f)                       // el dedo
-                val open = ramp(loop, .26f, .36f) * (1 - out)           // se abre la fila
+                val open = ramp(loop, .26f, .36f)                       // se abre la fila
                 val typed = part(loop, .38f, .58f)                      // la contraseña
                 val link = part(loop, .60f, .78f)                       // se conecta
-                val ok = ramp(loop, .78f, .84f) * (1 - out)
+                val ok = ramp(loop, .78f, .84f)
                 clipPath(scr) {
                     val x = ph.x - 2.85f * u; var y = ph.y - 6.2f * u; val w = 5.7f * u
                     label(tm, "Wi-Fi", Offset(x, y), .72f * u, Color.White)
@@ -108,7 +116,7 @@ fun WifiStage(way: WifiWay, modifier: Modifier = Modifier) {
                         val mine = i == 1
                         val h = (1.3f + if (mine) 1.35f * open else 0f) * u
                         // Las que van llegando: cada red entra un poco después que la anterior.
-                        val seen = ramp(loop, .01f + i * .025f, .09f + i * .025f) * (1 - out)
+                        val seen = ramp(loop, .01f + i * .025f, .09f + i * .025f)
                         val bg = if (mine) lerp(Color(0xFF242628), t.accent, ok) else Color(0xFF242628)
                         drawRoundRect(bg.copy(alpha = seen), Offset(x, y + (1 - seen) * .5f * u), Size(w, h), CornerRadius(.42f * u))
                         val fg = (if (mine) lerp(Color.White, t.onAccent, ok) else Color(0xFF8D9094)).copy(alpha = seen * if (mine) 1f else 1 - .45f * open)
