@@ -28,6 +28,7 @@ import app.alphareimagined.core.say
 import app.alphareimagined.link.CamCode
 import app.alphareimagined.ui.AlphaTheme
 import app.alphareimagined.ui.LocalHaptics
+import app.alphareimagined.ui.LocalSounds
 import app.alphareimagined.ui.NfcState
 import app.alphareimagined.ui.Root
 import app.alphareimagined.ui.Router
@@ -57,7 +58,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(awake) {
                 if (awake) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
-            CompositionLocalProvider(LocalHaptics provides s.haptics) {
+            CompositionLocalProvider(LocalHaptics provides s.haptics, LocalSounds provides s.sounds) {
                 AlphaTheme(dark) {
                     Root(hub, router, nfcState, ::askNotify, { go(Intent(Settings.Panel.ACTION_WIFI), Intent(Settings.ACTION_WIFI_SETTINGS)) }, { go(Intent(Settings.ACTION_NFC_SETTINGS)) }, ::show)
                 }

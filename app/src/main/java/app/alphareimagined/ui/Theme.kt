@@ -29,7 +29,7 @@ class Tones(
     val ink: Color, val soft: Color, val line: Color,
 ) {
     val accent = Color(0xFFF0531C)
-    val onAccent = Color(0xFF170600)
+    val onAccent = Color.White
     /** Naranja con contraste suficiente para texto sobre el fondo. */
     val accentInk = if (dark) Color(0xFFFF7A45) else Color(0xFFB2340A)
 }

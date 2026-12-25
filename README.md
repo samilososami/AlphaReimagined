@@ -79,6 +79,7 @@ la cámara se acerca con el zoom y busca sola la exposición: una pantalla quema
 - `data/` ajustes, registro anti-duplicados, guardado en galería, caché de imágenes.
 - `ui/` pantallas en Compose.
 - `art/` la cámara, el móvil y el cable, modelados por código en Blender, y el icono, dibujado con `icon.py`.
+  `click.py` sintetiza los clics del anillo de calidad.
 - `tools/fakecam.py` ZV-E10 simulada por Wi-Fi, con sus modos y sus manías, para probar sin cámara.
 
 ## Compilar

@@ -15,12 +15,14 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -43,6 +45,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.alphareimagined.Hub
@@ -130,6 +134,7 @@ fun SettingsView(s: Settings, count: Int, cache: Long, back: () -> Unit, set: ((
                 Choice(Icons.Theme, say.theme, null) { Segments(listOf(Triple(ThemeMode.SYSTEM, say.themeSystem, null), Triple(ThemeMode.LIGHT, say.themeLight, null), Triple(ThemeMode.DARK, say.themeDark, null)), s.theme, { v -> set { it.copy(theme = v) } }) }
                 SwitchRow(say.keepScreen, null, s.keepScreen, Icons.Phone) { v -> set { it.copy(keepScreen = v) } }
                 SwitchRow(say.haptics, null, s.haptics, Icons.Vibrate) { v -> set { it.copy(haptics = v) } }
+                SwitchRow(say.sounds, say.soundsNote, s.sounds, Icons.Sound) { v -> set { it.copy(sounds = v) } }
                 Row2(say.shareLog, say.shareLogNote, rememberReport(), Icons.Log)
                 Row2(say.clearPreviews, if (cache == 0L) say.noPreviews else say.previews(sizeText(cache)), clearCache, Icons.Trash, {})
             }
@@ -159,6 +164,10 @@ fun Credits() = Column(Modifier.fillMaxWidth().padding(top = 34.dp, bottom = 6.d
         T(say.madeWith, Type.small, t.soft); Icon(Icons.Heart, say.love, Modifier.size(15.dp), tint = t.accent); T(say.madeBy, Type.small, t.soft)
     }
     T("Sami González Kamel", Type.label)
-    T("@samilososami", Type.small, t.accentInk)
+    val links = LocalUriHandler.current
+    Row(
+        Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = say.openSite("Sami"), role = Role.Button) { runCatching { links.openUri("https://samilososami.com") } }.heightIn(min = 40.dp).padding(horizontal = 14.dp),
+        Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
+    ) { T("@samilososami", Type.chip, t.accentInk); Icon(Icons.Out, null, Modifier.size(16.dp), tint = t.accentInk) }
     T(say.madeAnd("Claude (Opus 5.6)"), Type.small, t.soft)
 }
