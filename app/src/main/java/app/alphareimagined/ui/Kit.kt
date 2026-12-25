@@ -1,5 +1,6 @@
 package app.alphareimagined.ui
 
+import app.alphareimagined.core.Trace
 import app.alphareimagined.core.say
 import android.content.Context
 import android.media.AudioAttributes
@@ -69,11 +70,12 @@ fun rememberTick(): (strong: Boolean) -> Unit {
 
 val LocalSounds = staticCompositionLocalOf { true }
 
-/** Clics de una pieza mecánica. Van por el canal del sistema: con el móvil en silencio, callan. */
+/** Clics de una pieza mecánica. Van por el canal multimedia: por el del sistema, muchos móviles los callan. */
 private class Clicks(context: Context) {
-    private val pool = SoundPool.Builder().setMaxStreams(4).setAudioAttributes(
-        AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(),
+    private val pool = SoundPool.Builder().setMaxStreams(8).setAudioAttributes(
+        AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(),
     ).build()
+    init { pool.setOnLoadCompleteListener { _, id, status -> if (status != 0) Trace.add("Click $id not loaded: $status") } }
     private val notch = pool.load(context, R.raw.notch, 1)
     private val tick = pool.load(context, R.raw.tick, 1)
     /** Ni dos muescas suenan exactamente igual en una pieza de verdad. */
