@@ -10,7 +10,7 @@ import java.nio.ByteOrder
 object Exif {
     /** Dónde está la vista previa de 1616x1080 que Sony mete dentro de cada foto. */
     data class Preview(val offset: Long, val size: Int)
-    data class Result(val meta: Meta, val preview: Preview?)
+    data class Result(val meta: Meta, val preview: Preview?, val thumb: Preview? = null, val model: String? = null)
 
     fun parse(b: ByteArray): Result? = runCatching {
         if (b.isJpeg(0)) jpeg(b) else if (b.size > 8 && (b[0] == 'I'.code.toByte() || b[0] == 'M'.code.toByte())) tiff(b, 0, raw = true) else null
@@ -20,16 +20,17 @@ object Exif {
         var p = 2
         var meta: Meta? = null
         var preview: Preview? = null
+        var exif: Result? = null
         while (p + 4 < b.size && b[p] == 0xFF.toByte()) {
             val marker = b[p + 1].toInt() and 0xFF
             if (marker == 0xDA || marker == 0xD9) break
             val len = ((b[p + 2].toInt() and 0xFF) shl 8) or (b[p + 3].toInt() and 0xFF)
             val body = p + 4
-            if (marker == 0xE1 && b.ascii(body, "Exif")) meta = runCatching { tiff(b, body + 6, raw = false).meta }.getOrNull()
+            if (marker == 0xE1 && b.ascii(body, "Exif")) runCatching { tiff(b, body + 6, raw = false) }.getOrNull()?.let { exif = it; meta = it.meta }
             if (marker == 0xE2 && b.ascii(body, "MPF")) preview = runCatching { mpf(b, body + 4) }.getOrNull()
             p += 2 + len
         }
-        return if (meta == null && preview == null) null else Result(meta ?: Meta(), preview)
+        return if (meta == null && preview == null) null else Result(meta ?: Meta(), preview, exif?.thumb, exif?.model)
     }
 
     private fun ByteArray.ascii(at: Int, s: String) =
@@ -101,9 +102,13 @@ object Exif {
             lat = lat.takeIf { placed }, lon = lon.takeIf { placed },
             orientation = root.int(0x0112)?.takeIf { it in 1..8 } ?: 1,
         )
-        val at = root.int(0x0201)
-        val n = root.int(0x0202)
-        return Result(meta, if (raw && at != null && n != null && n > 0) Preview((base + at).toLong() and 0xFFFFFFFFL, n) else null)
+        fun picture(d: Ifd?): Preview? {
+            val at = d?.int(0x0201) ?: return null
+            val n = d.int(0x0202) ?: return null
+            return if (n > 0) Preview((base + at).toLong() and 0xFFFFFFFFL, n) else null
+        }
+        val second = if (root.next > 0) runCatching { Ifd(bb, base, root.next) }.getOrNull() else null
+        return Result(meta, if (raw) picture(root) else null, picture(second) ?: if (raw) picture(root) else null, root.text(0x0110))
     }
 
     /** Índice multi-imagen (CIPA DC-007): la entrada más grande que no sea la foto principal. */

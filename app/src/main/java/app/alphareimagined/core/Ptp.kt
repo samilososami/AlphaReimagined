@@ -5,7 +5,7 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** Códigos PTP (ISO 15740) y MTP que usamos. */
+/** Códigos PTP (ISO 15740), MTP y los propios de Sony que usamos. */
 object Op {
     const val DEVICE_INFO = 0x1001
     const val OPEN_SESSION = 0x1002
@@ -17,17 +17,37 @@ object Op {
     const val GET_THUMB = 0x100A
     const val PARTIAL = 0x101B
     const val PROP_VALUE = 0x9803
+    const val SONY_CONNECT = 0x9201
+    const val SONY_EXT_INFO = 0x9202
+    const val SONY_OPEN_SESSION = 0x9210
+    const val SONY_TRANSFER_MODE = 0x9212
+    /** Lectura por trozos con 64 bits. Según el cuerpo la anuncian con un código u otro. */
+    val SONY_PARTIAL = intArrayOf(0x9211, 0x9219)
 }
 
 const val OK = 0x2001
 const val SESSION_ALREADY_OPEN = 0x201E
+const val STORE_NOT_AVAILABLE = 0x2013
+private const val DEVICE_BUSY = 0x2019
 private const val FMT_FOLDER = 0x3001
 private const val PROP_SIZE = 0xDC04
 private const val PROP_SONY_THUMB = 0xD8B1
 private const val UNKNOWN_32 = 0xFFFFFFFFL
+private const val SONY_V3 = 300
+/** Almacén virtual con lo que el usuario ha marcado en la cámara. */
+private const val STORE_PICKED = 0x00F10001
+
+/** Falla una petición, pero la conexión sigue sirviendo. */
+open class CameraError(message: String, cause: Throwable? = null) : IOException(message, cause)
 
 class PtpError(val code: Int, op: Int) :
-    IOException("La cámara respondió 0x%04X a la operación 0x%04X".format(code, op))
+    CameraError("La cámara respondió 0x%04X a la operación 0x%04X".format(code, op))
+
+/** Conectados, pero la cámara no enseña ninguna tarjeta. */
+class NoStoreError(message: String) : CameraError(message)
+
+/** Qué deja ver la cámara: toda la tarjeta o solo lo que se ha marcado en ella. */
+enum class Shelf { CARD, PICKED }
 
 /** Destino de la fase de datos. Nunca se guarda el archivo entero en memoria. */
 interface Sink {
@@ -96,10 +116,16 @@ class PtpClient(private val transport: PtpTransport) : Closeable {
     var model = "Cámara Sony"; private set
     var operations: Set<Int> = emptySet(); private set
     private var sonyThumbs = true
+    private var picking = 0
+    private var stores: List<Int> = emptyList()
+    private val sony get() = Op.SONY_CONNECT in operations || Op.SONY_OPEN_SESSION in operations
+    private var partialOps: List<Int> = emptyList()
+    val canPeek get() = partialOps.isNotEmpty()
 
     private fun call(op: Int, vararg params: Int, sink: Sink = NullSink) {
         val guard = Guard(sink)
         val code = transport.transact(op, tid++, params, guard)
+        if (op !in QUIET || (code != OK && !(op == Op.STORAGE_IDS && code == STORE_NOT_AVAILABLE))) Trace.add("${hex(op)} (${params.joinToString { if (it in 0..9999) "$it" else "0x%X".format(it) }}) -> ${hex(code)}")
         guard.failure?.let { throw it }
         if (code != OK) throw PtpError(code, op)
     }
@@ -107,38 +133,124 @@ class PtpClient(private val transport: PtpTransport) : Closeable {
     private fun read(op: Int, vararg params: Int): ByteArray =
         MemorySink().also { call(op, *params, sink = it) }.bytes
 
-    fun open() {
+    private fun attempt(op: Int, vararg params: Int): Boolean = try { call(op, *params); true } catch (_: PtpError) { false }
+
+    /**
+     * Por Wi-Fi, una sesión PTP normal deja a las Sony en modo control remoto y la tarjeta no
+     * existe para nosotros. Con [contents] pedimos la sesión de transferencia de Sony, que es
+     * lo que hace la app oficial: abrir en modo 1 y presentarse en tres fases.
+     */
+    fun open(contents: Boolean) {
         tid = 0
-        try {
-            call(Op.OPEN_SESSION, 1)
-        } catch (e: PtpError) {
-            if (e.code != SESSION_ALREADY_OPEN) throw e
-            runCatching { call(Op.CLOSE_SESSION) }
-            tid = 0
-            call(Op.OPEN_SESSION, 1)
-        }
+        identify()
+        if (contents && sony) {
+            if (!session(Op.SONY_OPEN_SESSION, 1, 1)) if (!session(Op.OPEN_SESSION, 1)) throw NoStoreError("La cámara no ha querido abrir la sesión")
+            handshake()
+        } else if (!session(Op.OPEN_SESSION, 1)) throw NoStoreError("La cámara no ha querido abrir la sesión")
+        partialOps = (Op.SONY_PARTIAL.toList() + Op.PARTIAL).filter { it in operations }
+    }
+
+    private fun identify() {
         val r = Reader(read(Op.DEVICE_INFO))
         r.skip(2 + 4 + 2); r.str(); r.skip(2)
         operations = r.shorts().toSet()
         repeat(4) { r.shorts() }
         r.str()
         r.str().trim().takeIf { it.isNotEmpty() }?.let { model = it }
+        val version = if (r.left > 0) r.str() else ""
+        Trace.add("Cámara $model, firmware $version, operaciones ${operations.sorted().joinToString(" ") { "%04X".format(it) }}")
     }
 
-    /** Todos los handles de todas las tarjetas, los más nuevos primero. */
-    fun handles(): List<Int> {
-        val out = LinkedHashSet<Int>()
-        for (storage in Reader(read(Op.STORAGE_IDS)).ints()) {
-            if (storage and 0xFFFF == 0) continue // ranura vacía
-            out += Reader(read(Op.OBJECT_HANDLES, storage, 0, 0)).ints().toList()
+    private fun session(op: Int, vararg params: Int): Boolean {
+        repeat(2) {
+            tid = 0
+            try {
+                call(op, *params)
+                return true
+            } catch (e: PtpError) {
+                // La cámara aún guarda la sesión anterior: la cerramos y repetimos.
+                if (e.code != SESSION_ALREADY_OPEN) return false
+                attempt(Op.CLOSE_SESSION)
+            }
         }
-        return out.toList().asReversed()
+        return false
     }
 
-    fun children(folder: Int): List<Int> = Reader(read(Op.OBJECT_HANDLES, -1, 0, folder)).ints().toList()
+    private fun handshake() {
+        try {
+            read(Op.SONY_CONNECT, 1, 0, 0)
+            read(Op.SONY_CONNECT, 2, 0, 0)
+            for (n in 0 until 20) {
+                val b = read(Op.SONY_EXT_INFO, SONY_V3)
+                if (b.size >= 2 && Reader(b).u16() == SONY_V3) break
+                Thread.sleep(60)
+            }
+            read(Op.SONY_CONNECT, 3, 0, 0)
+        } catch (e: PtpError) {
+            Trace.add("Presentación de Sony incompleta: ${e.message}")
+        }
+    }
+
+    private fun storageIds(): List<Int> = try {
+        Reader(read(Op.STORAGE_IDS)).ints().toList().also { l -> Trace.add("Almacenes: ${l.joinToString { "0x%08X".format(it) }.ifEmpty { "ninguno" }}") }
+    } catch (e: PtpError) {
+        if (e.code != STORE_NOT_AVAILABLE && e.code != DEVICE_BUSY) throw e
+        Trace.add("La cámara todavía no enseña ningún almacén")
+        emptyList()
+    }
+
+    /** Consigue que la cámara enseñe algo. null si no hay manera. */
+    fun reveal(waitMs: Long = 12_000): Shelf? {
+        val ids = storageIds()
+        if (STORE_PICKED in ids) {
+            if (sony && attempt(Op.SONY_TRANSFER_MODE, 1, 1, 0)) picking = 1
+            stores = listOf(STORE_PICKED)
+            return Shelf.PICKED
+        }
+        if (ids.isNotEmpty()) return settle(ids)
+        return if (wholeCard(waitMs)) Shelf.CARD else null
+    }
+
+    /** «Elige el smartphone»: la cámara tarda un poco en montar la tarjeta para nosotros. */
+    fun wholeCard(waitMs: Long = 12_000): Boolean {
+        if (!sony) return false
+        if (picking == 1) attempt(Op.SONY_TRANSFER_MODE, 1, 0, 1)
+        picking = if (attempt(Op.SONY_TRANSFER_MODE, 2, 1, 0)) 2 else return false
+        val until = System.nanoTime() + waitMs * 1_000_000
+        while (System.nanoTime() < until) {
+            val ids = storageIds().filter { it != STORE_PICKED }
+            if (ids.isNotEmpty()) { settle(ids); return true }
+            Thread.sleep(300)
+        }
+        return false
+    }
+
+    private fun settle(ids: List<Int>): Shelf {
+        // Con los 16 bits bajos a cero, la ranura está vacía. Si solo hay de esas, probamos igualmente.
+        stores = ids.filter { it and 0xFFFF != 0 }.ifEmpty { ids }
+        return Shelf.CARD
+    }
+
+    data class Ref(val store: Int, val handle: Int)
+
+    private fun handles(store: Int, parent: Int): List<Int> = try {
+        Reader(read(Op.OBJECT_HANDLES, store, 0, parent)).ints().toList()
+    } catch (_: PtpError) {
+        emptyList()
+    }
+
+    /** Punto de partida del listado, lo más nuevo primero. */
+    fun roots(): List<Ref> = stores.flatMap { s ->
+        // 0 = todo a cualquier profundidad; si la cámara no lo admite, empezamos por la raíz.
+        val all = handles(s, 0).ifEmpty { handles(s, -1) }
+        Trace.add("Almacén 0x%08X: ${all.size} objetos".format(s))
+        all.asReversed().map { Ref(s, it) }
+    }
+
+    fun children(folder: Ref): List<Ref> = handles(folder.store, folder.handle).asReversed().map { Ref(folder.store, it) }
 
     sealed interface Entry
-    data class Folder(val handle: Int) : Entry
+    data object Folder : Entry
     data class File(val shot: Shot) : Entry
 
     fun info(handle: Int): Entry {
@@ -151,9 +263,9 @@ class PtpClient(private val transport: PtpTransport) : Closeable {
         val w = r.i32(); val h = r.i32()
         r.skip(4 + 4 + 2 + 4 + 4)
         val name = r.str()
-        val created = r.str()
+        val created = if (r.left > 0) r.str() else ""
         val modified = if (r.left > 0) r.str() else ""
-        if (format == FMT_FOLDER) return Folder(handle)
+        if (format == FMT_FOLDER) return Folder
         if (size == UNKNOWN_32) size = bigSize(handle) ?: size
         val date = parsePtpDate(created) ?: parsePtpDate(modified) ?: 0L
         return File(Shot(handle, name, size, w, h, date, kindOf(format, name)))
@@ -182,16 +294,44 @@ class PtpClient(private val transport: PtpTransport) : Closeable {
         return try { read(Op.GET_THUMB, handle).takeIf { it.size > 64 } } catch (_: PtpError) { null }
     }
 
-    fun partial(handle: Int, offset: Long, size: Int, sink: Sink) =
-        call(Op.PARTIAL, handle, offset.toInt(), size, sink = sink)
+    /** Lee un trozo. false si esta cámara no sabe, después de probar todas las variantes que anuncia. */
+    fun partial(handle: Int, offset: Long, size: Int, sink: Sink): Boolean {
+        while (true) {
+            val op = partialOps.firstOrNull { it != Op.PARTIAL || offset + size <= UNKNOWN_32 } ?: return false
+            var got = 0
+            val counted = object : Sink {
+                override fun write(buf: ByteArray, off: Int, len: Int) { got += len; sink.write(buf, off, len) }
+            }
+            try {
+                if (op == Op.PARTIAL) call(op, handle, offset.toInt(), size, sink = counted)
+                else call(op, handle, offset.toInt(), (offset ushr 32).toInt(), size, sink = counted)
+                if (got > 0) return true
+            } catch (e: PtpError) {
+                if (got > 0) throw e
+            }
+            Trace.add("La lectura por trozos ${hex(op)} no sirve en esta cámara")
+            partialOps = partialOps - op
+        }
+    }
 
     fun fetch(handle: Int, sink: Sink) = call(Op.GET_OBJECT, handle, sink = sink)
 
     /** Latido: mantiene viva la conexión y detecta si se ha caído. */
-    fun ping() { read(Op.STORAGE_IDS) }
+    fun ping() { try { read(Op.STORAGE_IDS) } catch (_: PtpError) {} }
 
-    fun closeSession() { runCatching { call(Op.CLOSE_SESSION) } }
+    /** Devuelve la cámara a su sitio: quita «Operando desde el smartphone» de su pantalla. */
+    fun leave() {
+        if (picking > 0) attempt(Op.SONY_TRANSFER_MODE, picking, 0, 0)
+        picking = 0
+        attempt(Op.CLOSE_SESSION)
+    }
+
     override fun close() = transport.close()
+
+    private companion object {
+        /** Se repiten cientos de veces: solo interesan en el registro si fallan. */
+        val QUIET = setOf(Op.OBJECT_INFO, Op.GET_THUMB, Op.PROP_VALUE, Op.PARTIAL, Op.STORAGE_IDS, Op.GET_OBJECT, 0x9211, 0x9219)
+    }
 }
 
 internal fun ByteArray.isJpeg(at: Int) =

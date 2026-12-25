@@ -104,7 +104,7 @@ fun FilterSheet(q: Query, shots: List<Shot>, metas: Map<String, Meta>, indexing:
         if (places.isNotEmpty()) Block("Lugar") { for ((l, n) in places) Chip("$l  $n", l in q.places, { set(q.copy(places = q.places.flip(l))) }) }
         val note = when {
             indexing != null -> "Leyendo los datos de cada foto: ${indexing.done} de ${indexing.total}. Irán saliendo más filtros."
-            !peek && lenses.isEmpty() -> "Por Wi-Fi la cámara no deja leer el objetivo ni la ISO sin bajar la foto entera. Conéctala una vez por cable y los recordaré."
+            !peek && lenses.isEmpty() -> "Por Wi-Fi esta cámara no deja leer el objetivo ni la ISO sin bajar la foto entera. Conéctala una vez por cable y los recordaré."
             !peek -> "Objetivo, ISO y lugar salen de las fotos que ya he leído por cable o abierto a pantalla completa."
             places.isEmpty() -> "No hay fotos con ubicación. La cámara solo la guarda si la enlazas por Bluetooth con el móvil al disparar."
             else -> null

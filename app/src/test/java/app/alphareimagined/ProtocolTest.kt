@@ -47,10 +47,10 @@ private class FakeUsb(val files: Map<Int, ByteArray>, val hugeHeader: Boolean = 
     }
     private fun info(f: Int, name: String, size: Int) = le(52).putInt(0x10001).putShort(f.toShort()).putShort(0).putInt(size).putShort(0x3801).putInt(0).putInt(160).putInt(120)
         .putInt(6000).putInt(4000).putInt(24).putInt(0).putShort(0).putInt(0).putInt(0).array() + str(name) + str("20261224T1012%02d".format(size % 60)) + str("") + str("")
-    override fun read(into: ByteArray, len: Int, timeoutMs: Int): Int {
+    override fun read(into: ByteArray, off: Int, len: Int, timeoutMs: Int): Int {
         val t = transfers.removeFirst()
-        if (t.size <= len) { t.copyInto(into); return t.size }
-        t.copyInto(into, 0, 0, len); transfers.addFirst(t.copyOfRange(len, t.size)); return len
+        if (t.size <= len) { t.copyInto(into, off); return t.size }
+        t.copyInto(into, off, 0, len); transfers.addFirst(t.copyOfRange(len, t.size)); return len
     }
     override fun close() {}
 }

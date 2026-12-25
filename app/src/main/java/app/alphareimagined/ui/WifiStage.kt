@@ -57,7 +57,7 @@ fun WifiStage(way: WifiWay, modifier: Modifier = Modifier) {
                 clipPath(box(lcd.x, lcd.y, 7.5f * u, 4.92f * u, .12f * u)) {
                     drawRect(Color(0xFF101112), Offset(lcd.x - 4 * u, lcd.y - 3 * u), Size(8 * u, 6 * u))
                     code(qr, Offset(lcd.x - 3.3f * u, lcd.y - 1.7f * u), 3.4f * u)
-                    label(tm, "Enviar a\nsmartphone", Offset(lcd.x + .5f * u, lcd.y - 1.1f * u), .52f * u, Color.White)
+                    label(tm, "Conex.\nsmartphone", Offset(lcd.x + .5f * u, lcd.y - 1.1f * u), .52f * u, Color.White)
                     label(tm, "DIRECT-AR16", Offset(lcd.x + .5f * u, lcd.y + .55f * u), .38f * u, Color(0xFFA2A5A9))
                 }
                 // El móvil sube, encuadra y reconoce.

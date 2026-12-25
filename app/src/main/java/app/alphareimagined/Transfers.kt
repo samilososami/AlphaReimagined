@@ -16,7 +16,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -56,6 +59,8 @@ data class Transfer(
 class Transfers(private val hub: Hub) {
     private val state = MutableStateFlow<Transfer?>(null)
     val flow: StateFlow<Transfer?> = state
+    /** Solo si hay descarga en marcha: quien no pinta el progreso no debe redibujarse con cada avance. */
+    val active: StateFlow<Boolean> = state.map { it?.active == true }.stateIn(hub.scope, SharingStarted.Eagerly, false)
     private var job: Job? = null
 
     fun start(shots: List<Shot>) {
@@ -167,7 +172,7 @@ class Transfers(private val hub: Hub) {
             to(buf, off, len)
             got += len
             val now = SystemClock.elapsedRealtime()
-            if (now - last < 60 && got != expected) return
+            if (now - last < 90 && got != expected) return
             val inst = (got - lastBytes) * 1000.0 / (now - last).coerceAtLeast(1)
             last = now; lastBytes = got
             state.update { it?.copy(itemBytes = got, itemTotal = expected, speed = if (it.speed == 0.0) inst else it.speed * .88 + inst * .12) }

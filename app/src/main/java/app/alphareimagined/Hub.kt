@@ -4,17 +4,21 @@ import android.app.Application
 import android.hardware.usb.UsbDevice
 import android.location.Geocoder
 import app.alphareimagined.core.CameraSource
+import app.alphareimagined.core.DiskSource
 import app.alphareimagined.core.DlnaSource
 import app.alphareimagined.core.Exif
 import app.alphareimagined.core.Kind
+import app.alphareimagined.core.Known
 import app.alphareimagined.core.Lane
 import app.alphareimagined.core.Link
 import app.alphareimagined.core.Meta
+import app.alphareimagined.core.NoStoreError
 import app.alphareimagined.core.PtpIpTransport
 import app.alphareimagined.core.PtpSource
 import app.alphareimagined.core.PtpUsbTransport
 import app.alphareimagined.core.RefusedError
 import app.alphareimagined.core.Shot
+import app.alphareimagined.core.Trace
 import app.alphareimagined.data.Images
 import app.alphareimagined.data.Ledger
 import app.alphareimagined.data.Prefs
@@ -69,6 +73,9 @@ class Hub(val app: Application) {
     val shots: StateFlow<List<Shot>> = _shots
     private val _reading = MutableStateFlow<Count?>(null)
     val reading: StateFlow<Count?> = _reading
+    private val _trouble = MutableStateFlow<String?>(null)
+    /** Por qué no se ha podido leer la tarjeta estando conectados. */
+    val trouble: StateFlow<String?> = _trouble
     private val _indexing = MutableStateFlow<Count?>(null)
     val indexing: StateFlow<Count?> = _indexing
     private val _metas = MutableStateFlow<Map<String, Meta>>(emptyMap())
@@ -146,10 +153,14 @@ class Hub(val app: Application) {
         var last: Exception? = null
         repeat(3) { n ->
             try {
-                return@withContext PtpSource.open(Link.USB, PtpUsbTransport(usb.open(device).also { if (n > 0) it.clearHalt() }))
+                if (usb.isDisk(device)) return@withContext DiskSource.open(usb.open(device).also { if (n > 0) it.reset() })
+                return@withContext PtpSource.open(Link.USB, PtpUsbTransport(usb.open(device).also { if (n > 0) it.reset() }))
+            } catch (e: NoStoreError) {
+                throw e
             } catch (e: IOException) {
+                Trace.add("Intento ${n + 1} por cable: ${e.message}")
                 last = e
-                delay(600)
+                delay(900)
             }
         }
         throw last!!
@@ -166,23 +177,29 @@ class Hub(val app: Application) {
 
     /** Prueba el protocolo moderno y el antiguo: el Wi-Fi suele estar listo antes que el servicio. */
     internal suspend fun openHost(host: String): CameraSource = withContext(Dispatchers.IO) {
-        val until = System.currentTimeMillis() + 25_000
+        val until = System.currentTimeMillis() + 30_000
         var refused: RefusedError? = null
+        var modern = false
         while (System.currentTimeMillis() < until) {
             try {
                 return@withContext PtpSource.open(Link.WIFI, PtpIpTransport(host, timeoutMs = 2500))
+            } catch (e: NoStoreError) {
+                throw e
             } catch (e: RefusedError) {
                 refused = e
-            } catch (_: IOException) {
+            } catch (e: IOException) {
+                Trace.add("PTP/IP en $host: ${e.javaClass.simpleName} ${e.message}")
             }
-            try {
+            // El servicio de fotos arranca más tarde que el Wi-Fi: si la cámara dice que habla PTP, insistimos con él.
+            modern = modern || DlnaSource.saysPtp(host)
+            if (!modern) try {
                 return@withContext DlnaSource.open(host)
             } catch (_: IOException) {
             }
             refused?.let { throw it }
             delay(800)
         }
-        throw IOException("La cámara no contesta. Deja abierta en ella la pantalla de envío al móvil.")
+        throw IOException("La cámara no contesta. Deja abierta en ella la pantalla del código QR.")
     }
 
     private fun keep(code: CamCode, model: String) = prefs.update { s ->
@@ -190,7 +207,7 @@ class Hub(val app: Application) {
     }
 
     /** Recupera la conexión a mitad de una descarga. */
-    suspend fun reconnect(link: Link): Boolean = withTimeoutOrNull(90_000) {
+    suspend fun reconnect(link: Link, limitMs: Long = 90_000): Boolean = withTimeoutOrNull(limitMs) {
         source?.close()
         while (true) {
             try {
@@ -239,7 +256,7 @@ class Hub(val app: Application) {
         session?.cancel()
         val s = source
         source = null
-        if (s != null) scope.launch(Dispatchers.IO) { s.close() }
+        if (s != null) scope.launch(Dispatchers.IO) { s.leave(); s.close() }
         _reading.value = null
         _indexing.value = null
     }
@@ -250,17 +267,25 @@ class Hub(val app: Application) {
         session?.cancel()
         source = s
         if (!keepShots) _shots.value = emptyList()
+        _trouble.value = null
         _phase.value = Phase.Online(s.link, s.model)
         session = scope.launch {
             launch {
                 s.alive.first { !it }
                 if (source === s && _phase.value is Phase.Online) _phase.value = Phase.Lost(s.link, s.model)
+                // Un tropiezo del Wi-Fi mientras miras fotos: si seguimos en su red, lo arreglamos sin molestar.
+                if (source === s && s.link == Link.WIFI && !transfers.active.value && wifi.current() != null) scope.launch {
+                    if (!reconnect(Link.WIFI, 20_000)) _phase.value = Phase.Lost(s.link, s.model)
+                }
             }
             try {
                 read(s, keepShots)
+                if (s.model != (_phase.value as? Phase.Online)?.model) (_phase.value as? Phase.Online)?.let { _phase.value = it.copy(model = s.model) }
                 index(s)
                 while (true) { delay(15_000); s.ping() }
-            } catch (_: IOException) {
+            } catch (e: IOException) {
+                Trace.add("Sesión interrumpida: ${e.message}")
+                _trouble.value = e.message
                 _reading.value = null
                 _indexing.value = null
             }
@@ -276,23 +301,25 @@ class Hub(val app: Application) {
             _total.value = ok.size
             ok
         }
-        val byKey = rows.associate { it.key to it.uri }
-        val byLoose = rows.associate { it.loose to it.uri }
+        val copies = Known(rows.map { it.key to it.uri })
+        // Los datos leídos por cable sirven también por Wi-Fi, y al revés.
+        val facts = Known(_metas.value.map { it.key to it.value })
+        val learnt = HashMap<String, Meta>()
         val gallery = if (prefs.now.matchGallery) withContext(Dispatchers.IO) { saver.gallery() } else emptyMap()
         val list = LinkedHashMap<String, Shot>()
         val have = HashMap<String, String>()
         if (!quiet) _saved.value = emptyMap()
         // Se suma a lo que haya: una descarga en marcha puede estar guardando a la vez.
         fun publish() {
+            if (learnt.isNotEmpty()) { _metas.value = _metas.value + learnt; learnt.clear() }
             _saved.value = _saved.value + have
             _shots.value = list.values.sortedByDescending { it.takenAt }
         }
         s.list().collect { b ->
             for (shot in b.shots) {
                 list[shot.key] = shot
-                val uri = byKey[shot.key]
-                    ?: byLoose[shot.loose].takeIf { shot.size <= 0 || shot.reduced }
-                    ?: gallery["${shot.name.lowercase()}|${shot.size}"].takeIf { shot.size > 0 }
+                if (shot.key !in _metas.value) facts.find(shot)?.let { learnt[shot.key] = it }
+                val uri = copies.find(shot) ?: gallery["${shot.name.lowercase()}|${shot.size}"].takeIf { shot.size > 0 }
                 if (uri != null) have[shot.key] = uri
             }
             if (!quiet) publish()
@@ -308,7 +335,7 @@ class Hub(val app: Application) {
             val todo = _shots.value.filter { it.key !in _metas.value && it.kind != Kind.VIDEO }
             for ((i, shot) in todo.withIndex()) {
                 if (!s.canPeek) break
-                val head = s.peek(shot, 0, minOf(Images.HEAD.toLong(), shot.size).toInt(), Lane.Priority.IDLE) ?: continue
+                val head = s.peek(shot, 0, minOf(if (s.link == Link.USB) Images.HEAD.toLong() else 48L * 1024, shot.size).toInt(), Lane.Priority.IDLE) ?: continue
                 learn(shot, withContext(Dispatchers.Default) { Exif.parse(head)?.meta } ?: Meta())
                 if (i % 5 == 0) _indexing.value = Count(i, todo.size)
             }
@@ -346,6 +373,20 @@ class Hub(val app: Application) {
         _saved.value = emptyMap()
         _total.value = 0
     }
+
+    /** Con fotos marcadas en la cámara solo enseña esas; aquí le pedimos la tarjeta entera. */
+    fun wholeCard() {
+        val s = source ?: return
+        scope.launch {
+            _reading.value = Count(0, 0)
+            val ok = try { withContext(Dispatchers.IO) { s.wholeCard() } } catch (_: IOException) { false }
+            if (ok) begin(s) else { _reading.value = null; _notice.value = "La cámara no me deja ver el resto. En ella, sal y entra en Conex. smartphone, Conexión." }
+        }
+    }
+
+    private val _notice = MutableStateFlow<String?>(null)
+    val notice: StateFlow<String?> = _notice
+    fun noticeSeen() { _notice.value = null }
 
     fun rescan() { source?.let { begin(it, keepShots = true) } }
 }

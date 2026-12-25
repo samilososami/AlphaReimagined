@@ -120,7 +120,7 @@ private fun Page(hub: Hub, shot: Shot, active: Boolean, tap: () -> Unit, onZoom:
             if (!active || large != null) return@LaunchedEffect
             if (shot.kind == Kind.VIDEO) { why = "Descárgalo para verlo"; return@LaunchedEffect }
             // Pasando rápido no pedimos nada: solo al quedarse en una foto.
-            delay(if (hub.source?.canPeek == true) 60 else 450)
+            delay(if (hub.source?.canPeek == true) 90 else 450)
             large = hub.images.large(shot) { progress = it }
             if (large == null) why = "Sin vista previa"
         } catch (_: IOException) {

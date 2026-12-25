@@ -10,8 +10,12 @@ interface UsbPipe : Closeable {
     val packetSize: Int
     fun write(data: ByteArray, len: Int): Int
     /** Bytes leídos (0 = paquete vacío) o negativo si falla. */
-    fun read(into: ByteArray, len: Int, timeoutMs: Int): Int
+    fun read(into: ByteArray, off: Int, len: Int, timeoutMs: Int): Int
     fun clearHalt() {}
+    /** Restablece la conversación cuando los dos extremos se han descolocado. */
+    fun reset() = clearHalt()
+    /** Petición de control de entrada dirigida a la interfaz. */
+    fun control(type: Int, request: Int, value: Int, into: ByteArray, len: Int): Int = -1
 }
 
 /**
@@ -31,7 +35,7 @@ class PtpUsbTransport(private val pipe: UsbPipe) : PtpTransport {
         params.forEach { c.putInt(it) }
         pos = 0; end = 0
         if (pipe.write(c.array(), n) != n) {
-            pipe.clearHalt()
+            pipe.reset()
             if (pipe.write(c.array(), n) != n) throw IOException("No se pudo escribir en el cable")
         }
         while (true) {
@@ -100,10 +104,10 @@ class PtpUsbTransport(private val pipe: UsbPipe) : PtpTransport {
     private fun pull(at: Int, room: Int): Int {
         val n: Int
         if (at == 0) {
-            n = pipe.read(buf, room - room % pipe.packetSize, TIMEOUT)
+            n = pipe.read(buf, 0, room - room % pipe.packetSize, TIMEOUT)
             if (n < 0) throw IOException("La cámara ha dejado de responder")
         } else {
-            n = pipe.read(tmp, tmp.size, TIMEOUT)
+            n = pipe.read(tmp, 0, tmp.size, TIMEOUT)
             if (n < 0) throw IOException("La cámara ha dejado de responder")
             System.arraycopy(tmp, 0, buf, at, n)
         }

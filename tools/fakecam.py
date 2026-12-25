@@ -1,24 +1,26 @@
 #!/usr/bin/env python3
-"""Cámara falsa para pruebas: PTP/IP en el 15740 imitando a una Sony (GetPartialObject anunciado pero roto).
-uso: fakecam.py carpeta [--kbps N] [--drop N]   (--drop corta la conexión una vez tras N objetos)"""
+"""ZV-E10 simulada por Wi-Fi, con su máquina de estados real (documentada en zv-e10-creators-app-patcher):
+la tarjeta solo existe si se abre con SDIO_OpenSession en modo 1 y se pide «elige el smartphone».
+uso: fakecam.py carpeta [--mode card|picked|pcremote] [--late s] [--kbps N] [--drop N] [--nopartial] [--port N] [--dport N]"""
 import os,sys,socket,struct,threading,time,io,argparse
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from PIL import Image
-a=argparse.ArgumentParser(); a.add_argument('dir'); a.add_argument('--kbps',type=int,default=0); a.add_argument('--drop',type=int,default=0); a.add_argument('--port',type=int,default=15740); A=a.parse_args()
-files=sorted(f for f in os.listdir(A.dir) if f.split('.')[-1] in('JPG','ARW','MP4')); H={0x10000+i:f for i,f in enumerate(files)}
-drop={'n':A.drop}
-s8=lambda t: b'\0' if not t else bytes([len(t)+1])+(t+'\0').encode('utf-16le')
-arr=lambda v,f: struct.pack('<I',len(v))+b''.join(struct.pack(f,x) for x in v)
-fmt={'JPG':0x3801,'ARW':0xB101,'MP4':0x300D}; thumbs={}
+a=argparse.ArgumentParser(); a.add_argument('dir'); a.add_argument('--mode',default='card'); a.add_argument('--late',type=float,default=0); a.add_argument('--kbps',type=int,default=0); a.add_argument('--drop',type=int,default=0); a.add_argument('--nopartial',action='store_true'); a.add_argument('--port',type=int,default=15740); a.add_argument('--dport',type=int,default=64321); A=a.parse_args()
+files=sorted((f for f in os.listdir(A.dir) if f.split('.')[-1] in('JPG','ARW','MP4')),key=lambda f:os.path.getmtime(os.path.join(A.dir,f)))
+CARD,PICK=0x00010001,0x00F10001; day=lambda f: time.strftime('%Y-%m-%d',time.localtime(os.path.getmtime(os.path.join(A.dir,f))))
+days=sorted({day(f) for f in files}); D={0x40000010+i*16:d for i,d in enumerate(days)}; H={0x10000+i:f for i,f in enumerate(files)}; picked=list(H)[-3:]
+drop={'n':A.drop}; s8=lambda t: b'\0' if not t else bytes([len(t)+1])+(t+'\0').encode('utf-16le'); arr=lambda v,f: struct.pack('<I',len(v))+b''.join(struct.pack(f,x) for x in v)
+fmt={'JPG':0x3801,'ARW':0xB101,'MP4':0x300D}; thumbs={}; path=lambda f: os.path.join(A.dir,f)
+def cover(f): return path(f) if f.endswith('JPG') else path('.'+f+'.jpg')
 def thumb(f):
     if f not in thumbs:
-        p=os.path.join(A.dir,f); src=p if f.endswith('JPG') else os.path.join(A.dir,'.'+f+'.jpg')
-        im=Image.open(src); im.draft('RGB',(400,400)); im=im.convert('RGB'); im.thumbnail((160,120)) if im.width>=im.height else im.thumbnail((120,160))
+        im=Image.open(cover(f)); im.draft('RGB',(400,400)); im=im.convert('RGB'); im.thumbnail((160,120)) if im.width>=im.height else im.thumbnail((120,160))
         c=Image.new('RGB',(160,120) if im.width>=im.height else (120,160)); c.paste(im,((c.width-im.width)//2,(c.height-im.height)//2)); b=io.BytesIO(); c.save(b,'JPEG',quality=85); thumbs[f]=b.getvalue()
     return thumbs[f]
 def info(h):
-    f=H[h]; p=os.path.join(A.dir,f); n=os.path.getsize(p); src=p if f.endswith('JPG') else os.path.join(A.dir,'.'+f+'.jpg'); w,hh=Image.open(src).size
-    d=time.strftime('%Y%m%dT%H%M%S',time.localtime(os.path.getmtime(p)))
-    return struct.pack('<IHHIHIIIIIIIHII',0x10001,fmt[f[-3:]],0,min(n,0xFFFFFFFF),0x3801,9000,160,120,w,hh,24,0,0,0,0)+s8(f)+s8(d)+s8(d)+s8('')
+    if h in D: return struct.pack('<IHHIHIIIIIIIHII',CARD,0x3001,0,0,0,0,0,0,0,0,0,0,1,0,0)+s8(D[h])+s8('')+s8('')+s8('')
+    f=H[h]; w,hh=Image.open(cover(f)).size; d=time.strftime('%Y%m%dT%H%M%S',time.localtime(os.path.getmtime(path(f))))
+    return struct.pack('<IHHIHIIIIIIIHII',CARD,fmt[f[-3:]],0,min(os.path.getsize(path(f)),0xFFFFFFFF),0x3801,9000,160,120,w,hh,24,0,0,0,0)+s8(f)+s8(d)+s8(d)+s8('')
 def recvn(c,n):
     b=b''
     while len(b)<n:
@@ -28,42 +30,73 @@ def recvn(c,n):
     return b
 def pkt(c): n,t=struct.unpack('<II',recvn(c,8)); return t,recvn(c,n-8)
 send=lambda c,t,b: c.sendall(struct.pack('<II',8+len(b),t)+b)
-def data(c,tid,b=None,path=None):
-    n=os.path.getsize(path) if path else len(b); send(c,9,struct.pack('<IQ',tid,n)); f=open(path,'rb') if path else io.BytesIO(b)
+def data(c,tid,b):
+    send(c,9,struct.pack('<IQ',tid,len(b))); f=io.BytesIO(b)
     while True:
         x=f.read(65536)
         if len(x)<65536: send(c,12,struct.pack('<I',tid)+x); return
-        send(c,10,struct.pack('<I',tid)+x)
-        if A.kbps: time.sleep(len(x)/1000/A.kbps)
+        send(c,10,struct.pack('<I',tid)+x); A.kbps and time.sleep(len(x)/1000/A.kbps)
 def serve(c):
     t,b=pkt(c)
     if t==3:
-        send(c,4,b''); time.sleep(1); send(c,13,b''); print('probe ->',pkt(c)[0],flush=True)
-        try: recvn(c,1)
-        except Exception: pass
-        return
-    send(c,2,struct.pack('<I',1)+bytes(16)+'ZV-E10\0'.encode('utf-16le')+struct.pack('<I',0x10000)); done=0
+        send(c,4,b''); time.sleep(1); send(c,13,b''); print('probe ->',pkt(c)[0],flush=True); recvn(c,1); return
+    send(c,2,struct.pack('<I',1)+bytes(16)+'ZV-E10\0'.encode('utf-16le')+struct.pack('<I',0x10000)); done=0; sess=None; ready=0; sel=0; auth=0
     while True:
         t,b=pkt(c)
         if t!=6: continue
-        _,op,tid=struct.unpack('<IHI',b[:10]); p=struct.unpack(f'<{(len(b)-10)//4}I',b[10:]); rc=0x2001
-        if op==0x1001: data(c,tid,struct.pack('<HIH',100,17,100)+s8('Sony PTP Extensions')+struct.pack('<H',0)+arr([0x1001,0x1002,0x1003,0x1004,0x1007,0x1008,0x1009,0x100A,0x101B,0x9803],'<H')+arr([],'<H')*4+s8('Sony Corporation')+s8('ZV-E10')+s8('2.02')+s8('1'))
-        elif op in(0x1002,0x1003): pass
-        elif op==0x1004: data(c,tid,arr([0x10001],'<I'))
-        elif op==0x1007: data(c,tid,arr(list(H),'<I'))
-        elif op==0x1008: data(c,tid,info(p[0]))
-        elif op==0x100A: data(c,tid,thumb(H[p[0]]))
-        elif op==0x9803 and p[1]==0xD8B1: rc=0x2009 if H[p[0]].endswith('MP4') else 0x2001; rc==0x2001 and data(c,tid,struct.pack('<I',len(thumb(H[p[0]])))+thumb(H[p[0]]))
+        _,op,tid=struct.unpack('<IHI',b[:10]); p=struct.unpack(f'<{(len(b)-10)//4}I',b[10:]); rc=0x2001; out=None; h=p[0] if p else 0
+        store=None
+        if sess==1 and auth==3 and A.mode!='pcremote':
+            if sel==2 and time.time()>ready: store=CARD
+            elif A.mode=='picked' and sel in(0,1): store=PICK
+        ops=[0x1001,0x1002,0x1003,0x1004,0x1005,0x1007,0x1008,0x1009,0x100A,0x101B,0x9201,0x9202,0x9205,0x9207,0x9209,0x9210,0x9212,0x9803,0x9805]+([] if A.nopartial else [0x9211])
+        vis=picked if store==PICK else H
+        if op==0x1001: out=struct.pack('<HIH',100,17,100)+s8('Sony PTP Extensions')+struct.pack('<H',0)+arr(ops,'<H')+arr([],'<H')*4+s8('Sony Corporation')+s8('ZV-E10')+s8('2.03')+s8('1')
+        elif op==0x1002: sess,auth,sel=(0,0,0) if sess is None else (sess,auth,sel); rc=0x2001
+        elif op==0x9210: rc=0x201E if sess is not None else 0x2001; sess,auth,sel=(p[1],0,0) if sess is None else (sess,auth,sel)
+        elif op==0x1003: sess=None
+        elif sess is None: rc=0x2003
+        elif op==0x9201: out=bytes(8); auth=p[0] if p[0]==auth+1 else auth; rc=0x2001 if auth==p[0] else 0x2002
+        elif op==0x9202: out=struct.pack('<H',300)+arr([0x5005,0xD200],'<H')+arr([0xD2C1],'<H')
+        elif op==0x9212:
+            if sess!=1 or auth!=3: rc=0x2002
+            elif p[1]==1: sel=p[0]; ready=time.time()+1.2
+            else: sel=0
+        elif op==0x1004: rc,out=(0x2001,arr([store],'<I')) if store else (0x2013,None)
+        elif store is None: rc=0x2013
+        elif op==0x1007:
+            if h!=store: rc=0x2008
+            elif p[2]==0: rc=0x2009 if store==CARD else 0x2001; out=None if store==CARD else arr(picked,'<I')
+            elif p[2]==0xFFFFFFFF: out=arr(list(D) if store==CARD else picked,'<I')
+            elif p[2] in D: out=arr([k for k,f in H.items() if day(f)==D[p[2]]],'<I')
+            else: rc=0x2009
+        elif op==0x1008: out=info(h)
+        elif h not in vis: rc=0x2009
+        elif op==0x100A: out=thumb(H[h])
+        elif op==0x9803: rc,out=(0x2009,None) if H[h].endswith('MP4') or p[1]!=0xD8B1 else (0x2001,struct.pack('<I',len(thumb(H[h])))+thumb(H[h]))
         elif op==0x101B: rc=0x2009
-        elif op==0x1009:
-            done+=1
+        elif op in(0x1009,0x9211):
+            off=0 if op==0x1009 else p[1]|p[2]<<32
+            if off==0: done+=1; print('GET' if op==0x1009 else 'TROZO',H[h],flush=True)
             if drop['n'] and done>drop['n']: drop['n']=0; print('CORTE',flush=True); c.shutdown(2); return
-            print('GetObject',H[p[0]],flush=True); data(c,tid,path=os.path.join(A.dir,H[p[0]]))
-        else: rc=0x2005; print('op?',hex(op),flush=True)
+            with open(path(H[h]),'rb') as f: f.seek(off); out=f.read() if op==0x1009 else f.read(p[3])
+        else: rc=0x2005
+        if out is not None and rc==0x2001: data(c,tid,out)
+        if rc!=0x2001 or op in(0x9210,0x9212): print(hex(op),[hex(x) for x in p],'->',hex(rc),flush=True)
         send(c,7,struct.pack('<HI',rc,tid))
 def run(c):
     try: serve(c)
     except Exception as e: print('fin',type(e).__name__,e,flush=True)
     finally: c.close()
+class Web(BaseHTTPRequestHandler):
+    """Como la de verdad: publica sus fichas en el 64321, pero ahí no hay ninguna foto."""
+    def do_GET(s):
+        b={'/dd.xml':b'<root xmlns="urn:schemas-upnp-org:device-1-0"><device><friendlyName>ZV-E10</friendlyName></device></root>',
+           '/DigitalImagingDesc.xml':b'<X_DigitalImagingDeviceInfo><X_ServerVersion>3.00</X_ServerVersion><X_PTP_Versions>3.00</X_PTP_Versions><X_PTP_PairingNecessity>Unnecessary</X_PTP_PairingNecessity></X_DigitalImagingDeviceInfo>'}.get(s.path)
+        s.send_response(200 if b else 404); s.send_header('Content-Length',str(len(b or b''))); s.end_headers(); s.wfile.write(b or b'')
+    def do_POST(s): s.send_response(404); s.send_header('Content-Length','0'); s.end_headers()
+    def log_message(s,*x): print('http',s.path,flush=True)
+threading.Thread(target=ThreadingHTTPServer(('0.0.0.0',A.dport),Web).serve_forever,daemon=True).start()
+time.sleep(A.late)
 s=socket.socket(); s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1); s.bind(('0.0.0.0',A.port)); s.listen(8); print(len(files),'archivos',flush=True)
 while True: c,_=s.accept(); threading.Thread(target=run,args=(c,),daemon=True).start()

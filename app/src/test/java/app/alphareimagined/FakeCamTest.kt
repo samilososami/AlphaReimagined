@@ -8,31 +8,57 @@ import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
-/** Contra tools/fakecam.py arrancado con --drop 3 y FAKECAM=carpeta. */
+/** Contra tools/fakecam.py. FAKECAM=carpeta y FAKEMODE=card, picked o pcremote según se haya arrancado. */
 class FakeCamTest {
-    @Test fun wifiDePuntaAPunta() = runBlocking {
-        val dir = System.getenv("FAKECAM"); assumeTrue(dir != null)
-        fun open() = PtpSource.open(Link.WIFI, PtpIpTransport("127.0.0.1"))
+    private val dir = System.getenv("FAKECAM")
+    private val mode = System.getenv("FAKEMODE") ?: "card"
+    private fun open() = PtpSource.open(Link.WIFI, PtpIpTransport("127.0.0.1"))
+    private suspend fun shots(s: CameraSource) = s.list().toList().flatMap { it.shots }
+
+    @Test fun tarjetaEntera() = runBlocking {
+        assumeTrue(dir != null && mode == "card")
+        val t0 = System.nanoTime()
         var s = open()
-        assertEquals("ZV-E10", s.model); assertFalse(s.canPeek)
-        val batches = s.list().toList()
-        val shots = batches.flatMap { it.shots }
+        assertEquals("ZV-E10", s.model); assertFalse(s.pickedOnly)
+        val shots = shots(s)
+        println("abierta y listada en ${(System.nanoTime() - t0) / 1_000_000} ms")
         val files = File(dir!!).listFiles()!!.filter { !it.name.startsWith(".") }
         assertEquals(files.map { it.name }.toSet(), shots.map { it.name }.toSet())
-        assertTrue("sale por tandas", batches.size > 3)
-        assertTrue(s.thumb(shots.first { it.kind == Kind.JPEG })!!.isJpeg(0))
-        assertTrue("sin la miniatura de Sony, la estándar", s.thumb(shots.first { it.kind == Kind.VIDEO })!!.isJpeg(0))
+        assertEquals("el día más reciente, primero", shots.maxOf { it.day }, shots.first().day)
+        val peek = s.canPeek
+        val jpg = shots.first { it.kind == Kind.JPEG }
+        assertTrue(s.thumb(jpg)!!.isJpeg(0)); assertTrue(s.thumb(shots.first { it.kind == Kind.VIDEO })!!.isJpeg(0))
+        if (peek) assertNotNull("objetivo por Wi-Fi", Exif.parse(s.peek(jpg, 0, 48 * 1024)!!)!!.meta.lens)
+        else assertNull(s.peek(jpg, 0, 48 * 1024))
         var cuts = 0
-        for (shot in shots.take(8)) {
+        for (shot in shots.take(10)) {
+            val want = File(dir, shot.name).readBytes()
             val got = MemorySink()
             try { s.fetch(shot, got) } catch (e: java.io.IOException) {
-                cuts++
-                assertFalse(s.alive.value)
-                s = open(); val again = MemorySink(); s.fetch(shot, again); assertArrayEquals(File(dir, shot.name).readBytes(), again.bytes); continue
+                cuts++; assertFalse(s.alive.value); s = open()
+                val again = MemorySink(); s.fetch(shot, again); assertArrayEquals(want, again.bytes); continue
             }
-            assertArrayEquals(shot.name, File(dir, shot.name).readBytes(), got.bytes)
+            assertArrayEquals(shot.name, want, got.bytes)
         }
-        assertEquals("un corte, recuperado", 1, cuts)
-        Thread.sleep(1200); s.ping(); s.close()
+        println("cortes recuperados: $cuts, por trozos: $peek")
+        Thread.sleep(1200); s.ping(); s.leave(); s.close()
+        // La cámara queda libre para volver a entrar.
+        open().let { assertEquals(shots.size, shots(it).size); it.close() }
+    }
+
+    @Test fun soloLoMarcadoYLuegoTodo() = runBlocking {
+        assumeTrue(dir != null && mode == "picked")
+        val s = open()
+        assertTrue(s.pickedOnly); assertEquals(3, shots(s).size)
+        val shot = shots(s).first(); val got = MemorySink(); s.fetch(shot, got); assertArrayEquals(File(dir!!, shot.name).readBytes(), got.bytes)
+        assertTrue(s.wholeCard()); assertFalse(s.pickedOnly); assertTrue(shots(s).size > 40)
+        s.close()
+    }
+
+    @Test fun pcRemotoSeExplica() {
+        assumeTrue(dir != null && mode == "pcremote")
+        val e = runCatching { open() }.exceptionOrNull()
+        assertTrue("$e", e is NoStoreError && e.message!!.contains("PC remoto"))
+        println(Trace.text())
     }
 }

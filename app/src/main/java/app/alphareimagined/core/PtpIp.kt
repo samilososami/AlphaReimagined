@@ -31,7 +31,10 @@ class PtpIpTransport(host: String, port: Int = PORT, timeoutMs: Int = 6000) : Pt
             val name = "Alpha Reimagined\u0000".toByteArray(Charsets.UTF_16LE)
             send(command, INIT_CMD, le(16 + name.size + 4).put(GUID).put(name).putInt(0x00010000))
             val ack = header(cin)
-            if (ack.type != INIT_CMD_ACK) throw RefusedError()
+            if (ack.type != INIT_CMD_ACK) {
+                Trace.add("PTP/IP rechazado: paquete ${ack.type}, motivo ${runCatching { le32(body(cin, ack.len)) }.getOrNull()}")
+                throw RefusedError()
+            }
             val connection = le32(body(cin, ack.len))
             events.connect(InetSocketAddress(host, port), timeoutMs)
             send(events, INIT_EVT, le(4).putInt(connection))
@@ -51,7 +54,8 @@ class PtpIpTransport(host: String, port: Int = PORT, timeoutMs: Int = 6000) : Pt
     private fun listen(input: InputStream) = try {
         while (!closed) {
             val h = header(input)
-            body(input, h.len)
+            val b = body(input, h.len)
+            if (h.type == EVENT && b.size >= 2) Trace.add("Evento ${hex((b[0].toInt() and 0xFF) or (b[1].toInt() and 0xFF shl 8))}")
             if (h.type == PROBE) send(events, PROBE_ACK, le(0))
         }
     } catch (_: IOException) {
@@ -124,6 +128,7 @@ class PtpIpTransport(host: String, port: Int = PORT, timeoutMs: Int = 6000) : Pt
         internal const val INIT_EVT_ACK = 4
         internal const val REQUEST = 6
         internal const val RESPONSE = 7
+        internal const val EVENT = 8
         internal const val DATA_START = 9
         internal const val DATA = 10
         internal const val DATA_END = 12
