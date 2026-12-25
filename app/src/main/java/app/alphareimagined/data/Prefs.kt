@@ -24,7 +24,7 @@ data class Settings(
     val pair: PairMode = PairMode.BOTH,
     val skipDuplicates: Boolean = true,
     val matchGallery: Boolean = false,
-    val autoConnect: Boolean = true,
+    val autoConnect: Boolean = false,
     val releaseWifi: Boolean = false,
     val keepScreen: Boolean = true,
     val haptics: Boolean = true,
@@ -64,7 +64,7 @@ class Prefs(context: Context) {
             putString("pair", s.pair.name)
             putBoolean("skip", s.skipDuplicates)
             putBoolean("match", s.matchGallery)
-            putBoolean("auto", s.autoConnect)
+            putBoolean("autoLast", s.autoConnect)
             putBoolean("release", s.releaseWifi)
             putBoolean("screen", s.keepScreen)
             putBoolean("haptics", s.haptics)
@@ -83,7 +83,7 @@ class Prefs(context: Context) {
         pair = enum("pair", PairMode.BOTH),
         skipDuplicates = p.getBoolean("skip", true),
         matchGallery = p.getBoolean("match", false),
-        autoConnect = p.getBoolean("auto", true),
+        autoConnect = p.getBoolean("autoLast", false),
         releaseWifi = p.getBoolean("release", false),
         keepScreen = p.getBoolean("screen", true),
         haptics = p.getBoolean("haptics", true),

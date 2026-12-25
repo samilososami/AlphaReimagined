@@ -65,7 +65,7 @@ class TreeStoreTest {
             val m = MemorySink(); s.fetch(shot, m); assertArrayEquals(path, want, m.bytes); assertEquals(1_798_000_000_000, shot.takenAt)
             if (shot.size > 70_000) assertArrayEquals(want.copyOfRange(65_000, 66_000), s.peek(shot, 65_000, 1000))
         }
-        assertEquals("carátula del vídeo", 5000, s.thumb(shots.first { it.kind == Kind.VIDEO })!!.size)
+        assertEquals("carátula del vídeo", 5000, s.thumb(shots.first { it.kind == Kind.VIDEO })!!.bytes.size)
         s.close(); assertFalse(s.alive.value)
     }
 

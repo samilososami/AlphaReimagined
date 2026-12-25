@@ -11,6 +11,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** Miniatura tal y como viene de la cámara. [turn] es el giro EXIF que aún le falta. */
+class Mini(val bytes: ByteArray, val turn: Int = 1)
+
 data class Batch(val shots: List<Shot>, val seen: Int, val total: Int)
 
 /** Una cámara conectada, da igual por dónde y con qué protocolo. */
@@ -28,7 +31,8 @@ interface CameraSource : Closeable {
     /** Despedida ordenada antes de cerrar. */
     suspend fun leave() {}
     fun list(): Flow<Batch>
-    suspend fun thumb(shot: Shot): ByteArray?
+    suspend fun thumb(shot: Shot): Mini?
+    /** Exactamente [size] bytes, o null si no se puede. */
     suspend fun peek(shot: Shot, offset: Long, size: Int, priority: Priority = Priority.BROWSE): ByteArray?
     /** Descarga completa. [sink] recibe los bytes según llegan. */
     suspend fun fetch(shot: Shot, sink: Sink, priority: Priority = Priority.FETCH)
@@ -42,6 +46,7 @@ class PtpSource private constructor(
     private var shelf: Shelf,
 ) : CameraSource {
     private val state = MutableStateFlow(true)
+    @Volatile private var short = false
     override val alive: StateFlow<Boolean> = state
     override val model get() = client.model
     override val canPeek get() = client.canPeek
@@ -100,14 +105,29 @@ class PtpSource private constructor(
 
     override suspend fun wholeCard(): Boolean = on(Priority.OPEN) { client.wholeCard() }.also { if (it) shelf = Shelf.CARD }
 
-    override suspend fun thumb(shot: Shot) = on(Priority.BROWSE) { client.thumb(shot.handle) }
+    override suspend fun thumb(shot: Shot): Mini? = on(Priority.BROWSE) {
+        val t = client.thumb(shot.handle) ?: return@on null
+        // La miniatura propia de Sony ya viene girada; la estándar, no: el giro está al principio del archivo.
+        if (t.upright || shot.kind == Kind.VIDEO || !canPeek) return@on Mini(t.bytes)
+        val head = MemorySink()
+        val ok = try { client.partial(shot.handle, 0, minOf(4096L, shot.size).toInt(), head) } catch (_: PtpError) { false }
+        Mini(t.bytes, if (ok) Exif.parse(head.bytes)?.meta?.orientation ?: 1 else 1)
+    }
 
     override suspend fun peek(shot: Shot, offset: Long, size: Int, priority: Priority): ByteArray? {
-        if (!canPeek) return null
-        return on(priority) {
+        val out = ByteArray(size)
+        var at = 0
+        // Por Wi-Fi la cámara entrega lo que le cabe, no lo que se le pide: hay que insistir hasta tenerlo todo.
+        while (at < size) {
+            if (!canPeek) return null
             val m = MemorySink()
-            try { if (client.partial(shot.handle, offset, size, m)) m.bytes else null } catch (_: PtpError) { null }
+            val part = on(priority) { try { if (client.partial(shot.handle, offset + at, size - at, m)) m.bytes else null } catch (_: PtpError) { null } }
+            if (part == null || part.isEmpty()) return null
+            if (part.size < size - at && !short) { short = true; Trace.add("Partial reads come in pieces: asked ${size - at}, got ${part.size}") }
+            val n = minOf(part.size, size - at)
+            part.copyInto(out, at, 0, n); at += n
         }
+        return out
     }
 
     override suspend fun fetch(shot: Shot, sink: Sink, priority: Priority) {

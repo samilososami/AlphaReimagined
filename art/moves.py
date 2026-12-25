@@ -1,8 +1,8 @@
 """Recorridos de la cámara entre pantallas, sobre el mismo lienzo que la escena del cable.
-uso: moves.py salida cable|wifi fotograma total [ancho] [muestras]   (0 = de frente, en la portada)
+uso: moves.py salida cable|wifi fotograma|desde-hasta total [ancho] [muestras]   (0 = de frente, en la portada)
      moves.py salida plan total                                      (esquinas de la pantalla trasera)"""
 import sys,os,json; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-what=sys.argv[2]; total=int(sys.argv[4] if what!='plan' else sys.argv[3]); index=int(sys.argv[3]) if what!='plan' else 0
+what=sys.argv[2]; total=int(sys.argv[4] if what!='plan' else sys.argv[3]); frames=[int(v) for v in sys.argv[3].split('-')] if what!='plan' else [0]; frames=list(range(frames[0],frames[-1]+1))
 if what!='plan':
     # La escena del cable ya sabe colocar el móvil y el cable: la reutilizamos sin que llegue a renderizar.
     import types
@@ -34,24 +34,28 @@ if what=='plan':
         facing=(cam.matrix_world.to_3x3()@Vector((0,1,0))).dot((o.location-corners[0]).normalized())
         rows.append([[round(q.x,4),round((1-q.y)*H/W,4)] for q in (project(s,o,c) for c in corners)] if facing>.12 else None)
     json.dump(rows,open(f'{out}/lcd.json','w')); sys.exit()
-t=index/(total-1)
+# La cámara se construye una vez; en cada fotograma solo se mueve.
+M=materials()
 if what=='wifi':
-    M=materials(); cam=camera(M); f=smooth(t); studio(); view(cam,HOME,BACK,f)
-    # El foco acompaña a la vuelta para que la trasera no quede a oscuras.
-    pivot=bpy.data.objects.new('luz',None); bpy.context.collection.objects.link(pivot)
-    for o in [o for o in bpy.context.scene.objects if o.type=='LIGHT']: o.parent=pivot
+    cam=camera(M); studio()
+    def pose(t): view(cam,HOME,BACK,smooth(t))
 else:
     # Móvil y cable salen de la propia escena final, y entran cada uno por su lado.
     body=src[src.index('def braid'):src.index('# Colocación')]
-    M=materials(); exec(body); cam=camera(M); cam.rotation_euler=(0,0,math.radians(CABLE['angle'])); cam.location=CABLE['at']
+    exec(body); cam=camera(M); cam.rotation_euler=(0,0,math.radians(CABLE['angle'])); cam.location=CABLE['at']
     place=src[src.index('ph=phone(M)'):src.index('studio(k=.72)')].replace("what!='nocable'",'True').replace('int(what)','0').replace('N-1','12')
     CA=math.radians(-17); TRAVEL=2.8; before=set(bpy.context.scene.objects); exec(place)
     new=[o for o in bpy.context.scene.objects if o not in before and o.parent is None]
     slide=bpy.data.objects.new('cable+',None); bpy.context.collection.objects.link(slide)
     for o in new:
-        if o is ph: continue
-        o.parent=slide
-    slide.location=dA*30*(1-part(t,.30,1)); ph.location=Vector(ph.location)+Vector((-13,-15,0))*(1-part(t,.18,.92))
-    f=part(t,0,.86); studio(k=mix(1,.72,f)); view(cam,HOME,CABLE,f)
+        if o is not ph: o.parent=slide
+    rest=Vector(ph.location); studio(); lamps=[(o.data,o.data.energy) for o in bpy.context.scene.objects if o.type=='LIGHT']
+    def pose(t):
+        slide.location=dA*30*(1-part(t,.30,1)); ph.location=rest+Vector((-13,-15,0))*(1-part(t,.18,.92)); f=part(t,0,.86)
+        for l,e in lamps: l.energy=e*mix(1,.72,f)
+        view(cam,HOME,CABLE,f)
 bpy.ops.mesh.primitive_plane_add(size=300,location=(0,0,0)); bpy.context.object.is_shadow_catcher=True
-s.render.filepath=f'{out}/{what[0]}{index:02d}.png'; bpy.ops.render.render(write_still=True)
+for index in frames:
+    f=f'{out}/{what[0]}{index:02d}.png'
+    if os.path.exists(f): continue
+    pose(index/(total-1)); s.render.filepath=f; bpy.ops.render.render(write_still=True)

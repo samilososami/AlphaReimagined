@@ -156,6 +156,7 @@ fun GalleryScreen(hub: Hub, st: GalleryState, back: () -> Unit, view: (Int) -> U
                     T(open?.title ?: modelOf(phase), Type.head, lines = 1)
                     T(subtitle(phase, reading, indexing, open?.shots?.size ?: list.size), Type.small, t.soft, lines = 1)
                 }
+                LinkButton(phase)
                 IconBtn(Icons.Calendar, say.calendar, openCalendar, tint = if (q.days.isNotEmpty()) t.accentInk else t.ink)
                 IconBtn(Icons.Filter, say.sortFilter, { sheet = Sheet.FILTER }, tint = if (q.narrowed || q.sort != Sort.DATE || q.ascending) t.accentInk else t.ink)
             }

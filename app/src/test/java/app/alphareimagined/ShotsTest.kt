@@ -5,8 +5,11 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
@@ -102,7 +105,7 @@ class ShotsTest {
     private val pictures by lazy { System.getenv("CARD")?.let { c -> File(c).listFiles()!!.filter { it.extension == "JPG" }.sorted().take(30).map { BitmapFactory.decodeFile(it.path, BitmapFactory.Options().apply { inSampleSize = 8 }).asImageBitmap() } }.orEmpty() }
     private val shelves = Shelves(listOf(Album(1, "Lisboa"), Album(2, "Street"), Album(3, "Studio")), emptyMap(), per.keys.sortedDescending().slice(2..6).associateWith { 1L })
     private fun calendar(name: String, view: CalView, dark: Boolean = false, picked: Int = 0) = shoot(name, 700, dark) {
-        CalendarView(taken, per, shelves, CalendarState(view).apply { this.picked = per.keys.sortedDescending().slice(1..picked).toSet() }, true, { s, m -> pictures.getOrNull(s.handle % 30)?.let { androidx.compose.foundation.Image(it, null, m, contentScale = androidx.compose.ui.layout.ContentScale.Crop) } }, {}, {}, {}, {})
+        CalendarView(taken, per, shelves, CalendarState(view).apply { this.picked = per.keys.sortedDescending().slice(1..picked).toSet() }, Phase.Online(Link.USB, "ZV-E10"), true, { s, m -> pictures.getOrNull(s.handle % 30)?.let { androidx.compose.foundation.Image(it, null, m, contentScale = androidx.compose.ui.layout.ContentScale.Crop) } }, {}, {}, {}, {})
     }
     @Test fun calDias() = calendar("cal_days", CalView.DAYS)
     @Test fun calDiasElegidos() { speak(Tongue.SPANISH); calendar("cal_pick_es_d", CalView.DAYS, true, 6) }
@@ -122,6 +125,26 @@ class ShotsTest {
     @Test fun grandeInicio() { big(); stage("big_home", 600, Pose.HOME) { HomeView(null, 318, it, {}, {}) } }
     @Test fun grandeActividad() { big(); speak(Tongue.SPANISH); calendar("big_act", CalView.ACTIVITY) }
     @Test fun agrupar() = shoot("group", 500) { GroupSheet(Group.ALBUM) {} }
+    private fun card(name: String, p: Phase, busy: Boolean = false, dark: Boolean = false) = shoot(name, 500, dark) { androidx.compose.foundation.layout.Column(Modifier.padding(vertical = 40.dp)) { ConnectionCard(p, 620, busy, {}, {}, {}) } }
+    @Test fun conexionWifi() = card("link_wifi", Phase.Online(Link.WIFI, "ZV-E10"))
+    @Test fun conexionUsb() { speak(Tongue.SPANISH); card("link_usb_es_d", Phase.Online(Link.USB, "ZV-E10"), true, true) }
+    @Test fun conexionPerdida() = card("link_lost", Phase.Lost(Link.WIFI, "ZV-E10"), dark = true)
+    @Test fun conexionNinguna() = card("link_none", Phase.Offline)
+    @Test fun inicioConectada() = stage("home_live", 600, Pose.HOME) { HomeView(Phase.Online(Link.WIFI, "ZV-E10"), 318, it, {}, {}) }
+    @Test fun wifiYaEnSuRed() = stage("wifi_here", 2500, Pose.WIFI) { WifiView(Phase.Offline, listOf(SavedCamera("DIRECT-AB12:ZV-E10", "", "ZV-E10")), it, WifiWay.QR, {}, NfcState.NONE, {}, {}, {}, {}, {}, {}, {}, here = {}) }
+
+    /** La descarga con varias fotos: cómo entra cada copia en el montón. */
+    private fun landing(name: String, link: Link) {
+        assumeTrue(System.getenv("SHOTS") != null)
+        val n = androidx.compose.runtime.mutableIntStateOf(0); rule.mainClock.autoAdvance = false
+        rule.setContent { AlphaTheme(link == Link.WIFI) { TransferView(tr(17 + n.intValue, .3f + .2f * n.intValue, link), pictures.getOrNull(n.intValue * 3)?.let { it.asAndroidBitmap() }, {}, {}, {}, {}) } }
+        rule.mainClock.advanceTimeBy(1500); Thread.sleep(300)
+        for (k in 1..2) { n.intValue = k; rule.mainClock.advanceTimeBy(900) }
+        n.intValue = 3
+        for (k in 0..3) { rule.mainClock.advanceTimeBy(if (k == 0) 64 else 110); Thread.sleep(120); rule.onRoot().captureRoboImage("${System.getenv("SHOTS")}/${name}_$k.png") }
+    }
+    @Test fun montonCable() = landing("land_usb", Link.USB)
+    @Test fun montonWifi() = landing("land_wifi", Link.WIFI)
     @Test fun albumElegir() = shoot("album_pick", 500) { androidx.compose.foundation.layout.Column { AlbumChoice(shelves, setOf(shelves.albums[0]), true) { _, _ -> } } }
     @Test fun albumEditar() = shoot("album_edit", 500, true) { androidx.compose.foundation.layout.Column { AlbumEditor(shelves.albums[0], shelves, {}) {} } }
     @Test fun albumes() = shoot("albums", 500) { AlbumsView(listOf(Stack(null, List(214) { "" }), Stack(shelves.albums[0], List(87) { "" }), Stack(shelves.albums[1], List(31) { "" }), Stack(shelves.albums[2], emptyList())), shelves, {}, {}, {}) {} }

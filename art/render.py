@@ -9,9 +9,9 @@ if job=='front': camera(M); studio(); shoot((0,-60,3.1),(0,0,3.1),ortho=13.4,res
 if job=='phone': r=phone(M); studio(); r.location=(0,0,3); shoot((0,-60,3),(0,0,3),ortho=16.6,res=(900,1800),samples=96,out=p('phone.png'))
 if job=='plug': r=plug(M); r.location=(0,0,3); studio(); shoot((0,-60,2),(0,0,2),ortho=4.2,res=(300,700),samples=128,out=p('plug.png'))
 if job=='tile_usb':
-    camera(M); studio(); pl=plug(M); pl.rotation_euler=(0,-math.pi/2,0); pl.location=(7.0,.25,3.0)
+    camera(M); studio(); pl=plug(M); pl.rotation_euler=(0,-math.pi/2,0); pl.location=(6.36,.25,3.0)
     c=bpy.data.curves.new('k','CURVE'); c.dimensions='3D'; c.bevel_depth=.24; c.bevel_resolution=8; c.resolution_u=40; sp=c.splines.new('BEZIER'); sp.bezier_points.add(1)
-    A,B=sp.bezier_points; A.co=(9.8,.25,3.0); A.handle_left=(9,.25,3); A.handle_right=(13.5,.25,3.0); B.co=(15,-9,-1.5); B.handle_left=(16,-4,1.0); B.handle_right=(14,-14,-4)
+    A,B=sp.bezier_points; A.co=(9.16,.25,3.0); A.handle_left=(8.4,.25,3); A.handle_right=(12.9,.25,3.0); B.co=(15,-9,-1.5); B.handle_left=(16,-4,1.0); B.handle_right=(14,-14,-4)
     o=bpy.data.objects.new('k',c); bpy.context.collection.objects.link(o); c.materials.append(M['orub'])
     shoot((25,-31,14),(6.3,-.6,3.75),lens=126,res=(1000,900),samples=96,out=p('tile_usb.png'))
 if job=='tile_wifi':

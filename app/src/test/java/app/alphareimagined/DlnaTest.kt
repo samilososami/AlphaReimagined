@@ -69,7 +69,7 @@ class DlnaTest {
             assertEquals("lo último, primero", "DSC00129.JPG", first.name); assertTrue(first.reduced)
             assertFalse(shots[1].reduced); assertEquals(200_000L, shots[1].size)
             val got = MemorySink(); s.fetch(shots[1], got); assertArrayEquals(body, got.bytes)
-            assertEquals("mini", s.thumb(shots[1])!!.toString(Charsets.UTF_8))
+            assertEquals("mini", s.thumb(shots[1])!!.bytes.toString(Charsets.UTF_8))
             assertNull(s.limit)
         } finally {
             srv.close()

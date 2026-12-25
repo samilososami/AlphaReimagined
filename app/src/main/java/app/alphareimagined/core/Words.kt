@@ -81,6 +81,12 @@ interface Words {
 
     // Wi-Fi
     val connected: String
+    fun linkState(link: Link?): String
+    val linkNone: String
+    val linkNoneNote: String
+    val disconnect: String
+    val disconnectBusy: String
+    val hereTitle: String
     val searching: String
     fun joining(ssid: String): String
     val acceptPrompt: String
@@ -402,6 +408,12 @@ object English : Words {
     override val lcdConnect = "Smartphone\nConnect"
 
     override val connected = "Connected"
+    override fun linkState(link: Link?) = when (link) { Link.USB -> "Connected by cable"; Link.WIFI -> "Connected by Wi-Fi"; null -> "Camera not connected" }
+    override val linkNone = "No camera connected"
+    override val linkNoneNote = "Connect by cable or Wi-Fi to view and download photos."
+    override val disconnect = "Disconnect"
+    override val disconnectBusy = "The download in progress will stop. Files already saved are kept."
+    override val hereTitle = "Use the current camera network"
     override val searching = "Searching for the camera"
     override fun joining(ssid: String) = "Joining $ssid"
     override val acceptPrompt = "Accept the connection if Android asks."
@@ -709,6 +721,12 @@ object Spanish : Words {
     override val lcdConnect = "Conex.\nsmartphone"
 
     override val connected = "Conectada"
+    override fun linkState(link: Link?) = when (link) { Link.USB -> "Conectada por cable"; Link.WIFI -> "Conectada por Wi-Fi"; null -> "Cámara no conectada" }
+    override val linkNone = "Ninguna cámara conectada"
+    override val linkNoneNote = "Conecta por cable o Wi-Fi para ver y descargar fotos."
+    override val disconnect = "Desconectar"
+    override val disconnectBusy = "La descarga en curso se detendrá. Los archivos guardados se conservan."
+    override val hereTitle = "Usar la red de cámara actual"
     override val searching = "Buscando la cámara"
     override fun joining(ssid: String) = "Conectando a $ssid"
     override val acceptPrompt = "Acepta la conexión si Android lo solicita."

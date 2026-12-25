@@ -15,6 +15,8 @@ Proyecto personal, sin relación con Sony. La app sale en inglés y se puede cam
 
 ### Lo que hay que saber de la ZV-E10
 
+Probada con una de verdad, por cable y por Wi-Fi.
+
 - **Tiene dos modos Wi-Fi con código QR.** Para explorar la tarjeta: Red, Conex. smartphone, Conexión.
   «Enviar a smartphone» solo enseña lo que has marcado en la cámara. PC remoto no enseña nada.
 - **La sesión PTP normal no basta.** Suele dejar la cámara en control remoto y `GetStorageIDs` responde
@@ -22,7 +24,8 @@ Proyecto personal, sin relación con Sony. La app sale en inglés y se puede cam
   que funciona. La de Sony se abre con `SDIO_OpenSession(1, 1)`, presentarse con `SDIO_Connect` 1, 2 y 3,
   y pedir la tarjeta con `SDIO_SetContentsTransferMode(2, 1, 0)`.
 - `GetPartialObject` está anunciado pero responde `InvalidObjectHandle`; para leer trozos se usa
-  `SDIO_GetPartialLargeObject`.
+  `SDIO_GetPartialLargeObject`. Puede entregar menos bytes de los pedidos: hay que repetir hasta tenerlos todos.
+- Por cable la miniatura sale del EXIF, sin girar y con barras negras. Por Wi-Fi, Sony la manda ya de pie.
 - **Por cable contesta a lo pequeño y se corta con lecturas grandes.** Se ha visto en una ZV-E10 real con
   órdenes de 128 KB. Se lee en órdenes de 64 KB troceadas en transferencias de 16 KB, y se baja si hace falta.
   La segunda unidad (LUN 1, 64 MB) es memoria interna con programas de Sony: no se toca.
@@ -39,6 +42,12 @@ SonyPhotoTransfer y libgphoto2. Aquí no hay código suyo.
 - **Actividad**: mapa de calor, día y mes más activos, racha más larga y horas a las que se dispara.
 - **Álbumes**: de días enteros (entran también las fotos que se hagan después) o de fotos sueltas. Cada uno es una
   subcarpeta de la de la app. Al renombrar o eliminar un álbum las copias se mueven, nunca se borran.
+
+## Conexión
+
+El icono de arriba a la derecha dice si la cámara está conectada y por dónde. Al tocarlo se abre su ficha, con
+Desconectar: se despide de la cámara, suelta su red y para la descarga si la hay. Entrar en Wi-Fi enseña siempre la
+pantalla de elegir; conectar sola con la última cámara es un ajuste y viene apagado.
 
 ## Estructura
 
@@ -80,11 +89,14 @@ python art/render.py piezas front && python art/render.py piezas phone
 # escena del cable: fotogramas 0 a 12 y «nocable»
 python art/scene.py escena 12
 # recorridos entre pantallas: 32 hacia la trasera, 24 hacia la mesa (el último ya es la escena del cable)
-python art/moves.py recorridos plan 32 && python art/moves.py recorridos wifi 0 32 1080 48 && python art/moves.py recorridos cable 1 24
+python art/moves.py recorridos plan 32
+python art/moves.py recorridos wifi 0 32 1440 44 && python art/moves.py recorridos wifi 31 32 1440 44
+python art/moves.py recorridos wifi 1-30 32 760 28 && python art/moves.py recorridos cable 1-22 24 760 28
 python art/pack.py piezas app/src/main escena recorridos
 ```
 
-Un proceso por fotograma: Blender se queda colgado a veces si hace varios seguidos.
+Con un rango, la cámara se construye una vez. Blender se cuelga a veces a mitad: basta con repetir la orden, los
+fotogramas ya hechos se saltan.
 
 ## Tipografía
 

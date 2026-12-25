@@ -1,5 +1,6 @@
 package app.alphareimagined.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
 import app.alphareimagined.link.UsbLink
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -65,7 +66,9 @@ fun Root(hub: Hub, r: Router, nfc: NfcState, askNotify: () -> Unit, openWifi: ()
     }
     fun download(l: List<Shot>) { askNotify(); hub.transfers.start(l); r.open(Screen.Transfer) }
     BackHandler(r.top != Screen.Home) { r.back() }
-    AnimatedContent(
+    var linking by remember { mutableStateOf(false) }
+    if (linking) ConnectionSheet(hub, { linking = false }, r::open) { gallery.folder = null; gallery.picked = emptySet(); calendar.picked = emptySet(); r.reset() }
+    CompositionLocalProvider(LocalConnection provides { linking = true }) { AnimatedContent(
         r.top, Modifier.fillMaxSize().background(tones.bg), label = "nav",
         // Portada y conexiones son un mismo plató: ahí se mueve la cámara, no la pantalla.
         contentKey = { if (it in STAGE) STAGE else it },
@@ -86,7 +89,7 @@ fun Root(hub: Hub, r: Router, nfc: NfcState, askNotify: () -> Unit, openWifi: ()
             Screen.Transfer -> { val leave = { if (r.top == Screen.Transfer) r.back() }; TransferScreen(hub, leave, leave) { show(if (it.size == 1) it.first() else null) } }
             Screen.Settings -> SettingsScreen(hub, r::back)
         }
-    }
+    } }
 }
 
 private val STAGE = setOf(Screen.Home, Screen.Usb, Screen.Wifi)

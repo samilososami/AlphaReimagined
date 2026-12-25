@@ -36,9 +36,9 @@ class FolderSource(private val dir: File, override val link: Link = Link.USB) : 
     }
     private fun cover(f: File) = if (f.extension == "JPG") f else File(dir, ".${f.name}.jpg")
     override fun list() = flow { emit(Batch(all, all.size, all.size)) }
-    override suspend fun thumb(shot: Shot): ByteArray {
+    override suspend fun thumb(shot: Shot): Mini {
         val o = BitmapFactory.Options().apply { inSampleSize = 8 }
-        return ByteArrayOutputStream().also { BitmapFactory.decodeFile(cover(File(dir, shot.name)).path, o).compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
+        return Mini(ByteArrayOutputStream().also { BitmapFactory.decodeFile(cover(File(dir, shot.name)).path, o).compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray())
     }
     override suspend fun peek(shot: Shot, offset: Long, size: Int, priority: Lane.Priority) =
         RandomAccessFile(File(dir, shot.name), "r").use { r -> r.seek(offset); ByteArray(size).also { r.readFully(it) } }

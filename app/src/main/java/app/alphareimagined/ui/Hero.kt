@@ -238,7 +238,7 @@ fun Hero(s: HeroState, pose: Pose, connected: Boolean, visible: Boolean, modifie
             if (s.back.value >= 1f && s.extra.value > 0f && !s.greeting) finder(props, qr, w, s.loop.value, s.extra.value, t.accent, if (t.dark) .6f else .33f)
             if (s.cable.value > 1.92f && s.extra.value > 0f) {
                 val heads = if (connected) floatArrayOf(s.loop.value, (s.loop.value + .5f) % 1f) else floatArrayOf(part(s.loop.value, 0f, .75f))
-                screen(reel.plan, w, s.extra.value * (if (connected) 1f else part(s.loop.value, .6f, .85f)), null, 0f, t.accent)
+                screen(reel.plan, w, s.extra.value * (if (connected) 1f else part(s.loop.value, .6f, .85f)), emptyList(), 0f, true, t.accent)
                 light(reel.plan, w, s.extra.value * (if (connected) 1f else 1 - part(s.loop.value, .7f, .9f)), heads)
             }
         }

@@ -1,5 +1,8 @@
 package app.alphareimagined.data
 
+import kotlin.math.ceil
+import kotlin.concurrent.thread
+import java.io.OutputStream
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -21,8 +24,11 @@ import kotlinx.coroutines.withContext
 
 /** Miniaturas y vistas previas, en memoria y en disco para que reconectar sea instantáneo. */
 class Images(context: Context, private val source: () -> CameraSource?, private val learn: (Shot, Meta) -> Unit) {
-    private val small = File(context.cacheDir, "mini").apply { mkdirs() }
+    private val small = File(context.cacheDir, "mini2").apply { mkdirs() }
     private val full = File(context.cacheDir, "completas").apply { mkdirs() }
+    // La caché de la 1.2 guardaba vistas previas a medias y miniaturas sin girar.
+    init { thread(isDaemon = true) { File(context.cacheDir, "mini").deleteRecursively() } }
+
     private val memory = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 5).toInt()) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
     }
@@ -33,8 +39,14 @@ class Images(context: Context, private val source: () -> CameraSource?, private 
     suspend fun thumb(shot: Shot): Bitmap? = withContext(Dispatchers.IO) {
         peekMemory(shot)?.let { return@withContext it }
         val f = File(small, hash(shot.key))
-        val bytes = if (f.exists()) f.readBytes() else source()?.thumb(shot)?.also { f.writeBytes(it) }
-        bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.let { trimBars(it, shot) }?.also { memory.put("t:${shot.key}", it) }
+        // El primer byte es el giro; detrás va la miniatura tal cual.
+        val old = if (f.exists()) f.readBytes() else null
+        val raw = old ?: source()?.thumb(shot)?.let { byteArrayOf(it.turn.toByte()) + it.bytes } ?: return@withContext null
+        // Solo se guarda lo que se puede ver.
+        val b = if (raw.size > 1) BitmapFactory.decodeByteArray(raw, 1, raw.size - 1) else null
+        if (b == null) { f.delete(); return@withContext null }
+        if (old == null) keep(f) { it.write(raw) }
+        upright(trimBars(b, shot), raw[0].toInt()).also { memory.put("t:${shot.key}", it) }
     }
 
     /** Versión nítida para la rejilla. Solo con cable, donde podemos leer trozos sueltos. */
@@ -42,9 +54,15 @@ class Images(context: Context, private val source: () -> CameraSource?, private 
         memory["s:${shot.key}"]?.let { return@withContext it }
         val f = File(small, hash(shot.key) + "s")
         val b = if (f.exists()) BitmapFactory.decodeFile(f.path) else embedded(shot, 420)?.also { bmp ->
-            f.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 84, it) }
+            keep(f) { bmp.compress(Bitmap.CompressFormat.JPEG, 84, it) }
         }
         b?.also { memory.put("s:${shot.key}", it) }
+    }
+
+    /** Aparece en la caché entera o no aparece: nadie puede leerla a medio escribir. */
+    private fun keep(f: File, write: (OutputStream) -> Unit) {
+        val tmp = File.createTempFile("mini", ".tmp", small)
+        try { tmp.outputStream().use(write); tmp.renameTo(f) } finally { tmp.delete() }
     }
 
     /** La vista previa de 1616 px que Sony incrusta en cada JPG y ARW. */
@@ -119,32 +137,43 @@ class Images(context: Context, private val source: () -> CameraSource?, private 
 
     private fun sample(size: Int, target: Int): Int { var s = 1; while (size / (s * 2) >= target * 0.8) s *= 2; return s }
 
+    /** Gira solo si hace falta: hay cámaras que dan ya de pie la miniatura de una foto vertical. */
+    private fun upright(b: Bitmap, orientation: Int) = if (orientation in 5..8 && b.height > b.width) b else turn(b, orientation)
+
     private fun turn(b: Bitmap, orientation: Int): Bitmap {
         val deg = when (orientation) { 3 -> 180f; 6 -> 90f; 8 -> 270f; else -> return b }
         return Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { postRotate(deg) }, true)
     }
 
-    /** Sony mete fotos 3:2 y vídeos 16:9 en miniaturas 4:3 con barras negras: se las quitamos. */
+    /** Sony mete las fotos 3:2, 16:9 y 1:1 en miniaturas 4:3 con barras negras. Se miden y se quitan. */
     private fun trimBars(b: Bitmap, shot: Shot): Bitmap {
-        val portrait = b.height > b.width
         val long = maxOf(b.width, b.height); val short = minOf(b.width, b.height)
         if (abs(long / short.toFloat() - 4 / 3f) > .02f) return b
-        fun dark(at: Int): Boolean {
-            var sum = 0
-            for (i in 0 until 16) {
-                val q = i * (long - 1) / 15
-                val c = if (portrait) b.getPixel(at, q) else b.getPixel(q, at)
-                sum += (c shr 16 and 255) + (c shr 8 and 255) + (c and 255)
+        val tall = b.height > b.width
+        // Una línea es barra si es negra del todo, no solo oscura.
+        fun black(at: Int, along: Boolean): Boolean {
+            val n = if (along) long else short
+            for (i in 0 until 24) {
+                val q = i * (n - 1) / 23
+                val c = if (along != tall) b.getPixel(q, at) else b.getPixel(at, q)
+                if (maxOf(c shr 16 and 255, c shr 8 and 255, c and 255) > 26) return false
             }
-            return sum < 16 * 3 * 14
+            return true
         }
-        if (!dark(1) || !dark(short - 2)) return b
-        val ratio = if (shot.width > 0 && shot.height > 0) maxOf(shot.width, shot.height) / minOf(shot.width, shot.height).toFloat()
-        else if (shot.kind == Kind.VIDEO) 16 / 9f else 3 / 2f
-        val inner = (long / ratio).toInt().coerceIn(short / 2, short)
-        val off = (short - inner + 1) / 2
-        val keep = short - off * 2
-        return if (portrait) Bitmap.createBitmap(b, off, 0, keep, long) else Bitmap.createBitmap(b, 0, off, long, keep)
+        fun bars(size: Int, along: Boolean): Int { var n = 0; while (n < size / 6 && black(n, along) && black(size - 1 - n, along)) n++; return n }
+        val known = if (shot.width > 0 && shot.height > 0) maxOf(shot.width, shot.height) / minOf(shot.width, shot.height).toFloat() else null
+        val found = bars(short, true)
+        // De las proporciones que hay en una Sony, la que encaja con las barras que se ven.
+        // El borde se mancha un poco al comprimir: basta con pasar de la mitad entre 3:2 (un 5,5 %) y 16:9 (un 12,5 %).
+        val ratio = known ?: if (found > short * .072f) 16 / 9f else 3 / 2f
+        if (ratio != null && ratio > 1.4f && found > 2) {
+            val off = ceil((short - long / ratio) / 2).toInt().coerceIn(0, short / 4)
+            return if (tall) Bitmap.createBitmap(b, off, 0, short - off * 2, long) else Bitmap.createBitmap(b, 0, off, long, short - off * 2)
+        }
+        val side = bars(long, false)
+        if (side < long / 8 - 1) return b
+        val off = (long - short + 1) / 2
+        return if (tall) Bitmap.createBitmap(b, 0, off, short, long - off * 2) else Bitmap.createBitmap(b, off, 0, long - off * 2, short)
     }
 
     private fun trimDisk() {

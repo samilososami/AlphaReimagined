@@ -179,11 +179,17 @@ fun UsbView(
 fun WifiScreen(hub: Hub, hero: HeroState, way: WifiWay, setWay: (WifiWay) -> Unit, nfc: NfcState, back: () -> Unit, scan: () -> Unit, openWifi: () -> Unit, openNfc: () -> Unit) {
     val s by hub.prefs.flow.collectAsStateWithLifecycle()
     val phase by hub.phase.collectAsStateWithLifecycle()
+    var here by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        // Si ya estás en la red de la cámara (o te unes desde ajustes), entramos sin preguntar.
+        // Si te unes a la red de la cámara desde los ajustes del móvil, entramos sin preguntar.
+        var first = true
         hub.wifi.watch().collect { r ->
             val p = hub.phase.value
-            if (r != null && p !is Phase.Online && p !is Phase.Connecting && p !is Phase.Failed) hub.connectWifi(null)
+            here = r != null
+            // Si ya lo estabas al abrir, lo decides tú, salvo que hayas pedido conexión automática.
+            val fresh = !first || s.autoConnect
+            first = false
+            if (r != null && fresh && p !is Phase.Online && p !is Phase.Connecting && p !is Phase.Failed) hub.connectWifi(null)
         }
     }
     LaunchedEffect(Unit) {
@@ -193,7 +199,7 @@ fun WifiScreen(hub: Hub, hero: HeroState, way: WifiWay, setWay: (WifiWay) -> Uni
             hub.connectWifi(CamCode(last.ssid, last.password, last.model))
     }
     WifiView(phase, s.cameras, hero, way, setWay, nfc, { if (phase is Phase.Connecting) hub.cancelConnecting() else back() }, scan, openWifi, openNfc,
-        { hub.connectWifi(it) }, hub::cancelConnecting, hub::retry, report = rememberReport())
+        { hub.connectWifi(it) }, hub::cancelConnecting, hub::retry, report = rememberReport(), here = if (here) ({ hub.connectWifi(null) }) else null)
 }
 
 enum class NfcState { NONE, OFF, READY }
@@ -209,7 +215,7 @@ fun wifiBusy(p: Phase): String? = when (p) {
 @Composable
 fun WifiView(
     phase: Phase, cameras: List<SavedCamera>, hero: HeroState, way: WifiWay, setWay: (WifiWay) -> Unit, nfc: NfcState, back: () -> Unit, scan: () -> Unit,
-    openWifi: () -> Unit, openNfc: () -> Unit, connect: (CamCode) -> Unit, cancel: () -> Unit, retry: () -> Unit, report: () -> Unit = {},
+    openWifi: () -> Unit, openNfc: () -> Unit, connect: (CamCode) -> Unit, cancel: () -> Unit, retry: () -> Unit, report: () -> Unit = {}, here: (() -> Unit)? = null,
 ) {
     val t = tones
     var typing by rememberSaveable { mutableStateOf(false) }
@@ -269,8 +275,9 @@ fun WifiView(
                     }
                     WifiWay.SETTINGS -> Primary(say.openWifi, openWifi, Modifier.fillMaxWidth(), Icons.Wifi)
                 }
-                if (cameras.isNotEmpty()) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(t.surface)) {
-                    for (c in cameras.take(3)) Row2(c.model, c.ssid, { connect(CamCode(c.ssid, c.password, c.model)) })
+                if (cameras.isNotEmpty() || here != null) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(t.surface)) {
+                    if (here != null) Row2(say.hereTitle, null, here, Icons.Wifi)
+                    for (c in cameras.take(3)) Row2(c.model, c.ssid, { connect(CamCode(c.ssid, c.password, c.model)) }, Icons.Camera)
                 }
                 if (way != WifiWay.NFC) {
                     if (!typing) Quiet(say.typeIt, { typing = true }, Modifier.fillMaxWidth())
