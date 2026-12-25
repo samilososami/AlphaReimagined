@@ -49,24 +49,42 @@ fun WifiStage(way: WifiWay, modifier: Modifier = Modifier) {
             // El código lo enseña la propia cámara en la escena común.
             WifiWay.QR -> {}
             WifiWay.NFC -> {
-                val u = size.width / 16.4f
-                val cam = Offset(9.2f * u, 5.6f * u)
+                val u = size.width / 15.2f
+                // Respira al acercarse, choca un instante y se separa.
+                val near = ramp(loop, .05f, .30f) - ramp(loop, .84f, .98f)
+                val hit = part(loop, .30f, .36f)
+                val kick = kotlin.math.sin(hit * Math.PI).toFloat() * .22f
+                val linked = ramp(loop, .40f, .50f) - ramp(loop, .82f, .90f)
+                val cam = Offset((8.6f + kick) * u, 5.5f * u)
                 shadow(box(cam.x, cam.y + 2.6f * u, 11f * u, 1.6f * u, .8f * u), .7f * u, .8f * u, sh)
                 sprite(props.front, cam, 13.4f * u, 8.933f * u)
-                val near = ramp(loop, .06f, .36f) - ramp(loop, .86f, 1f)
-                val touch = Offset(cam.x - 4.6f * u, cam.y + .3f * u)
-                val ring = ((loop - .4f) / .42f)
-                if (ring in 0f..1f) for (k in 0..2) {
-                    val p = (ring * 1.5f - k * .22f)
-                    if (p in 0f..1f) drawCircle(t.accent.copy(alpha = (1 - p) * .9f), (1.2f + p * 6.5f) * u, touch, style = Stroke((.3f - .18f * p) * u))
+                val touch = Offset(cam.x - 4.55f * u, cam.y + .55f * u)
+                // La marca de la cámara, que llama antes de que llegue el móvil.
+                val call = (1 - near).coerceIn(0f, 1f)
+                val beat = (loop * 6f) % 1f
+                if (call > 0f) waves(touch, 1.05f * u, call * (.35f + .65f * (1 - beat)), Color.White)
+                val ring = part(loop, .31f, .74f)
+                if (ring > 0f && ring < 1f) for (k in 0..3) {
+                    val p = ring * 1.5f - k * .17f
+                    if (p in 0f..1f) { val e = 1 - (1 - p) * (1 - p); drawCircle(t.accent.copy(alpha = (1 - p) * .85f), (.9f + e * 4.7f) * u, touch, style = Stroke((.34f - .24f * p) * u)) }
                 }
-                val ph = Offset(touch.x + (-1.2f + .5f * near) * u, touch.y + (11.2f - 3.6f * near) * u)
-                rotate(-14f + 6f * near, ph) {
+                val ph = Offset(touch.x + (-2.3f + 2.15f * near + kick) * u, touch.y + (13.2f - 5.9f * near) * u)
+                rotate(-20f + 13f * near - 5f * kick, ph) {
                     shadow(box(ph.x, ph.y, 7.2f * u, 15.4f * u, 1.1f * u), .5f * u, .8f * u, sh)
                     sprite(props.phone, ph, 8.3f * u, 16.6f * u)
-                    val lit = ramp(loop, .4f, .5f) - ramp(loop, .86f, .94f)
-                    drawPath(box(ph.x, ph.y, 6.74f * u, 15.04f * u, .86f * u), lerp(Color(0xFF0A0B0C), Color(0xFF17181A), lit))
-                    check(Offset(ph.x, ph.y - 3.2f * u), 1.5f * u, lit, t.accent)
+                    val scr = box(ph.x, ph.y, 6.74f * u, 15.04f * u, .86f * u)
+                    drawPath(scr, lerp(Color(0xFF0A0B0C), Color(0xFF17181A), linked))
+                    clipPath(scr) {
+                        // Destello que baja desde donde ha tocado.
+                        val glow = part(loop, .32f, .5f)
+                        if (glow > 0f && glow < 1f) drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(t.accent.copy(alpha = .55f * (1 - glow)), Color.Transparent), Offset(ph.x + 1.4f * u, ph.y - 7f * u), (2f + 12f * glow) * u), (2f + 12f * glow) * u, Offset(ph.x + 1.4f * u, ph.y - 7f * u))
+                        if (linked > 0f) {
+                            val y = ph.y + (-5.6f - 1.4f * (1 - linked)) * u
+                            drawRoundRect(Color(0xFF26282B).copy(alpha = linked), Offset(ph.x - 2.85f * u, y), Size(5.7f * u, 2.5f * u), CornerRadius(.6f * u))
+                            drawCircle(t.accent.copy(alpha = linked), .72f * u, Offset(ph.x - 1.85f * u, y + 1.25f * u)); check(Offset(ph.x - 1.85f * u, y + 1.25f * u), .34f * u, part(loop, .48f, .56f) * linked, t.onAccent)
+                            label(tm, "Alpha", Offset(ph.x - .85f * u, y + .48f * u), .58f * u, Color.White.copy(alpha = linked)); label(tm, "DIRECT-AR16", Offset(ph.x - .85f * u, y + 1.32f * u), .4f * u, Color(0xFF9A9DA1).copy(alpha = linked))
+                        }
+                    }
                 }
             }
             WifiWay.SETTINGS -> {
@@ -76,25 +94,51 @@ fun WifiStage(way: WifiWay, modifier: Modifier = Modifier) {
                 sprite(props.phone, ph, 8.3f * u, 16.6f * u)
                 val scr = box(ph.x, ph.y, 6.74f * u, 15.04f * u, .86f * u)
                 drawPath(scr, Color(0xFF17181A))
-                val tap = ramp(loop, .3f, .4f) - ramp(loop, .92f, 1f)
-                val ok = ramp(loop, .55f, .63f) - ramp(loop, .92f, 1f)
+                val out = ramp(loop, .93f, 1f)
+                val tap = part(loop, .20f, .27f)                       // el dedo
+                val open = ramp(loop, .26f, .36f) * (1 - out)           // se abre la fila
+                val typed = part(loop, .38f, .58f)                      // la contraseña
+                val link = part(loop, .60f, .78f)                       // se conecta
+                val ok = ramp(loop, .78f, .84f) * (1 - out)
                 clipPath(scr) {
-                    val x = ph.x - 2.85f * u; var y = ph.y - 6.2f * u
+                    val x = ph.x - 2.85f * u; var y = ph.y - 6.2f * u; val w = 5.7f * u
                     label(tm, "Wi-Fi", Offset(x, y), .72f * u, Color.White)
                     y += 1.75f * u
                     for ((i, name) in say.wifiNames.withIndex()) {
                         val mine = i == 1
-                        val h = 1.45f * u
-                        drawRoundRect(if (mine) lerp(Color(0xFF242628), t.accent, tap) else Color(0xFF242628), Offset(x, y), Size(5.7f * u, h), CornerRadius(.42f * u))
-                        val fg = if (mine) lerp(Color.White, t.onAccent, tap) else Color(0xFF8D9094)
-                        label(tm, name, Offset(x + .42f * u, y + .42f * u), .46f * u, fg)
-                        if (mine) check(Offset(x + 5f * u, y + h / 2), .42f * u, ok, t.onAccent)
-                        y += h + .22f * u
+                        val h = (1.3f + if (mine) 1.35f * open else 0f) * u
+                        // Las que van llegando: cada red entra un poco después que la anterior.
+                        val seen = ramp(loop, .01f + i * .025f, .09f + i * .025f) * (1 - out)
+                        val bg = if (mine) lerp(Color(0xFF242628), t.accent, ok) else Color(0xFF242628)
+                        drawRoundRect(bg.copy(alpha = seen), Offset(x, y + (1 - seen) * .5f * u), Size(w, h), CornerRadius(.42f * u))
+                        val fg = (if (mine) lerp(Color.White, t.onAccent, ok) else Color(0xFF8D9094)).copy(alpha = seen * if (mine) 1f else 1 - .45f * open)
+                        label(tm, name, Offset(x + .42f * u, y + (.36f + (1 - seen) * .5f) * u), .44f * u, fg)
+                        val icon = Offset(x + w - .72f * u, y + .78f * u)
+                        // Mientras conecta, los arcos se van encendiendo.
+                        for (k in 0..2) { val lit = if (!mine || link <= 0f || ok > 0f) 1f else if ((link * 6f).toInt() % 3 >= k) 1f else .25f; arc(icon, (.1f + k * .16f) * u, fg.copy(alpha = fg.alpha * lit * if (mine) 1f else .7f), .085f * u) }
+                        if (mine && open > .5f) {
+                            val a = (open - .5f) * 2
+                            drawRoundRect(Color.Black.copy(alpha = .28f * a * (1 - ok)), Offset(x + .35f * u, y + 1.28f * u), Size(w - .7f * u, 1f * u), CornerRadius(.3f * u))
+                            if (ok < 1f) { val n = (typed * 8).toInt(); for (k in 0 until n) drawCircle(Color.White.copy(alpha = a * (1 - ok)), .115f * u, Offset(x + (.72f + k * .36f) * u, y + 1.78f * u))
+                                if (typed < 1f && (loop * 26).toInt() % 2 == 0) drawLine(t.accent.copy(alpha = a), Offset(x + (.62f + n * .36f) * u, y + 1.5f * u), Offset(x + (.62f + n * .36f) * u, y + 2.06f * u), .06f * u) }
+                            if (ok > 0f) { check(Offset(x + .85f * u, y + 1.75f * u), .28f * u, ok, t.onAccent); label(tm, say.connected, Offset(x + 1.4f * u, y + 1.5f * u), .42f * u, t.onAccent.copy(alpha = ok)) }
+                        }
+                        if (mine && tap > 0f && tap < 1f) { val c = Offset(x + w * .42f, y + h * .5f); drawCircle(Color.White.copy(alpha = .34f * (1 - tap)), (.35f + 1.9f * tap) * u, c); drawCircle(Color.White.copy(alpha = .5f * (1 - tap)), .34f * u, c) }
+                        y += h + .2f * u
                     }
                 }
             }
         }
     }
+}
+
+/** Tres arcos, como la marca de sin contacto. */
+private fun DrawScope.waves(c: Offset, r: Float, a: Float, color: Color) {
+    for (k in 0..2) drawArc(color.copy(alpha = a * (1f - .22f * k)), -48f, 96f, false, Offset(c.x - r * (.35f + .4f * k), c.y - r * (.35f + .4f * k)), Size(r * (.7f + .8f * k), r * (.7f + .8f * k)), style = Stroke(r * .13f, cap = StrokeCap.Round))
+}
+
+private fun DrawScope.arc(c: Offset, r: Float, color: Color, w: Float) {
+    if (r < w * 1.6f) drawCircle(color, w * .95f, c) else drawArc(color, 225f, 90f, false, Offset(c.x - r, c.y - r), Size(r * 2, r * 2), style = Stroke(w, cap = StrokeCap.Round))
 }
 
 internal fun lerp(a: Color, b: Color, f: Float) = androidx.compose.ui.graphics.lerp(a, b, f.coerceIn(0f, 1f))

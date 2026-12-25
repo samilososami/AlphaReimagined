@@ -63,4 +63,18 @@ class MoveShotsTest {
     @Test fun haciaLaMesa() = strip("mv_cable", Pose.CABLE)
     @Test fun haciaLaPantalla() = strip("mv_wifi", Pose.WIFI)
     @Test fun bienvenida() = strip("mv_hola", Pose.HOME, greet = true)
+
+    /** La despedida al desconectar, desde otra pantalla. */
+    private fun bye(name: String, link: Link) {
+        assumeTrue(out != null)
+        val hero = HeroState().apply { farewell(link) }
+        rule.mainClock.autoAdvance = false
+        rule.setContent { AlphaTheme(link == Link.WIFI) { StageFrame(hero, Pose.HOME, false) { HomeView(null, 318, hero, {}, {}) } } }
+        fun run(ms: Int) = repeat(ms / 16) { rule.mainClock.advanceTimeBy(16); shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(9) }
+        run(300)
+        for (i in 0..7) { rule.onRoot().captureRoboImage(File(out!!, "${name}_$i.png").path); run(330) }
+        org.junit.Assert.assertNull(hero.leaving)
+    }
+    @Test fun adiosCable() = bye("bye_usb", Link.USB)
+    @Test fun adiosWifi() = bye("bye_wifi", Link.WIFI)
 }

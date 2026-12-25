@@ -1,5 +1,7 @@
 package app.alphareimagined.data
 
+import java.io.InputStream
+import java.io.IOException
 import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.ContentValues
@@ -131,6 +133,17 @@ class Saver(private val context: Context) {
             while (it.moveToNext()) if (it.getString(1) == name) return DocumentsContract.buildDocumentUriUsingTree(tree, it.getString(0))
         }
         return null
+    }
+
+    fun read(uri: String): InputStream = cr.openInputStream(Uri.parse(uri)) ?: throw IOException("no stream")
+
+    /** La copia buena ocupa el sitio de una nuestra que estaba incompleta, con su mismo nombre. */
+    fun replace(old: String, new: Uri, name: String) {
+        val was = Uri.parse(old)
+        runCatching {
+            if (was.authority == MediaStore.AUTHORITY) cr.delete(was, null, null) else DocumentsContract.deleteDocument(cr, was)
+            if (new.authority == MediaStore.AUTHORITY) cr.update(new, ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, name) }, null, null)
+        }.onFailure { Trace.add("Incomplete copy of $name not replaced: ${it.javaClass.simpleName} ${it.message}") }
     }
 
     /** Qué copias siguen existiendo de verdad (si borras una de la galería, vuelve a contar como nueva). */

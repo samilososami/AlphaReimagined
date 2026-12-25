@@ -157,7 +157,7 @@ fun EditAlbumSheet(a: Album, shelves: Shelves, close: () -> Unit, rename: (Strin
 fun AlbumEditor(a: Album, shelves: Shelves, rename: (String) -> Unit, drop: () -> Unit) {
     val t = tones
     var name by remember { mutableStateOf(a.name) }
-    var sure by remember { mutableStateOf(false) }
+    var asking by remember { mutableStateOf(false) }
     val clean = Shelves.clean(name)
     val taken = shelves.albums.any { it.id != a.id && it.name.equals(clean, true) }
     val ready = clean != null && !taken && clean != a.name
@@ -167,7 +167,8 @@ fun AlbumEditor(a: Album, shelves: Shelves, rename: (String) -> Unit, drop: () -
         Primary(say.save, { rename(name) }, enabled = ready)
     }
     if (taken) T(say.albumTaken, Type.small, t.accentInk, Modifier.padding(horizontal = 22.dp).padding(top = 8.dp))
-    Box(Modifier.padding(top = 8.dp)) { Row2(if (sure) say.deleteAlbumSure else say.deleteAlbum, say.deleteAlbumNote, { if (sure) drop() else sure = true }, Icons.Trash, {}) }
+    if (asking) Ask(Icons.Trash, say.deleteAlbumSure(a.name), say.deleteAlbumNote, say.delete, { asking = false }, drop)
+    Box(Modifier.padding(top = 8.dp)) { Row2(say.deleteAlbum, say.deleteAlbumNote, { asking = true }, Icons.Trash, {}) }
 }
 
 @Composable

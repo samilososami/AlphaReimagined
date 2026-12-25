@@ -12,16 +12,28 @@ import app.alphareimagined.core.Shot
 import java.time.LocalDate
 
 /** Memoria de la app: qué se ha guardado ya y qué metadatos conocemos de cada toma. */
-class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 2) {
+class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 3) {
     data class Saved(val key: String, val loose: String, val uri: String)
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE saved(key TEXT PRIMARY KEY, loose TEXT, uri TEXT, at INTEGER)")
         db.execSQL("CREATE TABLE meta(key TEXT PRIMARY KEY, lens TEXT, iso INTEGER, f REAL, exp REAL, focal REAL, lat REAL, lon REAL, orient INTEGER, place TEXT)")
         albums(db)
+        audits(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) { if (from < 2) albums(db) }
+    override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) { if (from < 2) albums(db); if (from < 3) audits(db) }
+
+    /** Copias ya revisadas de principio a fin. Las incompletas esperan aquí a que se vuelvan a descargar. */
+    private fun audits(db: SQLiteDatabase) { db.execSQL("CREATE TABLE audit(uri TEXT PRIMARY KEY, key TEXT, sound INTEGER)") }
+
+    fun audited(): Set<String> = readableDatabase.rawQuery("SELECT uri FROM audit WHERE sound=1", null).use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
+    /** Clave de la toma -> copia incompleta que sigue en el móvil. */
+    fun broken(): Map<String, String> = readableDatabase.rawQuery("SELECT key, uri FROM audit WHERE sound=0", null).use { c -> buildMap { while (c.moveToNext()) put(c.getString(0), c.getString(1)) } }
+    fun audit(key: String, uri: String, sound: Boolean) {
+        writableDatabase.insertWithOnConflict("audit", null, ContentValues().apply { put("uri", uri); put("key", key); put("sound", if (sound) 1 else 0) }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+    fun mended(key: String) { writableDatabase.delete("audit", "key=? AND sound=0", arrayOf(key)) }
 
     private fun albums(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE album(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT)")

@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onRoot
 import app.alphareimagined.core.*
 import app.alphareimagined.data.SavedCamera
 import app.alphareimagined.data.Settings
+import app.alphareimagined.data.Squeeze
 import app.alphareimagined.link.UsbLink
 import app.alphareimagined.ui.*
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -145,6 +146,46 @@ class ShotsTest {
     }
     @Test fun montonCable() = landing("land_usb", Link.USB)
     @Test fun montonWifi() = landing("land_wifi", Link.WIFI)
+    // Ajustes: compresión con una foto de verdad, avisos y créditos.
+    private fun squeeze(q: Int, name: String, dark: Boolean) {
+        assumeTrue(System.getenv("CARD") != null)
+        val f = File(System.getenv("CARD")!!, "../cardreal/DSC00003.JPG"); val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val s = Squeeze.sample(app, android.net.Uri.fromFile(f).toString())
+        shoot(name, 900, dark) { androidx.compose.foundation.layout.Column(Modifier.padding(vertical = 40.dp, horizontal = 14.dp)) { Box(Modifier.background(tones.surface)) { Compression(q, s) {} }; Credits() } }
+    }
+    @Test fun ajustesEnteros() { org.robolectric.RuntimeEnvironment.setQualifiers("+h2050dp"); shoot("settings_all", 900, true) { SettingsView(Settings(cameras = listOf(SavedCamera("DIRECT-ujE1:ZV-E10", "", "ZV-E10"))), 318, 84_000_000, {}, {}, {}, {}, {}) } }
+    @Test fun compresionOriginal() = squeeze(100, "cmp_orig", false)
+    @Test fun compresionAlta() { speak(Tongue.SPANISH); squeeze(70, "cmp_70_es_d", true) }
+    @Test fun avisoCamara() = shoot("ask_cam", 300, true) { Box(Modifier.padding(28.dp)) { AskCard(Icons.Camera, say.removeCamera("ZV-E10"), say.removeCameraNote, say.remove, {}, {}) } }
+    @Test fun cargando() = shoot("reading", 900) { androidx.compose.foundation.layout.Column(Modifier.padding(20.dp)) { for (n in listOf(0, 56, 290, 640)) ReadingBar(Count(n, 650), Modifier.padding(vertical = 14.dp)) } }
+
+    // El escáner, sobre una foto de la trasera de la cámara.
+    private fun scan(name: String, state: app.alphareimagined.core.Aim.State, hit: app.alphareimagined.link.CamCode? = null, k: Float = 1f, at: Long = 1400) = shoot(name, at, true) {
+        val sight = androidx.compose.runtime.remember { Sight().apply { ready = true; darkest = -4f; brightest = 2f; ev = -1f; this.state = state } }
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+            val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat()
+            // Dónde cae el código dibujado abajo.
+            val q = listOf(.335f to .345f, .60f to .372f, .592f to .488f, .332f to .47f).map { (x, y) -> androidx.compose.ui.geometry.Offset(w * (.5f + (x - .5f) * k), h * (.41f + (y - .41f) * k)) }
+            if (state != app.alphareimagined.core.Aim.State.SEARCH) sight.quad = q
+            ScanView(sight, hit, false, {}, null) { androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) { drawRect(androidx.compose.ui.graphics.Color(0xFF30343A)); drawPath(rounded(q.map { it }, 6f), androidx.compose.ui.graphics.Color(0xFFE9E9E9)) } }
+        }
+    }
+    @Test fun escanerBuscando() = scan("scan_a", app.alphareimagined.core.Aim.State.SEARCH)
+    @Test fun escanerLocalizado() = scan("scan_b", app.alphareimagined.core.Aim.State.SEEN)
+    @Test fun escanerLeido() { speak(Tongue.SPANISH); scan("scan_c", app.alphareimagined.core.Aim.State.READ, app.alphareimagined.link.CamCode("DIRECT-ujE1:ZV-E10", "x", "ZV-E10"), 1.5f) }
+
+    /** Una animación en bucle, en ocho momentos. */
+    private fun reel(name: String, ms: Int, ui: @Composable () -> Unit) {
+        assumeTrue(System.getenv("SHOTS") != null)
+        rule.mainClock.autoAdvance = false
+        rule.setContent { AlphaTheme(true) { Box(Modifier.fillMaxSize().background(tones.bg)) { ui() } } }
+        fun run(n: Int) = repeat(n / 16) { rule.mainClock.advanceTimeBy(16); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(4) }
+        run(200)
+        for (i in 0..7) { rule.onRoot().captureRoboImage("${System.getenv("SHOTS")}/${name}_$i.png"); run(ms / 8) }
+    }
+    @Test fun tiraNfc() = reel("an_nfc", 4400) { WifiStage(WifiWay.NFC) }
+    @Test fun tiraAMano() = reel("an_man", 4400) { WifiStage(WifiWay.SETTINGS) }
+    @Test fun tiraQr() { val hero = HeroState(Pose.WIFI); reel("an_qr", 4400) { StageFrame(hero, Pose.WIFI, false) { androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 60.dp).heroTab(hero)) } } }
     @Test fun albumElegir() = shoot("album_pick", 500) { androidx.compose.foundation.layout.Column { AlbumChoice(shelves, setOf(shelves.albums[0]), true) { _, _ -> } } }
     @Test fun albumEditar() = shoot("album_edit", 500, true) { androidx.compose.foundation.layout.Column { AlbumEditor(shelves.albums[0], shelves, {}) {} } }
     @Test fun albumes() = shoot("albums", 500) { AlbumsView(listOf(Stack(null, List(214) { "" }), Stack(shelves.albums[0], List(87) { "" }), Stack(shelves.albums[1], List(31) { "" }), Stack(shelves.albums[2], emptyList())), shelves, {}, {}, {}) {} }

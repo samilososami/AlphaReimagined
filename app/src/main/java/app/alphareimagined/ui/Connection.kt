@@ -1,5 +1,17 @@
 package app.alphareimagined.ui
 
+import app.alphareimagined.R
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Color
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -15,7 +27,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -38,7 +49,7 @@ import app.alphareimagined.core.say
 val LocalConnection = staticCompositionLocalOf<() -> Unit> { {} }
 
 private fun linkOf(p: Phase): Link? = (p as? Phase.Online)?.link
-internal fun iconOf(l: Link?): ImageVector = when (l) { Link.USB -> Icons.Cable; Link.WIFI -> Icons.Wifi; null -> Icons.CameraOff }
+internal fun iconOf(l: Link?): ImageVector = when (l) { Link.USB -> Icons.Cable; Link.WIFI -> Icons.Wifi; null -> Icons.Camera }
 
 /** Si la cámara está conectada y por dónde: cable, Wi-Fi o nada. Siempre a la vista y siempre lleva a la ficha. */
 @Composable
@@ -51,19 +62,44 @@ fun LinkButton(phase: Phase, modifier: Modifier = Modifier) {
         AnimatedContent(link, transitionSpec = { (fadeIn() + scaleIn(initialScale = .7f)) togetherWith (fadeOut() + scaleOut(targetScale = .7f)) }, label = "link") { l ->
             Box(contentAlignment = Alignment.Center) {
                 Icon(iconOf(l), null, tint = if (l != null) t.ink else t.soft)
-                // El piloto: encendido solo con la cámara al otro lado.
-                if (l != null) Box(Modifier.align(Alignment.TopEnd).offset(3.dp, (-2).dp).size(11.dp).clip(CircleShape).background(t.bg).padding(2.dp).clip(CircleShape).background(t.accent))
+                // El piloto: encendido con la cámara al otro lado, hueco si no la hay.
+                Pilot(l != null, t.bg, Modifier.align(Alignment.TopEnd).offset(4.dp, (-3).dp))
             }
         }
     }
 }
 
 @Composable
-fun ConnectionSheet(hub: Hub, close: () -> Unit, open: (Screen) -> Unit, left: () -> Unit) {
+private fun Pilot(on: Boolean, around: Color, modifier: Modifier) {
+    val t = tones
+    Canvas(modifier.size(12.dp)) {
+        drawCircle(around)
+        if (on) drawCircle(t.accent, size.minDimension * .33f) else drawCircle(t.soft, size.minDimension * .27f, style = Stroke(1.7.dp.toPx()))
+    }
+}
+
+/** La cámara en pequeño: en color y con su vía si está conectada, apagada si no. */
+@Composable
+private fun Portrait(link: Link?) {
+    val t = tones
+    val on by animateFloatAsState(if (link != null) 1f else 0f, tween(500), label = "portrait")
+    Box(Modifier.size(84.dp, 66.dp)) {
+        Box(Modifier.fillMaxSize().clip(RoundedCornerShape(20.dp)).background(t.raised), Alignment.Center) {
+            Image(painterResource(R.drawable.cam_front), null, Modifier.fillMaxWidth(.94f), contentScale = ContentScale.FillWidth, alpha = .45f + .55f * on,
+                colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(on) }))
+        }
+        if (link != null) Box(Modifier.align(Alignment.BottomEnd).offset(6.dp, 6.dp).size(30.dp).clip(RoundedCornerShape(11.dp)).background(t.surface).padding(2.5.dp).clip(RoundedCornerShape(9.dp)).background(t.accent), Alignment.Center) {
+            Icon(iconOf(link), null, Modifier.size(17.dp), tint = t.onAccent)
+        }
+    }
+}
+
+@Composable
+fun ConnectionSheet(hub: Hub, close: () -> Unit, open: (Screen) -> Unit, left: (Link?) -> Unit) {
     val phase by hub.phase.collectAsStateWithLifecycle()
     val shots by hub.shots.collectAsStateWithLifecycle()
     val busy by hub.transfers.active.collectAsStateWithLifecycle()
-    Sheet(close) { ConnectionCard(phase, shots.size, busy, { close(); open(it) }, { close(); hub.retry() }) { close(); left(); hub.disconnect() } }
+    Sheet(close) { ConnectionCard(phase, shots.size, busy, { close(); open(it) }, { close(); hub.retry() }) { close(); left((phase as? Phase.Online)?.link); hub.disconnect() } }
 }
 
 @Composable
@@ -72,9 +108,7 @@ fun ConnectionCard(phase: Phase, files: Int, busy: Boolean, open: (Screen) -> Un
     val link = linkOf(phase)
     val lost = phase as? Phase.Lost
     Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-        Box(Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(if (link != null) t.accent else t.raised), Alignment.Center) {
-            Icon(iconOf(link), null, Modifier.size(28.dp), tint = if (link != null) t.onAccent else t.soft)
-        }
+        Portrait(link)
         Column(Modifier.weight(1f)) {
             T((phase as? Phase.Online)?.model ?: lost?.model ?: say.linkNone, Type.head, lines = 2)
             T(when { link != null -> say.linkState(link); lost != null -> say.connectionLost; else -> say.linkNoneNote }, Type.small, t.soft)

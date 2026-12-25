@@ -1,5 +1,6 @@
 package app.alphareimagined
 
+import app.alphareimagined.data.Squeeze
 import android.app.Application
 import android.hardware.usb.UsbDevice
 import android.content.Intent
@@ -132,6 +133,8 @@ class Hub(val app: Application) {
             _shelves.value = ledger.shelves()
             _metas.value = ledger.metas()
             _total.value = ledger.saved().size
+            delay(3000)
+            audit()
         }
         // Al tirar del cable lo sabemos al momento, sin esperar a que falle una lectura.
         scope.launch {
@@ -497,8 +500,43 @@ class Hub(val app: Application) {
         }
     }
 
+    /** Copias que se guardaron incompletas: cuentan como no descargadas hasta que llegue una buena. */
+    @Volatile var broken: Map<String, String> = emptyMap(); private set
+
+    /** Repasa una vez cada foto guardada. Hasta la 1.3, una descarga por Wi-Fi podía quedarse a medias sin avisar. */
+    private suspend fun audit() = withContext(Dispatchers.IO) {
+        broken = ledger.broken()
+        val done = ledger.audited()
+        val rows = ledger.saved().filter { it.uri !in done && shotOf(it.key)?.let { s -> s.kind != Kind.VIDEO } == true }
+        if (rows.isEmpty()) return@withContext
+        val alive = saver.existing(rows.map { it.uri })
+        var bad = 0
+        for (r in rows) {
+            // Lo primero son las descargas.
+            transfers.active.first { !it }
+            if (r.uri !in alive) continue
+            val sound = try { images.sound(shotOf(r.key)!!.kind) { saver.read(r.uri) } } catch (_: Exception) { continue }
+            ledger.audit(r.key, r.uri, sound)
+            if (!sound) {
+                bad++
+                Trace.add("${r.key.substringBefore('|')}: the saved copy is incomplete")
+                ledger.forget(listOf(r.key))
+                withContext(Dispatchers.Main) { broken = broken + (r.key to r.uri); _saved.value = _saved.value - r.key; _total.value = (_total.value - 1).coerceAtLeast(0) }
+            }
+        }
+        Trace.add("Checked ${rows.size} saved photos, $bad incomplete")
+        if (bad > 0) _notice.value = say.brokenCopies(bad)
+    }
+
+    /** La última foto JPG guardada, para enseñar con ella la compresión. */
+    suspend fun sample(): Squeeze.Sample? = withContext(Dispatchers.IO) {
+        ledger.saved().asReversed().asSequence().filter { shotOf(it.key)?.kind == Kind.JPEG }.take(5).firstNotNullOfOrNull { Squeeze.sample(app, it.uri) }
+    }
+
     internal fun markSaved(shot: Shot, uri: String) {
         ledger.remember(shot, uri)
+        ledger.audit(shot.key, uri, true)
+        if (shot.key in broken) { ledger.mended(shot.key); broken = broken - shot.key }
         _saved.value = _saved.value + (shot.key to uri)
         _total.value += 1
     }

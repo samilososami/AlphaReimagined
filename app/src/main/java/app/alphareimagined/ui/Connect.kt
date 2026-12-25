@@ -246,24 +246,15 @@ fun WifiView(
                         Quiet(say.shareLog, report, Modifier.weight(1f)); Primary(say.retry, retry, Modifier.weight(1f))
                     }
                 }
-                Column(Modifier.padding(horizontal = 6.dp), Arrangement.spacedBy(12.dp)) {
-                    when (way) {
-                        WifiWay.QR -> {
-                            T(say.qrTitle, Type.title)
-                            T(say.qrNote, color = t.soft); MenuPath(say.menuPhoneOn)
-                            T(say.qrThen, color = t.soft); MenuPath(say.menuConnection)
-                        }
-                        WifiWay.NFC -> {
-                            T(say.nfcTitle, Type.title)
-                            T(say.nfcNote, color = t.soft)
-                            T(say.nfcNone, Type.small, t.soft)
-                        }
-                        WifiWay.SETTINGS -> { T(say.manualTitle, Type.title); T(say.manualNote, color = t.soft) }
+                AnimatedContent(way, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "words") { w ->
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp), Arrangement.spacedBy(6.dp)) {
+                        T(when (w) { WifiWay.QR -> say.qrTitle; WifiWay.NFC -> say.nfcTitle; WifiWay.SETTINGS -> say.manualTitle }, Type.title)
+                        T(when (w) { WifiWay.QR -> say.qrShort; WifiWay.NFC -> say.nfcShort; WifiWay.SETTINGS -> say.manualShort }, color = t.soft)
                     }
                 }
             }
             }
-            Column(Modifier.padding(16.dp).padding(top = 6.dp), Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.padding(16.dp).padding(top = 8.dp), Arrangement.spacedBy(10.dp)) {
                 when (way) {
                     WifiWay.QR -> Primary(say.scan, scan, Modifier.fillMaxWidth(), Icons.Qr)
                     WifiWay.NFC -> when (nfc) {
@@ -273,18 +264,34 @@ fun WifiView(
                         NfcState.OFF -> Primary(say.nfcEnable, openNfc, Modifier.fillMaxWidth(), Icons.Nfc)
                         NfcState.NONE -> T(say.nfcMissing, color = t.soft, modifier = Modifier.padding(horizontal = 6.dp))
                     }
-                    WifiWay.SETTINGS -> Primary(say.openWifi, openWifi, Modifier.fillMaxWidth(), Icons.Wifi)
+                    WifiWay.SETTINGS -> {
+                        Primary(say.openWifi, openWifi, Modifier.fillMaxWidth(), Icons.Wifi)
+                        if (!typing) Quiet(say.typeIt, { typing = true }, Modifier.fillMaxWidth())
+                        AnimatedVisibility(typing) { Manual(connect) }
+                    }
                 }
                 if (cameras.isNotEmpty() || here != null) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(t.surface)) {
                     if (here != null) Row2(say.hereTitle, null, here, Icons.Wifi)
                     for (c in cameras.take(3)) Row2(c.model, c.ssid, { connect(CamCode(c.ssid, c.password, c.model)) }, Icons.Camera)
                 }
-                if (way != WifiWay.NFC) {
-                    if (!typing) Quiet(say.typeIt, { typing = true }, Modifier.fillMaxWidth())
-                    AnimatedVisibility(typing) { Manual(connect) }
+                // Los menús de la cámara, para quien los necesite.
+                when (way) {
+                    WifiWay.QR -> Help(say.howQr) { Steps(say.qrNote to say.menuPhoneOn, say.qrThen to say.menuConnection) }
+                    WifiWay.NFC -> Help(say.howNfc) { T(say.nfcNote, Type.small, t.soft); T(say.nfcNone, Type.small, t.soft) }
+                    WifiWay.SETTINGS -> Help(say.howQr) { Steps(say.qrNote to say.menuPhoneOn, say.qrThen to say.menuConnection); T(say.manualNote, Type.small, t.soft) }
                 }
             }
         }
+    }
+}
+
+/** Pasos numerados, cada uno con su ruta de menús. */
+@Composable
+private fun Steps(vararg steps: Pair<String, List<String>>) = Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    val t = tones
+    for ((i, s) in steps.withIndex()) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(26.dp).clip(RoundedCornerShape(9.dp)).background(t.accent), Alignment.Center) { T("${i + 1}", Type.num, t.onAccent) }
+        Column(Modifier.weight(1f).padding(top = 3.dp), Arrangement.spacedBy(9.dp)) { T(s.first, Type.small); MenuPath(s.second) }
     }
 }
 

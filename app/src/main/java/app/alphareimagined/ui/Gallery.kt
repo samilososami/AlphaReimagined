@@ -1,5 +1,9 @@
 package app.alphareimagined.ui
 
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.foundation.Canvas
 import app.alphareimagined.core.daysText
 import app.alphareimagined.core.Album
 import app.alphareimagined.core.say
@@ -160,6 +164,7 @@ fun GalleryScreen(hub: Hub, st: GalleryState, back: () -> Unit, view: (Int) -> U
                 IconBtn(Icons.Calendar, say.calendar, openCalendar, tint = if (q.days.isNotEmpty()) t.accentInk else t.ink)
                 IconBtn(Icons.Filter, say.sortFilter, { sheet = Sheet.FILTER }, tint = if (q.narrowed || q.sort != Sort.DATE || q.ascending) t.accentInk else t.ink)
             }
+            AnimatedVisibility(reading != null && shots.isNotEmpty()) { ReadingBar(reading, Modifier.padding(horizontal = 18.dp).padding(top = 6.dp, bottom = 2.dp)) }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
                 Chip(if (q.group == Group.NONE) say.folders else say.title(q.group), q.group != Group.NONE, { sheet = Sheet.GROUP }, icon = if (q.group == Group.NONE) Icons.Folder else iconOf(q.group))
                 Chip(say.notDownloaded, q.onlyNew, { st.query = q.copy(onlyNew = !q.onlyNew) })
@@ -247,7 +252,7 @@ private fun PickedBar(all: () -> Unit) {
 private fun Empty(reading: Count?, none: Boolean, usb: Boolean, trouble: String?, again: () -> Unit, clear: () -> Unit) {
     val t = tones
     Column(Modifier.fillMaxSize().padding(32.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-        if (reading != null) { AlphaLoader(Modifier.size(84.dp)); Spacer(Modifier.height(18.dp)); T(say.readingCard, Type.head) }
+        if (reading != null) { AlphaLoader(Modifier.size(84.dp)); Spacer(Modifier.height(18.dp)); T(say.readingCard, Type.head); ReadingBar(reading, Modifier.padding(top = 18.dp).fillMaxWidth(.8f)) }
         else if (none) {
             val why = trouble ?: if (usb) say.emptyUsb else say.emptyWifi
             T(say.emptyTitle, Type.head)
@@ -256,6 +261,29 @@ private fun Empty(reading: Count?, none: Boolean, usb: Boolean, trouble: String?
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Quiet(say.shareLog, report); Primary(say.retry, again) }
         }
         else { T(say.noMatch, Type.head); Spacer(Modifier.height(16.dp)); Quiet(say.clearFilters, clear) }
+    }
+}
+
+/** Cuánto se lleva leído de la tarjeta, en la misma escala fina que el resto de la app. */
+@Composable
+fun ReadingBar(count: Count?, modifier: Modifier = Modifier) {
+    val t = tones
+    // Al terminar se queda el último valor mientras se recoge.
+    var last by remember { mutableStateOf(Count(0, 0)) }
+    LaunchedEffect(count) { if (count != null) last = count }
+    val part by animateFloatAsState(if (last.total > 0) (last.done / last.total.toFloat()).coerceIn(0f, 1f) else 0f, tween(420), label = "reading")
+    Row(modifier.fillMaxWidth().semantics { progressBarRangeInfo = ProgressBarRangeInfo(part, 0f..1f) }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        Canvas(Modifier.weight(1f).height(18.dp)) {
+            val n = 61; val gap = size.width / (n - 1)
+            for (k in 0 until n) {
+                val on = part > 0f && k <= part * (n - 1); val long = k % 10 == 0
+                // La marca por la que va crece un poco: se ve avanzar aunque el número tarde en cambiar.
+                val near = (1 - kotlin.math.abs(k - part * (n - 1)) / 2.2f).coerceAtLeast(0f)
+                val h = size.height * ((if (long) .72f else .42f) + .28f * near)
+                drawLine(if (on) t.accent else t.ink.copy(alpha = .16f), Offset(k * gap, (size.height - h) / 2), Offset(k * gap, (size.height + h) / 2), 2.2.dp.toPx(), StrokeCap.Round)
+            }
+        }
+        T("${(part * 100).toInt()} %", Type.num.copy(textAlign = androidx.compose.ui.text.style.TextAlign.End), modifier = Modifier.width(46.dp))
     }
 }
 

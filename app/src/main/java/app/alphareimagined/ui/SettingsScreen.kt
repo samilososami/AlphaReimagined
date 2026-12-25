@@ -1,5 +1,8 @@
 package app.alphareimagined.ui
 
+import androidx.compose.runtime.produceState
+import app.alphareimagined.data.SavedCamera
+import app.alphareimagined.data.Squeeze
 import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.graphics.vector.ImageVector
 import app.alphareimagined.data.UsbAccess
@@ -72,6 +75,7 @@ fun SettingsScreen(hub: Hub, back: () -> Unit) {
     val count by hub.savedCount.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var cache by remember { mutableLongStateOf(0L) }
+    val sample by produceState<Squeeze.Sample?>(null) { value = hub.sample() }
     LaunchedEffect(Unit) { cache = withContext(Dispatchers.IO) { hub.images.diskSize() } }
     BackHandler { back() }
     val media = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
@@ -80,16 +84,17 @@ fun SettingsScreen(hub: Hub, back: () -> Unit) {
     SettingsView(s, count, cache, back, { f -> hub.prefs.update(f) }, { on ->
         if (!on) hub.prefs.update { it.copy(matchGallery = false) }
         else media.launch(if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO) else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE))
-    }, hub::forgetSaved) { scope.launch { withContext(Dispatchers.IO) { hub.images.clear() }; cache = 0 } }
+    }, hub::forgetSaved, { scope.launch { withContext(Dispatchers.IO) { hub.images.clear() }; cache = 0 } }, sample)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsView(s: Settings, count: Int, cache: Long, back: () -> Unit, set: ((Settings) -> Settings) -> Unit, match: (Boolean) -> Unit, forget: () -> Unit, clearCache: () -> Unit) {
+fun SettingsView(s: Settings, count: Int, cache: Long, back: () -> Unit, set: ((Settings) -> Settings) -> Unit, match: (Boolean) -> Unit, forget: () -> Unit, clearCache: () -> Unit, sample: Squeeze.Sample? = null) {
     val t = tones
     val context = LocalContext.current
     var folders by remember { mutableStateOf(false) }
-    var sure by remember { mutableStateOf(false) }
+    var forgetting by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf<SavedCamera?>(null) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
@@ -103,11 +108,12 @@ fun SettingsView(s: Settings, count: Int, cache: Long, back: () -> Unit, set: ((
                 Row2(say.folder, s.folderLabel, { folders = true }, Icons.Folder)
                 SwitchRow(say.dayFolders, say.dayFoldersNote, s.dayFolders, Icons.Calendar) { v -> set { it.copy(dayFolders = v) } }
                 Choice(Icons.Pair, say.pairs, null) { Segments(listOf(Triple(PairMode.BOTH, say.pairBoth, null), Triple(PairMode.JPEG, say.pairJpg, null), Triple(PairMode.RAW, say.pairRaw, null)), s.pair, { v -> set { it.copy(pair = v) } }) }
+                Compression(s.quality, sample) { v -> set { it.copy(quality = v) } }
             }
             Section(say.sync) {
                 SwitchRow(say.skipCopies, say.skipCopiesNote, s.skipDuplicates, Icons.Sync) { v -> set { it.copy(skipDuplicates = v) } }
                 SwitchRow(say.matchGallery, say.matchGalleryNote, s.matchGallery, Icons.Search, match)
-                Row2(if (sure) say.forgetSure else say.forget, if (sure) say.forgetSureNote else say.forgetNote(say.files(count)), { if (sure) { forget(); sure = false } else sure = true }, Icons.Clock, {})
+                Row2(say.forget, say.forgetNote(say.files(count)), { forgetting = true }, Icons.Clock, {})
             }
             Section(say.connection) {
                 SwitchRow(say.autoConnect, say.autoConnectNote, s.autoConnect, Icons.Camera) { v -> set { it.copy(autoConnect = v) } }
@@ -116,7 +122,7 @@ fun SettingsView(s: Settings, count: Int, cache: Long, back: () -> Unit, set: ((
                     Segments(listOf(Triple(UsbAccess.AUTO, say.usbAuto, null), Triple(UsbAccess.DIRECT, say.usbDirect, null), Triple(UsbAccess.SYSTEM, say.usbSystem, null)), s.usb, { v -> set { it.copy(usb = v) } })
                 }
                 for (c in s.cameras) Row2(c.model, c.ssid, null, Icons.Camera) {
-                    IconBtn(Icons.Close, say.forgetCamera(c.model), { set { it.copy(cameras = it.cameras - c) } }, tint = t.soft)
+                    IconBtn(Icons.Close, say.forgetCamera(c.model), { removing = c }, tint = t.soft)
                 }
             }
             Section(say.application) {
@@ -128,8 +134,11 @@ fun SettingsView(s: Settings, count: Int, cache: Long, back: () -> Unit, set: ((
                 Row2(say.clearPreviews, if (cache == 0L) say.noPreviews else say.previews(sizeText(cache)), clearCache, Icons.Trash, {})
             }
             T(say.about(app.alphareimagined.BuildConfig.VERSION_NAME), Type.small, t.soft, Modifier.padding(start = 8.dp, top = 26.dp))
+            Credits()
         }
     }
+    removing?.let { c -> Ask(Icons.Camera, say.removeCamera(c.model), say.removeCameraNote, say.remove, { removing = null }) { set { it.copy(cameras = it.cameras - c) } } }
+    if (forgetting) Ask(Icons.Clock, say.forgetSure, say.forgetSureNote, say.forgetYes, { forgetting = false }, forget)
     if (folders) ModalBottomSheet({ folders = false }, containerColor = t.surface, contentColor = t.ink, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
             T(say.whereToSave, Type.title, modifier = Modifier.padding(horizontal = 18.dp).padding(bottom = 8.dp))
@@ -140,4 +149,16 @@ fun SettingsView(s: Settings, count: Int, cache: Long, back: () -> Unit, set: ((
             }
         }
     }
+}
+
+@Composable
+fun Credits() = Column(Modifier.fillMaxWidth().padding(top = 34.dp, bottom = 6.dp), Arrangement.spacedBy(3.dp), Alignment.CenterHorizontally) {
+    val t = tones
+    AlphaMark(Modifier.padding(bottom = 10.dp).size(38.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        T(say.madeWith, Type.small, t.soft); Icon(Icons.Heart, say.love, Modifier.size(15.dp), tint = t.accent); T(say.madeBy, Type.small, t.soft)
+    }
+    T("Sami González Kamel", Type.label)
+    T("@samilososami", Type.small, t.accentInk)
+    T(say.madeAnd("Claude (Opus 5.6)"), Type.small, t.soft)
 }

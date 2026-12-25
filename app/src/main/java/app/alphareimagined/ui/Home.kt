@@ -1,5 +1,8 @@
 package app.alphareimagined.ui
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
 import app.alphareimagined.core.say
 import android.graphics.BitmapFactory
 import android.util.LruCache
@@ -67,7 +70,7 @@ import kotlinx.coroutines.withContext
 fun HomeScreen(hub: Hub, hero: HeroState, open: (Screen) -> Unit, showAlbum: () -> Unit) {
     val phase by hub.phase.collectAsStateWithLifecycle()
     val count by hub.savedCount.collectAsStateWithLifecycle()
-    HomeView(phase as? Phase.Online, count, hero, open, showAlbum, hub::disconnect)
+    HomeView(phase as? Phase.Online, count, hero, open, showAlbum) { phase.let { (it as? Phase.Online)?.link }?.let(hero::farewell); hub.disconnect() }
 }
 
 @Composable
@@ -83,7 +86,10 @@ fun HomeView(live: Phase.Online?, count: Int, hero: HeroState, open: (Screen) ->
             IconBtn(Icons.Settings, say.settings, { open(Screen.Settings) })
         }
         Spacer(Modifier.fillMaxWidth().weight(1f).heroHome(hero))
-        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 14.dp)) {
+        val here by animateFloatAsState(if (hero.leaving != null) 0f else 1f, tween(if (hero.leaving != null) 160 else 420), label = "foot")
+        Box(contentAlignment = Alignment.Center) {
+        if (here < 1f) T(say.farewell, Type.title.copy(textAlign = TextAlign.Center), t.soft, Modifier.fillMaxWidth().graphicsLayer { alpha = 1 - here })
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 14.dp).graphicsLayer { alpha = here; translationY = (1 - here) * 36.dp.toPx() }) {
             T(if (live != null) say.homeLive(live.model) else say.homeTitle, Type.title, modifier = Modifier.padding(start = 6.dp, bottom = 16.dp))
             if (live != null) {
                 Row(Modifier.padding(bottom = 10.dp), Arrangement.spacedBy(10.dp)) {
@@ -103,6 +109,7 @@ fun HomeView(live: Phase.Online?, count: Int, hero: HeroState, open: (Screen) ->
                 T(say.onPhone(say.files(count)), Type.small, t.soft, Modifier.padding(end = 8.dp))
                 Icon(Icons.Next, null, Modifier.size(18.dp), tint = t.soft)
             }
+        }
         }
     }
 }
