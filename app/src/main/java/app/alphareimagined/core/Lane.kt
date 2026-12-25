@@ -31,13 +31,13 @@ class Lane(name: String) {
     }
 
     suspend fun <T> run(priority: Priority, block: () -> T): T = suspendCancellableCoroutine { c: CancellableContinuation<T> ->
-        if (!open) { c.resumeWithException(java.io.IOException("Conexión cerrada")); return@suspendCancellableCoroutine }
+        if (!open) { c.resumeWithException(Told(say.connectionClosed)); return@suspendCancellableCoroutine }
         val task = Task(priority, seq.getAndIncrement(), {
             if (c.isActive) {
                 val r = runCatching(block)
                 if (c.isActive) r.fold({ c.resume(it) }, { c.resumeWithException(it) })
             }
-        }, { if (c.isActive) c.resumeWithException(java.io.IOException("Conexión cerrada")) })
+        }, { if (c.isActive) c.resumeWithException(Told(say.connectionClosed)) })
         queue.add(task)
         c.invokeOnCancellation { queue.remove(task) }
         if (!open && queue.remove(task)) task.fail()

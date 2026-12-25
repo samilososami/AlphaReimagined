@@ -5,6 +5,9 @@ import android.os.SystemClock
 import android.system.ErrnoException
 import android.system.OsConstants
 import androidx.core.content.ContextCompat
+import app.alphareimagined.core.Told
+import app.alphareimagined.core.explain
+import app.alphareimagined.core.say
 import app.alphareimagined.core.Link
 import app.alphareimagined.core.MovedError
 import app.alphareimagined.core.Shot
@@ -106,20 +109,20 @@ class Transfers(private val hub: Hub) {
                     throw e
                 } catch (e: SinkError) {
                     val full = generateSequence<Throwable>(e) { it.cause }.any { it is ErrnoException && it.errno == OsConstants.ENOSPC }
-                    if (full) return finish(Transfer.State.STOPPED, "No queda espacio en el móvil")
-                    fail(original, e.message); break
+                    if (full) return finish(Transfer.State.STOPPED, say.phoneFull)
+                    fail(original, e.explain(say.unknownError)); break
                 } catch (e: MovedError) {
                     // Los handles han cambiado al reconectar: releemos la tarjeta una vez.
                     if (remap != null) { fail(original, e.message); break }
                     remap = relist()
-                    shot = remap[original.key] ?: run { fail(original, "Ya no está en la tarjeta"); null } ?: break
+                    shot = remap[original.key] ?: run { fail(original, say.notOnCard); null } ?: break
                 } catch (e: Exception) {
                     if (hub.source?.alive?.value != true) {
                         state.update { it?.copy(state = Transfer.State.RECONNECTING, speed = 0.0, itemBytes = 0) }
-                        if (!hub.reconnect(link)) return finish(Transfer.State.STOPPED, "Se ha perdido la conexión con la cámara")
+                        if (!hub.reconnect(link)) return finish(Transfer.State.STOPPED, say.lostCamera)
                         state.update { it?.copy(state = Transfer.State.RUNNING) }
                     }
-                    if (++tries >= 3) { fail(original, e.message); break }
+                    if (++tries >= 3) { fail(original, e.explain(say.unknownError)); break }
                 }
             }
         }
@@ -127,7 +130,7 @@ class Transfers(private val hub: Hub) {
     }
 
     private fun fail(shot: Shot, why: String?) =
-        state.update { it?.copy(failed = it.failed + (shot to (why ?: "Error desconocido")), bytes = it.bytes + shot.size, itemBytes = 0) }
+        state.update { it?.copy(failed = it.failed + (shot to (why ?: say.unknownError)), bytes = it.bytes + shot.size, itemBytes = 0) }
 
     private fun finish(s: Transfer.State, error: String? = null) {
         state.update { it?.copy(state = s, error = error, speed = 0.0, itemBytes = 0) }
@@ -152,8 +155,8 @@ class Transfers(private val hub: Hub) {
             if (cached != null) cached.inputStream().use { i ->
                 val b = ByteArray(256 * 1024)
                 while (true) { val n = i.read(b); if (n < 0) break; meter.write(b, 0, n) }
-            } else (hub.source ?: throw IOException("Sin cámara")).fetch(shot, meter)
-            if (shot.size > 0 && meter.got != shot.size) throw IOException("${shot.name} ha llegado incompleta")
+            } else (hub.source ?: throw Told(say.lostCamera)).fetch(shot, meter)
+            if (shot.size > 0 && meter.got != shot.size) throw Told(say.incomplete(shot.name))
             try { pending.commit() } catch (e: Exception) { throw SinkError(e) }
             pending.uri.toString()
         } catch (e: Throwable) {

@@ -36,6 +36,7 @@ class FakeReader(private val images: List<RandomAccessFile?>, override val packe
         var status = 0
         val op = cdb.get(0).toInt() and 0xFF
         val reply: ByteArray? = when {
+            op == 0x12 -> ByteArray(36)
             op == 0x03 -> ByteArray(18).also { it[2] = (sense shr 16).toByte(); it[12] = (sense shr 8).toByte(); it[13] = sense.toByte() }
             attention[lun] -> { attention[lun] = false; sense = 0x062800; status = 1; null }
             img == null -> { sense = 0x023A00; status = 1; null }
@@ -43,7 +44,7 @@ class FakeReader(private val images: List<RandomAccessFile?>, override val packe
             op == 0x25 -> ByteBuffer.allocate(8).putInt((img.length() / 512 - 1).toInt()).putInt(512).array()
             op == 0x28 -> {
                 val lba = cdb.getInt(2).toLong() and 0xFFFFFFFFL; val n = cdb.getShort(7).toInt() and 0xFFFF
-                assertEquals(want, n * 512); assertTrue("no más de 128 KB por orden", n <= 256)
+                assertEquals(want, n * 512); assertTrue("no más de 64 KB por orden", n <= 128)
                 ByteArray(n * 512).also { img.seek(lba * 512); img.readFully(it) }
             }
             else -> fail("la app no debe mandar la orden %02X: solo se lee".format(op)).let { null }
@@ -54,7 +55,7 @@ class FakeReader(private val images: List<RandomAccessFile?>, override val packe
     }
 
     override fun read(into: ByteArray, off: Int, len: Int, timeoutMs: Int): Int {
-        if (halted) return -1
+        if (halted) return -32
         val t = out.removeFirst()
         val n = minOf(t.size, len)
         t.copyInto(into, off, 0, n)
@@ -62,7 +63,7 @@ class FakeReader(private val images: List<RandomAccessFile?>, override val packe
         return n
     }
 
-    override fun clearHalt() { halted = false }
+    override fun clearHalt(input: Boolean) { if (input) halted = false }
     override fun close() {}
 }
 
@@ -94,7 +95,7 @@ class DiskTest {
     @Test fun fat32() { small("fat32.img.gz") }
 
     @Test fun sinTarjeta() {
-        assertTrue(runCatching { DiskSource.open(FakeReader(listOf(null))) }.exceptionOrNull()!!.message!!.contains("tarjeta"))
+        assertTrue(runCatching { DiskSource.open(FakeReader(listOf(null))) }.exceptionOrNull()!!.message == say.noCard)
     }
 
     /** Tarjeta completa creada con un controlador exFAT ajeno: CARDIMG=imagen TRUTH=lista de md5. */
@@ -146,7 +147,8 @@ class MatchTest {
         val k = Known(listOf(wifi.key to "a", wifi.copy(takenAt = wifi.takenAt + 86_400_000).key to "b"))
         assertEquals("la fecha de escritura va unos segundos por detrás", "a", k.find(wifi.copy(takenAt = wifi.takenAt + 7_000)))
         assertEquals("b", k.find(wifi.copy(takenAt = wifi.takenAt + 86_402_000)))
-        assertNull("contador reiniciado otro día", k.find(wifi.copy(takenAt = wifi.takenAt + 3_600_000)))
+        assertNull("contador reiniciado otro día", k.find(wifi.copy(takenAt = wifi.takenAt + 3_900_000)))
+        assertEquals("leída por Android, con la zona horaria aplicada", "a", k.find(wifi.copy(takenAt = wifi.takenAt + 2 * 3_600_000 - 1000)))
         assertNull("otro tamaño, otra foto", k.find(wifi.copy(size = 9_000_001)))
         assertEquals("las antiguas no dicen el tamaño", "a", k.find(wifi.copy(size = 0)))
     }

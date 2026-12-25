@@ -10,7 +10,8 @@ import android.provider.MediaStore
 import android.webkit.MimeTypeMap
 import app.alphareimagined.core.Kind
 import app.alphareimagined.core.Shot
-import java.io.IOException
+import app.alphareimagined.core.Told
+import app.alphareimagined.core.say
 import java.io.OutputStream
 import java.time.format.DateTimeFormatter
 
@@ -46,12 +47,12 @@ class Saver(private val context: Context) {
             put(MediaStore.MediaColumns.RELATIVE_PATH, path)
             if (shot.takenAt > 0) put(MediaStore.MediaColumns.DATE_TAKEN, shot.takenAt)
             put(MediaStore.MediaColumns.IS_PENDING, 1)
-        }) ?: throw IOException("La galería no ha aceptado ${shot.name}")
+        }) ?: throw Told(say.galleryRefused(shot.name))
         val out = try {
             cr.openOutputStream(uri, "w")
         } catch (e: Exception) {
             cr.delete(uri, null, null); throw e
-        } ?: throw IOException("No se pudo escribir ${shot.name}")
+        } ?: throw Told(say.cannotWrite(shot.name))
         return Pending(uri, true, out)
     }
 
@@ -59,10 +60,10 @@ class Saver(private val context: Context) {
         var dir = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
         if (sub != null) dir = child(tree, dir, sub)
             ?: DocumentsContract.createDocument(cr, dir, DocumentsContract.Document.MIME_TYPE_DIR, sub)
-            ?: throw IOException("No se pudo crear la carpeta $sub")
+            ?: throw Told(say.cannotWriteFolder)
         val uri = DocumentsContract.createDocument(cr, dir, mime(shot), shot.name)
-            ?: throw IOException("No se puede escribir en la carpeta elegida")
-        return Pending(uri, false, cr.openOutputStream(uri, "w") ?: throw IOException("No se pudo escribir ${shot.name}"))
+            ?: throw Told(say.cannotWriteFolder)
+        return Pending(uri, false, cr.openOutputStream(uri, "w") ?: throw Told(say.cannotWrite(shot.name)))
     }
 
     private fun child(tree: Uri, dir: Uri, name: String): Uri? {

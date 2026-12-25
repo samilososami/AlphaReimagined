@@ -1,5 +1,10 @@
 package app.alphareimagined.ui
 
+import app.alphareimagined.link.UsbLink
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.foundation.layout.Box
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -47,6 +52,7 @@ class Router {
 fun Root(hub: Hub, r: Router, nfc: NfcState, askNotify: () -> Unit, openWifi: () -> Unit, openNfc: () -> Unit, show: (String?) -> Unit) {
     val phase by hub.phase.collectAsStateWithLifecycle()
     val gallery = remember { GalleryState() }
+    val hero = remember { HeroState(greet = true) }
     LaunchedEffect(phase) {
         if (phase is Phase.Online && (r.top == Screen.Usb || r.top == Screen.Wifi || r.top == Screen.Scan)) {
             gallery.folder = null; gallery.picked = emptySet()
@@ -57,15 +63,15 @@ fun Root(hub: Hub, r: Router, nfc: NfcState, askNotify: () -> Unit, openWifi: ()
     BackHandler(r.top != Screen.Home) { r.back() }
     AnimatedContent(
         r.top, Modifier.fillMaxSize().background(tones.bg), label = "nav",
+        // Portada y conexiones son un mismo plató: ahí se mueve la cámara, no la pantalla.
+        contentKey = { if (it in STAGE) STAGE else it },
         transitionSpec = {
             val ms = 260
             (fadeIn(tween(ms, 60)) + scaleIn(tween(ms + 60), .96f)) togetherWith (fadeOut(tween(140)) + scaleOut(tween(ms), 1.02f))
         },
     ) { s ->
         when (s) {
-            Screen.Home -> HomeScreen(hub, r::open) { show(null) }
-            Screen.Usb -> UsbScreen(hub, r::back)
-            Screen.Wifi -> WifiScreen(hub, nfc, r::back, { r.open(Screen.Scan) }, openWifi, openNfc)
+            Screen.Home, Screen.Usb, Screen.Wifi -> StageScreens(hub, hero, s, r, nfc, openWifi, openNfc) { show(null) }
             Screen.Scan -> ScanScreen(r::back) { code -> r.back(); hub.connectWifi(code) }
             Screen.Gallery -> GalleryScreen(hub, gallery, r::back, { r.open(Screen.Viewer(it)) }, ::download) { r.open(Screen.Transfer) }
             is Screen.Viewer -> ViewerScreen(hub, gallery, s.index, r::back, { download(listOf(it)) }, show)
@@ -74,3 +80,31 @@ fun Root(hub: Hub, r: Router, nfc: NfcState, askNotify: () -> Unit, openWifi: ()
         }
     }
 }
+
+private val STAGE = setOf(Screen.Home, Screen.Usb, Screen.Wifi)
+
+@Composable
+private fun StageScreens(hub: Hub, hero: HeroState, top: Screen, r: Router, nfc: NfcState, openWifi: () -> Unit, openNfc: () -> Unit, showAlbum: () -> Unit) {
+    val usb by hub.usb.flow.collectAsStateWithLifecycle()
+    val phase by hub.phase.collectAsStateWithLifecycle()
+    var way by rememberSaveable { mutableStateOf(WifiWay.QR) }
+    LaunchedEffect(top) { if (top != Screen.Wifi) way = WifiWay.QR }
+    val pose = when (top) { Screen.Usb -> Pose.CABLE; Screen.Wifi -> Pose.WIFI; else -> Pose.HOME }
+    StageFrame(hero, pose, usb !is UsbLink.State.Empty, pose != Pose.WIFI || (way == WifiWay.QR && wifiBusy(phase) == null)) {
+        AnimatedContent(top, label = "stage", transitionSpec = { fadeIn(tween(320, 260)) togetherWith fadeOut(tween(160)) }) { s ->
+            when (s) {
+                Screen.Usb -> UsbScreen(hub, hero, r::back)
+                Screen.Wifi -> WifiScreen(hub, hero, way, { way = it }, nfc, r::back, { r.open(Screen.Scan) }, openWifi, openNfc)
+                else -> HomeScreen(hub, hero, r::open, showAlbum)
+            }
+        }
+    }
+}
+
+/** El plató: fondo, cámara y, por encima, lo que diga cada pantalla. */
+@Composable
+fun StageFrame(hero: HeroState, pose: Pose, connected: Boolean, visible: Boolean = true, content: @Composable () -> Unit) =
+    Box(Modifier.fillMaxSize().backdrop(.3f).onPlaced { hero.host = it }) {
+        Hero(hero, pose, connected, visible)
+        content()
+    }

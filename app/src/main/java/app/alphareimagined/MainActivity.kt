@@ -24,6 +24,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.alphareimagined.core.say
 import app.alphareimagined.link.CamCode
 import app.alphareimagined.ui.AlphaTheme
 import app.alphareimagined.ui.LocalHaptics
@@ -87,7 +88,7 @@ class MainActivity : ComponentActivity() {
         val message = runCatching {
             Ndef.get(tag)?.use { n -> n.cachedNdefMessage ?: run { n.connect(); n.ndefMessage } }
         }.getOrNull()
-        runOnUiThread { read(message) ?: Toast.makeText(this, "Esa etiqueta no es de una cámara Sony", Toast.LENGTH_SHORT).show() }
+        runOnUiThread { read(message) ?: Toast.makeText(this, say.nfcWrong, Toast.LENGTH_SHORT).show() }
     }
 
     private fun read(m: NdefMessage?): Unit? {

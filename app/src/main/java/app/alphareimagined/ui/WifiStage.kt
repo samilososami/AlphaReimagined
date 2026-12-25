@@ -30,53 +30,24 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.TextUnitType
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.qrcode.QRCodeWriter
+import app.alphareimagined.core.say
 
 enum class WifiWay { QR, NFC, SETTINGS }
 
-private fun ramp(t: Float, a: Float, b: Float) = EaseInOutCubic.transform(((t - a) / (b - a)).coerceIn(0f, 1f))
+internal fun ramp(t: Float, a: Float, b: Float) = EaseInOutCubic.transform(((t - a) / (b - a)).coerceIn(0f, 1f))
 
-/** Las tres formas de entrar en el Wi-Fi de la cámara, contadas con las mismas piezas. */
+/** Cómo se entra por NFC y a mano, contado con las mismas piezas. */
 @Composable
 fun WifiStage(way: WifiWay, modifier: Modifier = Modifier) {
     val props = rememberProps()
     val t = tones
     val tm = rememberTextMeasurer()
-    val qr = remember { QRCodeWriter().encode("W01:S:AR16;P:reimagined;C:ALPHA;", BarcodeFormat.QR_CODE, 0, 0).let { m -> List(m.height) { y -> BooleanArray(m.width) { x -> m.get(x, y) } } } }
     val loop by rememberInfiniteTransition(label = "wifi").animateFloat(0f, 1f, infiniteRepeatable(tween(4400, easing = LinearEasing)), label = "l")
     Canvas(modifier.fillMaxWidth().aspectRatio(1f).clipToBounds().fadeBottom(.09f)) {
         val sh = if (t.dark) .6f else .33f
         when (way) {
-            WifiWay.QR -> {
-                val u = size.width / 14.6f
-                val cam = Offset(7.3f * u, 4.7f * u)
-                shadow(box(cam.x, cam.y + 2.6f * u, 11f * u, 1.6f * u, .8f * u), .7f * u, .8f * u, sh)
-                sprite(props.back, cam, 13.4f * u, 8.933f * u)
-                val lcd = Offset(cam.x - 1.45f * u, cam.y + .1f * u)
-                clipPath(box(lcd.x, lcd.y, 7.5f * u, 4.92f * u, .12f * u)) {
-                    drawRect(Color(0xFF101112), Offset(lcd.x - 4 * u, lcd.y - 3 * u), Size(8 * u, 6 * u))
-                    code(qr, Offset(lcd.x - 3.3f * u, lcd.y - 1.7f * u), 3.4f * u)
-                    label(tm, "Conex.\nsmartphone", Offset(lcd.x + .5f * u, lcd.y - 1.1f * u), .52f * u, Color.White)
-                    label(tm, "DIRECT-AR16", Offset(lcd.x + .5f * u, lcd.y + .55f * u), .38f * u, Color(0xFFA2A5A9))
-                }
-                // El móvil sube, encuadra y reconoce.
-                val up = ramp(loop, .04f, .3f) - ramp(loop, .9f, 1f)
-                val got = ramp(loop, .5f, .58f) - ramp(loop, .9f, .97f)
-                val ph = Offset(cam.x + (1.9f - 2.2f * up) * u, (16.4f - 2.2f * up) * u)
-                rotate(8f * (1 - up), ph) {
-                    shadow(box(ph.x, ph.y, 7.2f * u, 15.4f * u, 1.1f * u), .45f * u, .7f * u, sh)
-                    sprite(props.phone, ph, 8.3f * u, 16.6f * u)
-                    val scr = box(ph.x, ph.y, 6.74f * u, 15.04f * u, .86f * u)
-                    drawPath(scr, Color(0xFF17181A))
-                    clipPath(scr) {
-                        val s = 3.9f * u; val c = Offset(ph.x, ph.y - 4.05f * u)
-                        code(qr, Offset(c.x - s / 2 + (1 - up) * 1.3f * u, c.y - s / 2 + (1 - up) * 1.2f * u), s)
-                        val b = (5.9f - .9f * ramp(loop, .34f, .5f)) * u
-                        corners(c, b, .16f * u, lerp(Color.White, t.accent, got))
-                    }
-                }
-            }
+            // El código lo enseña la propia cámara en la escena común.
+            WifiWay.QR -> {}
             WifiWay.NFC -> {
                 val u = size.width / 16.4f
                 val cam = Offset(9.2f * u, 5.6f * u)
@@ -111,7 +82,7 @@ fun WifiStage(way: WifiWay, modifier: Modifier = Modifier) {
                     val x = ph.x - 2.85f * u; var y = ph.y - 6.2f * u
                     label(tm, "Wi-Fi", Offset(x, y), .72f * u, Color.White)
                     y += 1.75f * u
-                    for ((i, name) in listOf("Casa", "DIRECT-AR16", "Vecinos 5G", "Cafetería").withIndex()) {
+                    for ((i, name) in say.wifiNames.withIndex()) {
                         val mine = i == 1
                         val h = 1.45f * u
                         drawRoundRect(if (mine) lerp(Color(0xFF242628), t.accent, tap) else Color(0xFF242628), Offset(x, y), Size(5.7f * u, h), CornerRadius(.42f * u))
@@ -126,9 +97,9 @@ fun WifiStage(way: WifiWay, modifier: Modifier = Modifier) {
     }
 }
 
-private fun lerp(a: Color, b: Color, f: Float) = androidx.compose.ui.graphics.lerp(a, b, f.coerceIn(0f, 1f))
+internal fun lerp(a: Color, b: Color, f: Float) = androidx.compose.ui.graphics.lerp(a, b, f.coerceIn(0f, 1f))
 
-private fun DrawScope.code(m: List<BooleanArray>, at: Offset, side: Float) {
+internal fun DrawScope.code(m: List<BooleanArray>, at: Offset, side: Float) {
     val pad = side * .06f
     drawRoundRect(Color.White, at, Size(side, side), CornerRadius(side * .03f))
     val n = m.size
@@ -147,13 +118,13 @@ internal fun DrawScope.corners(c: Offset, side: Float, w: Float, color: Color) {
     }
 }
 
-private fun DrawScope.check(c: Offset, r: Float, p: Float, color: Color) {
+internal fun DrawScope.check(c: Offset, r: Float, p: Float, color: Color) {
     if (p <= 0f) return
     drawPath(Path().apply { moveTo(c.x - r, c.y); lineTo(c.x - r * .3f, c.y + r * .7f); lineTo(c.x + r, c.y - r * .75f) },
         color.copy(alpha = p.coerceIn(0f, 1f)), style = Stroke(r * .34f, cap = StrokeCap.Round, join = StrokeJoin.Round))
 }
 
-private fun DrawScope.label(tm: TextMeasurer, s: String, at: Offset, px: Float, color: Color) {
+internal fun DrawScope.label(tm: TextMeasurer, s: String, at: Offset, px: Float, color: Color) {
     val size = TextUnit(px / density / fontScale, TextUnitType.Sp)
     drawText(tm.measure(s, Type.label.copy(fontSize = size, lineHeight = size * 1.2f)), color, at)
 }

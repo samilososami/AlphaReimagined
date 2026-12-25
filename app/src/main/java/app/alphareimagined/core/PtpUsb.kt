@@ -9,14 +9,28 @@ import java.nio.ByteOrder
 interface UsbPipe : Closeable {
     val packetSize: Int
     fun write(data: ByteArray, len: Int): Int
-    /** Bytes leídos (0 = paquete vacío) o negativo si falla. */
+    /** Bytes leídos (0 = paquete vacío), que pueden ser menos de los pedidos, o -errno si falla. */
     fun read(into: ByteArray, off: Int, len: Int, timeoutMs: Int): Int
-    fun clearHalt() {}
-    /** Restablece la conversación cuando los dos extremos se han descolocado. */
-    fun reset() = clearHalt()
+    /** Desbloquea un extremo, aquí y en la cámara. Solo el que toca: el otro perdería la cuenta. */
+    fun clearHalt(input: Boolean) {}
+    /** Reinicio propio de la clase: la cámara olvida la orden a medias. */
+    fun resetClass() {}
+    /** Reinicio del puerto, como desenchufar y volver a enchufar. false si no se ha podido. */
+    fun resetPort(): Boolean = false
     /** Petición de control de entrada dirigida a la interfaz. */
     fun control(type: Int, request: Int, value: Int, into: ByteArray, len: Int): Int = -1
 }
+
+/** Reinicio completo de la conversación. */
+fun UsbPipe.recover() { resetClass(); clearHalt(true); clearHalt(false) }
+
+internal const val EPIPE = 32
+private val ERRORS = mapOf(1 to "EPERM", 5 to "EIO", 6 to "ENXIO", 9 to "EBADF", 11 to "EAGAIN", 12 to "ENOMEM", 16 to "EBUSY", 19 to "ENODEV", 22 to "EINVAL",
+    EPIPE to "EPIPE", 71 to "EPROTO", 75 to "EOVERFLOW", 84 to "EILSEQ", 108 to "ESHUTDOWN", 110 to "ETIMEDOUT", 121 to "EREMOTEIO")
+/** Nombre del error de usbfs, para el registro. */
+internal fun errno(n: Int) = if (n >= 0) "$n bytes" else ERRORS[-n] ?: "error ${-n}"
+/** El cable ya no está: no tiene sentido insistir. */
+internal fun unplugged(n: Int) = -n in intArrayOf(9, 19, 108)
 
 /**
  * PTP sobre USB. Transporte propio en lugar de android.mtp porque aquel no sabe
@@ -35,8 +49,9 @@ class PtpUsbTransport(private val pipe: UsbPipe) : PtpTransport {
         params.forEach { c.putInt(it) }
         pos = 0; end = 0
         if (pipe.write(c.array(), n) != n) {
-            pipe.reset()
-            if (pipe.write(c.array(), n) != n) throw IOException("No se pudo escribir en el cable")
+            pipe.recover()
+            val w = pipe.write(c.array(), n)
+            if (w != n) { Trace.add("PTP over USB: command ${hex(op)} not accepted (${errno(w)})"); throw Told(say.cableLost) }
         }
         while (true) {
             need(HEADER)
@@ -46,7 +61,7 @@ class PtpUsbTransport(private val pipe: UsbPipe) : PtpTransport {
             val code = h.short.toInt() and 0xFFFF
             val from = h.int
             pos += HEADER
-            if (len < HEADER) throw IOException("Contenedor USB inválido")
+            if (len < HEADER) throw Told(say.badReply)
             val stale = from != tid && op != Op.OPEN_SESSION
             when (type) {
                 DATA -> if (len == UNKNOWN) untilShort(if (stale) NullSink else sink)
@@ -59,7 +74,7 @@ class PtpUsbTransport(private val pipe: UsbPipe) : PtpTransport {
                     while (left > 0) { if (pos == end) fill(); val k = minOf(left, end - pos); pos += k; left -= k }
                     if (!stale) return code
                 }
-                else -> throw IOException("Contenedor USB desconocido: $type")
+                else -> { Trace.add("PTP over USB: unknown container $type"); throw Told(say.badReply) }
             }
         }
     }
@@ -105,15 +120,17 @@ class PtpUsbTransport(private val pipe: UsbPipe) : PtpTransport {
         val n: Int
         if (at == 0) {
             n = pipe.read(buf, 0, room - room % pipe.packetSize, TIMEOUT)
-            if (n < 0) throw IOException("La cámara ha dejado de responder")
+            if (n < 0) lost(n)
         } else {
             n = pipe.read(tmp, 0, tmp.size, TIMEOUT)
-            if (n < 0) throw IOException("La cámara ha dejado de responder")
+            if (n < 0) lost(n)
             System.arraycopy(tmp, 0, buf, at, n)
         }
         short = n % pipe.packetSize != 0 || n == 0
         return n
     }
+
+    private fun lost(n: Int): Nothing { Trace.add("PTP over USB: read failed (${errno(n)})"); throw Told(say.cableLost) }
 
     override fun close() = pipe.close()
 

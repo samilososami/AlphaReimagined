@@ -15,6 +15,7 @@ import java.io.RandomAccessFile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import org.junit.Assume.assumeTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -69,6 +70,8 @@ class GalleryShotsTest {
         rule.onRoot().captureRoboImage(File(out!!, "$name.png").path)
     }
 
+    @Before fun ingles() = speak(Tongue.ENGLISH)
+
     private fun GalleryState.with(q: Query) = apply { query = q }
     @Composable private fun G(hub: Hub, st: GalleryState) = GalleryScreen(hub, st, {}, {}, {}, {})
 
@@ -77,5 +80,4 @@ class GalleryShotsTest {
     @Test fun carpetas() = GalleryState().with(Query(group = Group.DAY)).let { st -> shoot("g_days") { G(it, st) } }
     @Test fun objetivos() = GalleryState().with(Query(group = Group.LENS)).let { st -> shoot("g_lens", true) { G(it, st) } }
     @Test fun visor() = GalleryState().let { st -> shoot("g_view", true, before = { _, l -> st.visible = l.filter { it.kind == Kind.JPEG } }) { ViewerScreen(it, st, 5, {}, {}, {}) } }
-    @Test fun inicio() = shoot("home") { HomeScreen(it, {}, {}) }
 }

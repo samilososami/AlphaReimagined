@@ -30,7 +30,8 @@ class DlnaSource private constructor(private val base: String, override val mode
     override val alive: StateFlow<Boolean> = state
     override val link = Link.WIFI
     override val canPeek = false
-    @Volatile override var limit: String? = null; private set
+    @Volatile private var picked = false
+    override val limit get() = if (picked) say.dlnaPicked else null
 
     private suspend fun <T> on(p: Priority, block: () -> T): T = lane.run(p) {
         try {
@@ -52,7 +53,7 @@ class DlnaSource private constructor(private val base: String, override val mode
         val root = if (push != null && push.total > 0) "PushRoot" else "PhotoRoot"
         if (root == "PushRoot") {
             pushing = on(Priority.BROWSE) { push("X_TransferStart", "") }
-            limit = "Esta cámara solo enseña lo que has marcado en ella. Para ver toda la tarjeta, elige «Selec. en smartphone»."
+            picked = true
         }
         var seen = 0
         var total = 0
@@ -153,7 +154,7 @@ class DlnaSource private constructor(private val base: String, override val mode
         return c.inputStream.use(InputStream::readBytes).toString(Charsets.UTF_8)
     }
 
-    class HttpError(val code: Int) : CameraError("La cámara respondió HTTP $code")
+    class HttpError(val code: Int) : CameraError(say.status(code))
 
     companion object {
         const val PORT = 64321
@@ -165,20 +166,20 @@ class DlnaSource private constructor(private val base: String, override val mode
             val base = "http://$host:$port"
             val desc = listOf("DmsDescPush.xml", "dd.xml", "DmsDesc.xml").firstNotNullOfOrNull { path ->
                 try { MemorySink().also { get("$base/$path", it) }.bytes } catch (_: HttpError) { null }
-            } ?: throw IOException("La cámara no ofrece sus fotos")
-            Trace.add("Descripción DLNA en $base")
+            } ?: throw Told(say.noSharing)
+            Trace.add("DLNA description at $base")
             val name = runCatching { xml(desc.toString(Charsets.UTF_8)).first("friendlyName")?.textContent?.trim() }.getOrNull()
-            val source = DlnaSource(base, name?.takeIf { it.isNotEmpty() } ?: "Cámara Sony")
+            val source = DlnaSource(base, name?.takeIf { it.isNotEmpty() } ?: say.genericCamera)
             // Las alphas modernas también contestan aquí, pero sin fotos detrás: solo vale si deja listar.
             val works = listOf("PushRoot", "PhotoRoot").any { try { source.browse(it, 0); true } catch (_: HttpError) { false } }
-            if (!works) { source.lane.close(); throw IOException("La cámara no ofrece sus fotos por DLNA") }
+            if (!works) { source.lane.close(); throw Told(say.noSharing) }
             return source
         }
 
         /** true si la cámara declara que sus fotos van por PTP/IP: entonces no hay que buscar más. */
         fun saysPtp(host: String): Boolean = try {
             val d = MemorySink().also { get("http://$host:$PORT/DigitalImagingDesc.xml", it) }.bytes.toString(Charsets.UTF_8)
-            Trace.add("Ficha de la cámara: " + Regex("<(?:\\w+:)?(X_[A-Za-z_]*(?:Version|Versions|Function|Necessity|Name|MediaServer\\w*))>([^<]*)<").findAll(d).joinToString { it.groupValues[1] + "=" + it.groupValues[2] })
+            Trace.add("Camera description: " + Regex("<(?:\\w+:)?(X_[A-Za-z_]*(?:Version|Versions|Function|Necessity|Name|MediaServer\\w*))>([^<]*)<").findAll(d).joinToString { it.groupValues[1] + "=" + it.groupValues[2] })
             "X_PTP" in d
         } catch (_: IOException) { false }
 
@@ -200,7 +201,7 @@ class DlnaSource private constructor(private val base: String, override val mode
                         got += n
                     }
                 }
-                if (expected in 0 until Long.MAX_VALUE && got != expected) throw IOException("Descarga incompleta")
+                if (expected in 0 until Long.MAX_VALUE && got != expected) throw IOException("incomplete download")
             } finally {
                 c.disconnect()
             }

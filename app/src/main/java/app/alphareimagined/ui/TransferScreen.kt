@@ -1,5 +1,6 @@
 package app.alphareimagined.ui
 
+import app.alphareimagined.core.say
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -60,37 +61,37 @@ fun TransferView(tr: Transfer, photo: Bitmap?, background: () -> Unit, stop: () 
         Column(Modifier.padding(horizontal = 22.dp).padding(top = 20.dp)) {
             if (tr.active) {
                 Row(verticalAlignment = Alignment.Bottom) {
-                    T("${tr.index + 1}", Type.huge)
-                    T("de ${thousands(tr.items.size)}", Type.head, t.soft, Modifier.padding(start = 10.dp, bottom = 9.dp).weight(1f))
+                    T(say.number(tr.index + 1), Type.huge)
+                    T(say.of(0, tr.items.size).substringAfter(' '), Type.head, t.soft, Modifier.padding(start = 10.dp, bottom = 9.dp).weight(1f))
                     Column(Modifier.padding(bottom = 7.dp), horizontalAlignment = Alignment.End) {
                         T(speedText(tr.speed).orEmpty(), Type.num.copy(fontSize = Type.head.fontSize))
                         T(tr.secondsLeft?.let(::eta).orEmpty(), Type.num, t.soft)
                     }
                 }
                 T(when (tr.state) {
-                    Transfer.State.RECONNECTING -> "Se ha cortado. Reconectando con la cámara"
-                    Transfer.State.STOPPING -> "Paro en cuanto acabe este archivo"
+                    Transfer.State.RECONNECTING -> say.interrupted
+                    Transfer.State.STOPPING -> say.stopping
                     else -> tr.current?.let { it.name + (if (tr.itemTotal > 0) ", " + sizeText(tr.itemTotal) else "") }.orEmpty()
                 }, Type.body, t.soft, Modifier.padding(top = 4.dp), lines = 1)
             } else {
                 val n = tr.saved.size
-                T(if (n == 0 && tr.skipped > 0) "Ya las tenías todas" else if (n == 1) "1 archivo en tu galería" else "${thousands(n)} archivos en tu galería", Type.title)
+                T(if (n == 0 && tr.skipped > 0) say.nothingNew else say.inGallery(n), Type.title)
                 val notes = listOfNotNull(
                     tr.error,
-                    if (tr.state == Transfer.State.STOPPED && tr.error == null) "Has parado la descarga antes de acabar." else null,
-                    if (tr.skipped > 0 && n > 0) "${files(tr.skipped)} ya ${if (tr.skipped == 1) "estaba" else "estaban"}, no se ${if (tr.skipped == 1) "ha" else "han"} repetido." else null,
-                    if (tr.failed.isNotEmpty()) "No se ha podido con ${files(tr.failed.size)}: ${tr.failed.first().second}" else null,
+                    if (tr.state == Transfer.State.STOPPED && tr.error == null) say.stopped else null,
+                    if (tr.skipped > 0 && n > 0) say.skipped(tr.skipped) else null,
+                    if (tr.failed.isNotEmpty()) say.failed(tr.failed.size, tr.failed.first().second) else null,
                 )
-                T(notes.joinToString(" ").ifEmpty { "Todo copiado y comprobado, en calidad original." }, color = t.soft, modifier = Modifier.padding(top = 6.dp))
+                T(notes.joinToString(" ").ifEmpty { say.allCopied }, color = t.soft, modifier = Modifier.padding(top = 6.dp))
             }
         }
         Row(Modifier.padding(16.dp).padding(top = 8.dp), Arrangement.spacedBy(10.dp)) {
             if (tr.active) {
-                Quiet(if (tr.state == Transfer.State.STOPPING) "Cortar ya" else "Parar", stop, Modifier.weight(1f))
-                Primary("Segundo plano", background, Modifier.weight(1.5f), Icons.Minimize)
+                Quiet(if (tr.state == Transfer.State.STOPPING) say.stopNow else say.stop, stop, Modifier.weight(1f))
+                Primary(say.background, background, Modifier.weight(1.5f), Icons.Minimize)
             } else {
-                Quiet("Volver", done, Modifier.weight(1f))
-                if (tr.saved.isNotEmpty()) Primary("Ver en la galería", show, Modifier.weight(1.5f))
+                Quiet(say.done, done, Modifier.weight(1f))
+                if (tr.saved.isNotEmpty()) Primary(say.viewInGallery, show, Modifier.weight(1.5f))
             }
         }
     }

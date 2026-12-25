@@ -1,5 +1,7 @@
 package app.alphareimagined.link
 
+import app.alphareimagined.core.Trace
+
 /** Credenciales del Wi-Fi que crea la cámara. */
 data class CamCode(val ssid: String, val password: String, val model: String?) {
     companion object {
@@ -14,6 +16,7 @@ data class CamCode(val ssid: String, val password: String, val model: String?) {
             val s = f["S"]?.takeIf { it.isNotEmpty() } ?: return null
             val model = f["C"]?.takeIf { it.isNotEmpty() } ?: s.substringAfter(':', "").ifEmpty { null }
             val ssid = if (!sony || s.startsWith("DIRECT-", true)) s else "DIRECT-$s" + (model?.let { ":$it" } ?: "")
+            Trace.add("QR read: ${f.keys.sorted().joinToString("")}, network $ssid")
             return CamCode(ssid, f["P"].orEmpty(), model)
         }
 

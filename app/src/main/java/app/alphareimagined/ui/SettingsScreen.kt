@@ -1,5 +1,8 @@
 package app.alphareimagined.ui
 
+import app.alphareimagined.data.UsbAccess
+import app.alphareimagined.core.Tongue
+import app.alphareimagined.core.say
 import android.Manifest
 import android.content.Intent
 import android.os.Build
@@ -51,6 +54,14 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(tones.surface).padding(vertical = 4.dp), content = content)
 }
 
+/** Ajuste con dos o tres opciones a la vista. */
+@Composable
+private fun Choice(title: String, note: String?, options: @Composable () -> Unit) = Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+    T(title, Type.label)
+    if (note != null) T(note, Type.small, tones.soft, Modifier.padding(top = 2.dp))
+    Box(Modifier.padding(top = 10.dp).clip(RoundedCornerShape(18.dp)).background(tones.bg)) { options() }
+}
+
 @Composable
 fun SettingsScreen(hub: Hub, back: () -> Unit) {
     val s by hub.prefs.flow.collectAsStateWithLifecycle()
@@ -82,51 +93,45 @@ fun SettingsView(s: Settings, count: Int, cache: Long, back: () -> Unit, set: ((
         }
     }
     Column(Modifier.fillMaxSize().background(t.bg).statusBarsPadding()) {
-        TopBar("Ajustes", back)
+        TopBar(say.settings, back)
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 14.dp).padding(bottom = 30.dp)) {
-            Section("Guardado") {
-                Row2("Carpeta", s.folderLabel, { folders = true })
-                SwitchRow("Una subcarpeta por día", "Cada día sale como un álbum aparte", s.dayFolders) { v -> set { it.copy(dayFolders = v) } }
-                Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
-                    T("Si hay RAW y JPG de la misma foto", Type.label, modifier = Modifier.padding(bottom = 10.dp))
-                    Box(Modifier.clip(RoundedCornerShape(18.dp)).background(t.bg)) {
-                        Segments(listOf(Triple(PairMode.BOTH, "Los dos", null), Triple(PairMode.JPEG, "Solo JPG", null), Triple(PairMode.RAW, "Solo RAW", null)), s.pair, { v -> set { it.copy(pair = v) } })
-                    }
+            Section(say.saving) {
+                Row2(say.folder, s.folderLabel, { folders = true })
+                SwitchRow(say.dayFolders, say.dayFoldersNote, s.dayFolders) { v -> set { it.copy(dayFolders = v) } }
+                Choice(say.pairs, null) { Segments(listOf(Triple(PairMode.BOTH, say.pairBoth, null), Triple(PairMode.JPEG, say.pairJpg, null), Triple(PairMode.RAW, say.pairRaw, null)), s.pair, { v -> set { it.copy(pair = v) } }) }
+            }
+            Section(say.sync) {
+                SwitchRow(say.skipCopies, say.skipCopiesNote, s.skipDuplicates) { v -> set { it.copy(skipDuplicates = v) } }
+                SwitchRow(say.matchGallery, say.matchGalleryNote, s.matchGallery, match)
+                Row2(if (sure) say.forgetSure else say.forget, if (sure) say.forgetSureNote else say.forgetNote(say.files(count)), { if (sure) { forget(); sure = false } else sure = true }, {})
+            }
+            Section(say.connection) {
+                SwitchRow(say.autoConnect, say.autoConnectNote, s.autoConnect) { v -> set { it.copy(autoConnect = v) } }
+                SwitchRow(say.releaseWifi, say.releaseWifiNote, s.releaseWifi) { v -> set { it.copy(releaseWifi = v) } }
+                Choice(say.usbAccess, say.usbAccessNote) {
+                    Segments(listOf(Triple(UsbAccess.AUTO, say.usbAuto, null), Triple(UsbAccess.DIRECT, say.usbDirect, null), Triple(UsbAccess.SYSTEM, say.usbSystem, null)), s.usb, { v -> set { it.copy(usb = v) } })
                 }
-            }
-            Section("Sincronización") {
-                SwitchRow("No repetir archivos", "Recuerda cada foto que guardas, venga por cable o por Wi-Fi. Si la borras de la galería, vuelve a contar como nueva.", s.skipDuplicates) { v -> set { it.copy(skipDuplicates = v) } }
-                SwitchRow("Reconocer las que ya tenía", "Compara con toda tu galería por nombre y tamaño. Pide permiso para leer tus fotos.", s.matchGallery, match)
-                Row2(if (sure) "Toca otra vez para confirmar" else "Olvidar lo descargado", if (sure) "Las fotos no se borran, solo el registro" else "${files(count)} en el registro", { if (sure) { forget(); sure = false } else sure = true }, {})
-            }
-            Section("Conexión") {
-                SwitchRow("Entrar sola en la última cámara", "Al elegir Wi-Fi, intenta conectar con la que usaste la última vez", s.autoConnect) { v -> set { it.copy(autoConnect = v) } }
-                SwitchRow("Soltar el Wi-Fi al acabar", "Cierra la conexión cuando termina la descarga y ahorra batería a la cámara", s.releaseWifi) { v -> set { it.copy(releaseWifi = v) } }
                 for (c in s.cameras) Row2(c.model, c.ssid, null) {
-                    IconBtn(Icons.Close, "Olvidar ${c.model}", { set { it.copy(cameras = it.cameras - c) } }, tint = t.soft)
+                    IconBtn(Icons.Close, say.forgetCamera(c.model), { set { it.copy(cameras = it.cameras - c) } }, tint = t.soft)
                 }
             }
-            Section("Aplicación") {
-                Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
-                    T("Tema", Type.label, modifier = Modifier.padding(bottom = 10.dp))
-                    Box(Modifier.clip(RoundedCornerShape(18.dp)).background(t.bg)) {
-                        Segments(listOf(Triple(ThemeMode.SYSTEM, "Sistema", null), Triple(ThemeMode.LIGHT, "Claro", null), Triple(ThemeMode.DARK, "Oscuro", null)), s.theme, { v -> set { it.copy(theme = v) } })
-                    }
-                }
-                SwitchRow("Pantalla encendida al descargar", null, s.keepScreen) { v -> set { it.copy(keepScreen = v) } }
-                SwitchRow("Vibración", null, s.haptics) { v -> set { it.copy(haptics = v) } }
-                Row2("Enviar registro de conexión", "Si la cámara no conecta o no salen fotos, dice exactamente qué ha pasado", rememberReport())
-                Row2("Vaciar vistas previas", if (cache == 0L) "No ocupan nada" else "Ocupan ${sizeText(cache)}", clearCache, {})
+            Section(say.application) {
+                Choice(say.language, null) { Segments(Tongue.entries.map { Triple(it, it.title, null) }, s.language, { v -> set { it.copy(language = v) } }) }
+                Choice(say.theme, null) { Segments(listOf(Triple(ThemeMode.SYSTEM, say.themeSystem, null), Triple(ThemeMode.LIGHT, say.themeLight, null), Triple(ThemeMode.DARK, say.themeDark, null)), s.theme, { v -> set { it.copy(theme = v) } }) }
+                SwitchRow(say.keepScreen, null, s.keepScreen) { v -> set { it.copy(keepScreen = v) } }
+                SwitchRow(say.haptics, null, s.haptics) { v -> set { it.copy(haptics = v) } }
+                Row2(say.shareLog, say.shareLogNote, rememberReport())
+                Row2(say.clearPreviews, if (cache == 0L) say.noPreviews else say.previews(sizeText(cache)), clearCache, {})
             }
-            T("Alpha Reimagined ${app.alphareimagined.BuildConfig.VERSION_NAME}. Proyecto independiente, sin relación con Sony.", Type.small, t.soft, Modifier.padding(start = 8.dp, top = 26.dp))
+            T(say.about(app.alphareimagined.BuildConfig.VERSION_NAME), Type.small, t.soft, Modifier.padding(start = 8.dp, top = 26.dp))
         }
     }
     if (folders) ModalBottomSheet({ folders = false }, containerColor = t.surface, contentColor = t.ink, shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
-            T("Dónde guardarlas", Type.title, modifier = Modifier.padding(horizontal = 18.dp).padding(bottom = 8.dp))
-            for ((path, note) in listOf(Settings.DEFAULT_FOLDER to "Recomendada. Sale como álbum propio junto a tus fotos", Settings.PICTURES_FOLDER to "Igual, pero en la carpeta de imágenes"))
+            T(say.whereToSave, Type.title, modifier = Modifier.padding(horizontal = 18.dp).padding(bottom = 8.dp))
+            for ((path, note) in listOf(Settings.DEFAULT_FOLDER to say.folderDefault, Settings.PICTURES_FOLDER to say.folderPictures))
                 Row2(path, note, { set { it.copy(folder = path) }; folders = false }) { if (s.folder == path) Icon(Icons.Check, null, Modifier.size(22.dp), tint = t.accentInk) }
-            Row2("Otra carpeta", if (s.isTree) s.folderLabel else "Elige cualquiera del móvil o de la tarjeta SD", { folders = false; pick.launch(null) }) {
+            Row2(say.folderOther, if (s.isTree) s.folderLabel else say.folderOtherNote, { folders = false; pick.launch(null) }) {
                 Icon(if (s.isTree) Icons.Check else Icons.Next, null, Modifier.size(22.dp), tint = if (s.isTree) t.accentInk else t.soft)
             }
         }

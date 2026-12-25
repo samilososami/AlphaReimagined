@@ -1,5 +1,8 @@
 package app.alphareimagined.data
 
+import app.alphareimagined.core.Tongue
+import app.alphareimagined.core.say
+import app.alphareimagined.core.speak
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
@@ -9,6 +12,8 @@ import kotlinx.coroutines.flow.StateFlow
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 enum class PairMode { BOTH, JPEG, RAW }
+/** Quién lee la tarjeta por cable: la app, Android, o la app y si no puede, Android. */
+enum class UsbAccess { AUTO, DIRECT, SYSTEM }
 
 data class SavedCamera(val ssid: String, val password: String, val model: String)
 
@@ -25,10 +30,14 @@ data class Settings(
     val haptics: Boolean = true,
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val columns: Int = 3,
+    val language: Tongue = Tongue.ENGLISH,
+    val usb: UsbAccess = UsbAccess.AUTO,
+    /** La última vez solo Android supo leer la tarjeta: en automático se empieza por ahí. */
+    val viaAndroid: Boolean = false,
     val cameras: List<SavedCamera> = emptyList(),
 ) {
     val isTree get() = folder.startsWith("content://")
-    val folderLabel get() = if (isTree) Uri.parse(folder).lastPathSegment?.substringAfter(':')?.ifEmpty { "Almacenamiento" } ?: folder else folder
+    val folderLabel get() = if (isTree) Uri.parse(folder).lastPathSegment?.substringAfter(':')?.ifEmpty { say.storage } ?: folder else folder
 
     companion object {
         const val DEFAULT_FOLDER = "DCIM/Alpha Reimagined"
@@ -38,14 +47,18 @@ data class Settings(
 
 class Prefs(context: Context) {
     private val p = context.getSharedPreferences("ajustes", Context.MODE_PRIVATE)
-    private val state = MutableStateFlow(load())
+    private val state = MutableStateFlow(load().also { speak(it.language) })
     val flow: StateFlow<Settings> = state
     val now get() = state.value
 
     fun update(f: (Settings) -> Settings) {
         val s = f(state.value)
         state.value = s
+        speak(s.language)
         p.edit {
+            putString("language", s.language.name)
+            putString("usb", s.usb.name)
+            putBoolean("viaAndroid", s.viaAndroid)
             putString("folder", s.folder)
             putBoolean("dayFolders", s.dayFolders)
             putString("pair", s.pair.name)
@@ -75,6 +88,9 @@ class Prefs(context: Context) {
         keepScreen = p.getBoolean("screen", true),
         haptics = p.getBoolean("haptics", true),
         theme = enum("theme", ThemeMode.SYSTEM),
+        language = enum("language", Tongue.ENGLISH),
+        usb = enum("usb", UsbAccess.AUTO),
+        viaAndroid = p.getBoolean("viaAndroid", false),
         columns = p.getInt("columns", 3).coerceIn(2, 6),
         cameras = p.getString("cameras", null).orEmpty().lines().mapNotNull {
             it.split('\t').takeIf { f -> f.size == 3 }?.let { (s, w, m) -> SavedCamera(s, w, m) }

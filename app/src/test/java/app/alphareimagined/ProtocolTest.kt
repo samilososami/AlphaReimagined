@@ -148,7 +148,7 @@ class ProtocolTest {
         assertEquals(listOf(v), select(all, metas, setOf(raw.key, jpg.key, b.key), Query(onlyNew = true)))
         assertEquals(listOf(b), select(all, metas, emptySet(), Query(from = b.day, to = b.day)))
         assertEquals("sin dato, al final", listOf(jpg, b), select(all, metas, emptySet(), Query(sort = Sort.ISO, ascending = true)).take(2))
-        assertEquals(listOf("Objetivo sin leer"), folders(all, metas, Group.LENS).takeLast(1).map { it.title })
+        assertEquals(listOf(say.lensUnknown), folders(all, metas, Group.LENS).takeLast(1).map { it.title })
         assertEquals(3, folders(all, metas, Group.DAY).size)
         assertEquals(listOf(jpg, b, v), pairing(all, Kind.JPEG)); assertEquals(listOf(raw, b, v), pairing(all, Kind.RAW))
     }

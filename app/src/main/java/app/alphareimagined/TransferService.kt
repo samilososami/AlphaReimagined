@@ -13,6 +13,7 @@ import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import app.alphareimagined.core.Link
+import app.alphareimagined.core.say
 import app.alphareimagined.ui.eta
 import app.alphareimagined.ui.speedText
 import kotlinx.coroutines.CoroutineScope
@@ -73,25 +74,25 @@ class TransferService : Service() {
         return NotificationCompat.Builder(this, channel).setSmallIcon(R.drawable.ic_mark).setColor(0xFFF0531C.toInt()).setContentIntent(open)
     }
 
-    private fun build(t: Transfer?): Notification = base("copia", "Descarga en curso", NotificationManager.IMPORTANCE_LOW).apply {
+    private fun build(t: Transfer?): Notification = base("copia", say.channelRunning, NotificationManager.IMPORTANCE_LOW).apply {
         setOngoing(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_PROGRESS)
         setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-        if (t == null) { setContentTitle("Preparando"); return@apply }
-        setContentTitle("${t.index + 1} de ${t.items.size}")
+        if (t == null) { setContentTitle(say.preparing); return@apply }
+        setContentTitle(say.of(t.index + 1, t.items.size))
         setContentText(when (t.state) {
-            Transfer.State.RECONNECTING -> "Reconectando con la cámara"
-            Transfer.State.STOPPING -> "Terminando el archivo en curso"
+            Transfer.State.RECONNECTING -> say.reconnecting
+            Transfer.State.STOPPING -> say.stopping
             else -> listOfNotNull(speedText(t.speed), t.secondsLeft?.let(::eta)).joinToString(", ")
         })
         setProgress(1000, (t.fraction * 1000).toInt(), false)
         val stop = PendingIntent.getService(this@TransferService, 1, Intent(this@TransferService, TransferService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
-        addAction(0, "Parar", stop)
+        addAction(0, say.stop, stop)
     }.build()
 
-    private fun done(t: Transfer): Notification = base("fin", "Descarga terminada", NotificationManager.IMPORTANCE_DEFAULT)
+    private fun done(t: Transfer): Notification = base("fin", say.channelDone, NotificationManager.IMPORTANCE_DEFAULT)
         .setAutoCancel(true)
-        .setContentTitle(if (t.saved.size == 1) "1 archivo en tu galería" else "${t.saved.size} archivos en tu galería")
-        .setContentText(t.error ?: if (t.failed.isNotEmpty()) "${t.failed.size} no se han podido copiar" else "Todo copiado")
+        .setContentTitle(say.inGallery(t.saved.size))
+        .setContentText(t.error ?: if (t.failed.isNotEmpty()) say.notCopied(t.failed.size) else say.copied)
         .build()
 
     companion object {

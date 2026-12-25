@@ -8,15 +8,15 @@ import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
-/** Contra tools/fakecam.py. FAKECAM=carpeta y FAKEMODE=card, picked o pcremote según se haya arrancado. */
+/** Contra tools/fakecam.py. FAKECAM=carpeta, con una cámara por modo: card en el puerto 15740, picked en el 15741, pcremote en el 15742 y plain en el 15743. */
 class FakeCamTest {
     private val dir = System.getenv("FAKECAM")
-    private val mode = System.getenv("FAKEMODE") ?: "card"
-    private fun open() = PtpSource.open(Link.WIFI, PtpIpTransport("127.0.0.1"))
+    private var port = 15740
+    private fun open(contents: Boolean = true) = PtpSource.open(Link.WIFI, PtpIpTransport("127.0.0.1", port), contents)
     private suspend fun shots(s: CameraSource) = s.list().toList().flatMap { it.shots }
 
     @Test fun tarjetaEntera() = runBlocking {
-        assumeTrue(dir != null && mode == "card")
+        assumeTrue(dir != null)
         val t0 = System.nanoTime()
         var s = open()
         assertEquals("ZV-E10", s.model); assertFalse(s.pickedOnly)
@@ -47,7 +47,7 @@ class FakeCamTest {
     }
 
     @Test fun soloLoMarcadoYLuegoTodo() = runBlocking {
-        assumeTrue(dir != null && mode == "picked")
+        assumeTrue(dir != null); port = 15741
         val s = open()
         assertTrue(s.pickedOnly); assertEquals(3, shots(s).size)
         val shot = shots(s).first(); val got = MemorySink(); s.fetch(shot, got); assertArrayEquals(File(dir!!, shot.name).readBytes(), got.bytes)
@@ -55,10 +55,20 @@ class FakeCamTest {
         s.close()
     }
 
+    /** Una sesión de Sony que no enseña nada, y detrás una corriente que sí. */
+    @Test fun sesionCorriente() = runBlocking {
+        assumeTrue(dir != null); port = 15743
+        assertTrue(runCatching { open() }.exceptionOrNull() is NoStoreError)
+        val s = open(contents = false)
+        val list = shots(s); assertEquals(File(dir!!).listFiles()!!.count { !it.name.startsWith(".") }, list.size)
+        val got = MemorySink(); s.fetch(list.first(), got); assertArrayEquals(File(dir, list.first().name).readBytes(), got.bytes)
+        s.leave(); s.close()
+    }
+
     @Test fun pcRemotoSeExplica() {
-        assumeTrue(dir != null && mode == "pcremote")
+        assumeTrue(dir != null); port = 15742
         val e = runCatching { open() }.exceptionOrNull()
-        assertTrue("$e", e is NoStoreError && e.message!!.contains("PC remoto"))
+        assertTrue("$e", e is NoStoreError && e.message == say.noStoreWifi)
         println(Trace.text())
     }
 }

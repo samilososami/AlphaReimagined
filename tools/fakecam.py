@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ZV-E10 simulada por Wi-Fi, con su máquina de estados real (documentada en zv-e10-creators-app-patcher):
 la tarjeta solo existe si se abre con SDIO_OpenSession en modo 1 y se pide «elige el smartphone».
-uso: fakecam.py carpeta [--mode card|picked|pcremote] [--late s] [--kbps N] [--drop N] [--nopartial] [--port N] [--dport N]"""
+uso: fakecam.py carpeta [--mode card|picked|pcremote|plain] [--late s] [--kbps N] [--drop N] [--nopartial] [--port N] [--dport N]"""
 import os,sys,socket,struct,threading,time,io,argparse
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from PIL import Image
@@ -46,7 +46,8 @@ def serve(c):
         if t!=6: continue
         _,op,tid=struct.unpack('<IHI',b[:10]); p=struct.unpack(f'<{(len(b)-10)//4}I',b[10:]); rc=0x2001; out=None; h=p[0] if p else 0
         store=None
-        if sess==1 and auth==3 and A.mode!='pcremote':
+        if A.mode=='plain': store=CARD if sess==0 else None     # hay cuerpos que solo enseñan la tarjeta en una sesión corriente
+        elif sess==1 and auth==3 and A.mode!='pcremote':
             if sel==2 and time.time()>ready: store=CARD
             elif A.mode=='picked' and sel in(0,1): store=PICK
         ops=[0x1001,0x1002,0x1003,0x1004,0x1005,0x1007,0x1008,0x1009,0x100A,0x101B,0x9201,0x9202,0x9205,0x9207,0x9209,0x9210,0x9212,0x9803,0x9805]+([] if A.nopartial else [0x9211])

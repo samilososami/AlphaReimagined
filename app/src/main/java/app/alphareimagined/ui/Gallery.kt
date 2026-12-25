@@ -1,5 +1,6 @@
 package app.alphareimagined.ui
 
+import app.alphareimagined.core.say
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -91,7 +92,6 @@ import app.alphareimagined.core.Shot
 import app.alphareimagined.core.Sort
 import app.alphareimagined.core.dayTitle
 import app.alphareimagined.core.folders
-import app.alphareimagined.core.kindTitle
 import app.alphareimagined.core.pairing
 import app.alphareimagined.core.select
 import app.alphareimagined.core.shortDay
@@ -149,24 +149,24 @@ fun GalleryScreen(hub: Hub, st: GalleryState, back: () -> Unit, view: (Int) -> U
     Box(Modifier.fillMaxSize().background(t.bg)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconBtn(Icons.Back, "Atrás", { if (st.folder != null) st.folder = null else back() })
+                IconBtn(Icons.Back, say.back, { if (st.folder != null) st.folder = null else back() })
                 Column(Modifier.weight(1f).padding(start = 4.dp)) {
                     T(open?.title ?: modelOf(phase), Type.head, lines = 1)
                     T(subtitle(phase, reading, indexing, open?.shots?.size ?: list.size), Type.small, t.soft, lines = 1)
                 }
-                IconBtn(Icons.Calendar, "Filtrar por fecha", { sheet = Sheet.DATES }, tint = if (q.from != null) t.accentInk else t.ink)
-                IconBtn(Icons.Filter, "Ordenar y filtrar", { sheet = Sheet.FILTER }, tint = if (q.narrowed || q.sort != Sort.DATE || q.ascending) t.accentInk else t.ink)
+                IconBtn(Icons.Calendar, say.filterDate, { sheet = Sheet.DATES }, tint = if (q.from != null) t.accentInk else t.ink)
+                IconBtn(Icons.Filter, say.sortFilter, { sheet = Sheet.FILTER }, tint = if (q.narrowed || q.sort != Sort.DATE || q.ascending) t.accentInk else t.ink)
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
-                Chip(if (q.group == Group.NONE) "Carpetas" else q.group.title, q.group != Group.NONE, { sheet = Sheet.GROUP }, icon = Icons.Folder)
-                Chip("Sin descargar", q.onlyNew, { st.query = q.copy(onlyNew = !q.onlyNew) })
+                Chip(if (q.group == Group.NONE) say.folders else say.title(q.group), q.group != Group.NONE, { sheet = Sheet.GROUP }, icon = Icons.Folder)
+                Chip(say.notDownloaded, q.onlyNew, { st.query = q.copy(onlyNew = !q.onlyNew) })
                 for (k in listOf(Kind.JPEG, Kind.RAW, Kind.VIDEO)) if (shots.any { it.kind == k })
-                    Chip(kindTitle(k), k in q.kinds, { st.query = q.copy(kinds = if (k in q.kinds) q.kinds - k else q.kinds + k) })
+                    Chip(say.title(k), k in q.kinds, { st.query = q.copy(kinds = if (k in q.kinds) q.kinds - k else q.kinds + k) })
                 if (q.from != null) Chip(rangeText(q), true, { st.query = q.copy(from = null, to = null) }, trailing = Icons.Close)
-                q.shape?.let { Chip(it.title, true, { st.query = q.copy(shape = null) }, trailing = Icons.Close) }
+                q.shape?.let { Chip(say.title(it), true, { st.query = q.copy(shape = null) }, trailing = Icons.Close) }
                 q.lenses.forEach { l -> Chip(l, true, { st.query = q.copy(lenses = q.lenses - l) }, trailing = Icons.Close) }
                 q.places.forEach { l -> Chip(l, true, { st.query = q.copy(places = q.places - l) }, trailing = Icons.Close) }
-                q.iso.forEach { l -> Chip("ISO ${l.title.lowercase()}", true, { st.query = q.copy(iso = q.iso - l) }, trailing = Icons.Close) }
+                q.iso.forEach { l -> Chip("ISO ${say.title(l).lowercase()}", true, { st.query = q.copy(iso = q.iso - l) }, trailing = Icons.Close) }
             }
             if (phase is Phase.Lost || phase is Phase.Connecting) LostBar(phase, hub::retry)
             else if (hub.source?.pickedOnly == true && reading == null) PickedBar(hub::wholeCard)
@@ -185,13 +185,13 @@ fun GalleryScreen(hub: Hub, st: GalleryState, back: () -> Unit, view: (Int) -> U
             val n = if (chosen.isNotEmpty()) chosen else if (st.folder != null) keepPairs(showing.filter { it.key !in saved }, settings.pair) else fresh
             AnimatedVisibility(online && !busy && (chosen.isNotEmpty() || (n.isNotEmpty() && reading == null)), enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(t.surface).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (chosen.isNotEmpty()) IconBtn(Icons.Close, "Quitar selección", { st.picked = emptySet() })
+                    if (chosen.isNotEmpty()) IconBtn(Icons.Close, say.clearSelection, { st.picked = emptySet() })
                     Column(Modifier.weight(1f).padding(start = if (chosen.isEmpty()) 14.dp else 2.dp)) {
-                        T(if (chosen.isNotEmpty()) "${thousands(chosen.size)} ${if (chosen.size == 1) "elegida" else "elegidas"}" else "${thousands(n.size)} sin descargar", Type.label, lines = 1)
+                        T(if (chosen.isNotEmpty()) say.picked(chosen.size) else say.pending(n.size), Type.label, lines = 1)
                         val size = n.sumOf { it.size }
                         if (size > 0) T(sizeText(size), Type.small, t.soft)
                     }
-                    Primary(if (chosen.isEmpty()) "Descargar todo" else "Descargar", { download(n); st.picked = emptySet() }, icon = Icons.Download)
+                    Primary(if (chosen.isEmpty()) say.downloadAll else say.download, { download(n); st.picked = emptySet() }, icon = Icons.Download)
                 }
             }
         }
@@ -201,23 +201,23 @@ fun GalleryScreen(hub: Hub, st: GalleryState, back: () -> Unit, view: (Int) -> U
 
 private fun keepPairs(l: List<Shot>, m: PairMode) = pairing(l, when (m) { PairMode.BOTH -> null; PairMode.JPEG -> Kind.JPEG; PairMode.RAW -> Kind.RAW })
 
-private fun modelOf(p: Phase) = when (p) { is Phase.Online -> p.model; is Phase.Lost -> p.model; else -> "Tarjeta" }
+private fun modelOf(p: Phase) = when (p) { is Phase.Online -> p.model; is Phase.Lost -> p.model; else -> say.card }
 
 private fun subtitle(p: Phase, r: Count?, i: Count?, n: Int) = when {
-    p is Phase.Lost -> "Desconectada"
-    r != null && r.total > 0 -> "Leyendo ${thousands(r.done)} de ${thousands(r.total)}"
-    i != null -> "${files(n)}, leyendo datos ${100 * i.done / i.total.coerceAtLeast(1)} %"
-    p is Phase.Online -> "${files(n)} por ${if (p.link == Link.USB) "cable" else "Wi-Fi"}"
-    else -> files(n)
+    p is Phase.Lost -> say.disconnected
+    r != null && r.total > 0 -> say.reading(r.done, r.total)
+    i != null -> say.indexing(say.files(n), 100 * i.done / i.total.coerceAtLeast(1))
+    p is Phase.Online -> say.over(say.files(n), p.link == Link.USB)
+    else -> say.files(n)
 }
 
 fun rangeText(q: Query): String {
     val a = q.from!!; val b = q.to!!
     return when {
         a == b -> shortDay(a)
-        a.year == b.year && a.month == b.month -> "${a.dayOfMonth} a ${shortDay(b)}"
-        a.year == b.year -> "${shortDay(a).dropLast(5)} a ${shortDay(b)}"
-        else -> "${shortDay(a)} a ${shortDay(b)}"
+        a.year == b.year && a.month == b.month -> say.range("${a.dayOfMonth}", shortDay(b))
+        a.year == b.year -> say.range(shortDay(a, year = false), shortDay(b))
+        else -> say.range(shortDay(a), shortDay(b))
     }
 }
 
@@ -225,8 +225,8 @@ fun rangeText(q: Query): String {
 private fun LostBar(p: Phase, retry: () -> Unit) {
     val t = tones
     Row(Modifier.padding(horizontal = 14.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(t.raised).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        T(if (p is Phase.Connecting) p.what else "Se ha cortado la conexión", Type.chip, modifier = Modifier.weight(1f).padding(vertical = 15.dp))
-        if (p is Phase.Lost) Chip("Reconectar", true, retry)
+        T(if (p is Phase.Connecting) p.what else say.connectionLost, Type.chip, modifier = Modifier.weight(1f).padding(vertical = 15.dp))
+        if (p is Phase.Lost) Chip(say.reconnect, true, retry)
     }
 }
 
@@ -234,8 +234,8 @@ private fun LostBar(p: Phase, retry: () -> Unit) {
 private fun PickedBar(all: () -> Unit) {
     val t = tones
     Row(Modifier.padding(horizontal = 14.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(t.raised).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        T("Solo ves lo que has marcado en la cámara", Type.chip, modifier = Modifier.weight(1f).padding(vertical = 12.dp))
-        Chip("Ver todo", true, all)
+        T(say.pickedOnly, Type.chip, modifier = Modifier.weight(1f).padding(vertical = 12.dp))
+        Chip(say.showAll, true, all)
     }
 }
 
@@ -243,15 +243,15 @@ private fun PickedBar(all: () -> Unit) {
 private fun Empty(reading: Count?, none: Boolean, usb: Boolean, trouble: String?, again: () -> Unit, clear: () -> Unit) {
     val t = tones
     Column(Modifier.fillMaxSize().padding(32.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-        if (reading != null) { AlphaLoader(Modifier.size(84.dp)); Spacer(Modifier.height(18.dp)); T("Leyendo la tarjeta", Type.head) }
+        if (reading != null) { AlphaLoader(Modifier.size(84.dp)); Spacer(Modifier.height(18.dp)); T(say.readingCard, Type.head) }
         else if (none) {
-            val say = trouble ?: if (usb) "La cámara comparte la tarjeta, pero no hay fotos ni vídeos en ella." else "La cámara está conectada, pero no ha enseñado ningún archivo."
-            T("No veo ninguna foto", Type.head)
-            T(say, Type.body.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), t.soft, Modifier.padding(top = 6.dp, bottom = 18.dp))
+            val why = trouble ?: if (usb) say.emptyUsb else say.emptyWifi
+            T(say.emptyTitle, Type.head)
+            T(why, Type.body.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), t.soft, Modifier.padding(top = 6.dp, bottom = 18.dp))
             val report = rememberReport()
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Quiet("Enviar registro", report); Primary("Reintentar", again) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Quiet(say.shareLog, report); Primary(say.retry, again) }
         }
-        else { T("Nada con estos filtros", Type.head); Spacer(Modifier.height(16.dp)); Quiet("Quitar filtros", clear) }
+        else { T(say.noMatch, Type.head); Spacer(Modifier.height(16.dp)); Quiet(say.clearFilters, clear) }
     }
 }
 
@@ -262,7 +262,7 @@ fun TransferPill(hub: Hub, onClick: () -> Unit) {
     val tr = now ?: return
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(t.ink).press(onClick).height(58.dp).padding(horizontal = 18.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         AlphaLoader(Modifier.size(28.dp))
-        T(if (tr.state == Transfer.State.RECONNECTING) "Reconectando" else "${tr.index + 1} de ${tr.items.size}", Type.num.copy(fontSize = Type.label.fontSize), t.bg, Modifier.weight(1f))
+        T(if (tr.state == Transfer.State.RECONNECTING) say.reconnecting else say.of(tr.index + 1, tr.items.size), Type.num.copy(fontSize = Type.label.fontSize), t.bg, Modifier.weight(1f))
         T("${(tr.fraction * 100).toInt()} %", Type.num.copy(fontSize = Type.label.fontSize), t.bg)
     }
 }
@@ -406,7 +406,7 @@ private fun DayHeader(d: Cell.Day, st: GalleryState) {
     Row(Modifier.fillMaxWidth().padding(start = 13.dp, end = 5.dp, top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         T(d.title, Type.label, modifier = Modifier.weight(1f))
         Box(Modifier.clip(RoundedCornerShape(12.dp)).press({ st.picked = if (all) st.picked - keys.toSet() else st.picked + keys }).padding(horizontal = 12.dp, vertical = 11.dp)) {
-            T(if (all) "Quitar" else "Elegir ${keys.size}", Type.chip, t.soft)
+            T(if (all) say.deselect else say.select(keys.size), Type.chip, t.soft)
         }
     }
 }
@@ -416,7 +416,7 @@ private fun Thumb(hub: Hub, shot: Shot, sharp: Boolean, picked: Boolean, picking
     val t = tones
     val s by animateFloatAsState(if (picked) .88f else 1f, spring(dampingRatio = .65f, stiffness = 700f), label = "pick")
     Box(modifier.aspectRatio(1f).background(if (picked) t.accent.copy(alpha = .25f) else Color.Transparent).semantics {
-        contentDescription = shot.name + (if (saved) ", ya descargada" else ""); selected = picked; onClick { click(); true }
+        contentDescription = shot.name + (if (saved) say.alreadySaved else ""); selected = picked; onClick { click(); true }
     }) {
         Box(Modifier.fillMaxSize().graphicsLayer { scaleX = s; scaleY = s }.clip(RoundedCornerShape(if (picked) 10.dp else 3.dp)).background(t.surface)) {
             ShotImage(hub, shot, sharp, Modifier.fillMaxSize())
@@ -484,7 +484,7 @@ private fun FolderGrid(hub: Hub, dirs: List<Folder>, sharp: Boolean, saved: Map<
                     }
                 }
                 T(d.title, Type.label, modifier = Modifier.padding(start = 6.dp, top = 8.dp), lines = 2)
-                T(if (fresh == 0) "${files(d.shots.size)}, todo guardado" else if (fresh == d.shots.size) files(fresh) else "$fresh nuevos de ${d.shots.size}", Type.small, t.soft, Modifier.padding(start = 6.dp))
+                T(if (fresh == 0) say.allSaved(say.files(d.shots.size)) else if (fresh == d.shots.size) say.files(fresh) else say.someNew(fresh, d.shots.size), Type.small, t.soft, Modifier.padding(start = 6.dp))
             }
         }
     }

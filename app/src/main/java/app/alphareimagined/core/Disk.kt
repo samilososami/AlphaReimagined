@@ -15,111 +15,117 @@ interface Disk : Closeable {
 }
 
 /**
- * Almacenamiento masivo USB (Bulk-Only Transport + SCSI). Hablamos nosotros con la cámara para no
- * depender de que el móvil sepa montar tarjetas exFAT ni de permisos de carpeta.
+ * Una unidad de la cámara, por SCSI. Hablamos nosotros con ella para no depender de que el móvil
+ * sepa montar tarjetas exFAT ni de permisos de carpeta.
  */
-class ScsiDisk private constructor(private val pipe: UsbPipe, private val lun: Int) : Disk {
+class ScsiDisk private constructor(private val bulk: Bulk, private val unit: Int) : Disk {
     override var sector = 512; private set
     override var sectors = 0L; private set
-    private var tag = 1
-
-    /** Devuelve true si la orden ha ido bien. */
-    private fun command(cdb: ByteArray, into: ByteArray?, off: Int, len: Int): Boolean {
-        val t = tag++
-        val cbw = ByteBuffer.allocate(31).order(ByteOrder.LITTLE_ENDIAN).putInt(0x43425355).putInt(t).putInt(len)
-            .put(if (len > 0) 0x80.toByte() else 0).put(lun.toByte()).put(cdb.size.toByte()).put(cdb)
-        if (pipe.write(cbw.array(), 31) != 31) {
-            pipe.reset()
-            if (pipe.write(cbw.array(), 31) != 31) throw IOException("La cámara no acepta órdenes por el cable")
-        }
-        var got = 0
-        while (got < len) {
-            val n = pipe.read(into!!, off + got, len - got, TIMEOUT)
-            if (n < 0) { pipe.clearHalt(); break }
-            got += n
-            if (n == 0 || n % pipe.packetSize != 0) break
-        }
-        var n = pipe.read(csw, 0, 13, TIMEOUT)
-        if (n < 0) { pipe.clearHalt(); n = pipe.read(csw, 0, 13, TIMEOUT) }
-        if (n == 0) n = pipe.read(csw, 0, 13, TIMEOUT)
-        if (n != 13) throw IOException("La cámara ha dejado de responder por el cable")
-        val s = ByteBuffer.wrap(csw).order(ByteOrder.LITTLE_ENDIAN)
-        if (s.int != 0x53425355 || s.int != t) { pipe.reset(); throw IOException("Respuesta USB fuera de orden") }
-        s.int
-        return s.get().toInt() == 0 && got == len
-    }
-
-    private val csw = ByteArray(512)
 
     private fun sense(): Int {
         val b = ByteArray(18)
-        command(byteArrayOf(0x03, 0, 0, 0, 18, 0), b, 0, 18)
+        if (!bulk.run(unit, byteArrayOf(0x03, 0, 0, 0, 18, 0), b, 0, 18)) return 0
         return (b[2].toInt() and 0x0F shl 16) or (b[12].toInt() and 0xFF shl 8) or (b[13].toInt() and 0xFF)
+    }
+
+    /** Se presenta. Es lo primero que hace cualquier ordenador, y hay cámaras que lo esperan. */
+    private fun identify(): Boolean {
+        val b = ByteArray(36)
+        if (!bulk.run(unit, byteArrayOf(0x12, 0, 0, 0, 36, 0), b, 0, 36)) { sense(); return true }
+        val type = b[0].toInt() and 0x1F
+        Trace.add("LUN $unit: ${String(b, 8, 24, Charsets.US_ASCII).filter { it in ' '..'~' }.trim().replace(Regex(" +"), " ")}, type $type")
+        return type == 0
     }
 
     /** Espera a que haya tarjeta lista. false si la ranura está vacía. */
     private fun ready(): Boolean {
-        repeat(25) {
-            if (command(ByteArray(6), null, 0, 0)) return true
+        repeat(40) {
+            if (bulk.run(unit, ByteArray(6))) return true
             val s = sense()
-            if (s shr 8 and 0xFF == 0x3A) { Trace.add("LUN $lun: sin tarjeta"); return false }
+            if (s shr 8 and 0xFF == 0x3A) { Trace.add("LUN $unit: no card"); return false }
             Thread.sleep(200)
+        }
+        Trace.add("LUN $unit: not ready")
+        return false
+    }
+
+    private fun measure(): Boolean {
+        val b = ByteArray(8)
+        repeat(3) {
+            if (bulk.run(unit, ByteArray(10).also { it[0] = 0x25 }, b, 0, 8)) {
+                val r = ByteBuffer.wrap(b)
+                sectors = (r.int.toLong() and 0xFFFFFFFFL) + 1
+                sector = r.int
+                Trace.add("LUN $unit: $sectors sectors of $sector")
+                return sector in 512..4096 && sectors > 1
+            }
+            sense()
         }
         return false
     }
 
-    private fun measure() {
-        val b = ByteArray(8)
-        for (n in 0..2) if (command(ByteArray(10).also { it[0] = 0x25 }, b, 0, 8)) {
-            val r = ByteBuffer.wrap(b)
-            sectors = (r.int.toLong() and 0xFFFFFFFFL) + 1
-            sector = r.int
-            return
-        } else sense()
-        throw IOException("La tarjeta no dice cuánto ocupa")
-    }
-
     override fun read(lba: Long, count: Int, into: ByteArray, off: Int) {
         var done = 0
+        var tries = 0
         while (done < count) {
-            val n = minOf(count - done, MAX_BLOCKS)
+            val n = minOf(count - done, bulk.blocks)
             val cdb = ByteBuffer.allocate(10).put(0x28).put(0).putInt((lba + done).toInt()).put(0).putShort(n.toShort()).put(0).array()
-            var tries = 0
-            while (!command(cdb, into, off + done * sector, n * sector)) {
-                val s = sense()
-                if (++tries == 3) throw IOException("No se puede leer la tarjeta (%06X)".format(s))
+            val ok = try {
+                bulk.run(unit, cdb, into, off + done * sector, n * sector)
+            } catch (e: BulkError) {
+                // Muda del todo: cada intento cuesta diez segundos, con dos basta.
+                if (e.gone || ++tries > TRIES || (e.late && tries > 1)) throw e
+                bulk.recover(tries)
+                bulk.shrink()
+                runCatching { ready() }
+                continue
             }
-            done += n
+            if (ok) { done += n; tries = 0; continue }
+            val s = sense()
+            Trace.add("LUN $unit: reading ${lba + done}+$n refused, sense %06X".format(s))
+            if (++tries > TRIES) throw Told(say.cardUnreadable)
+            // 02 y 06: la tarjeta se está despertando o acaba de cambiar.
+            if (s shr 16 == 2 || s shr 16 == 6) Thread.sleep(200L * tries) else bulk.shrink()
         }
     }
 
-    override fun close() = pipe.close()
+    override fun close() {}
 
     companion object {
-        private const val TIMEOUT = 15_000
-        private const val MAX_BLOCKS = 256
+        private const val TRIES = 5
 
-        /** Todas las unidades con tarjeta. La cámara puede enseñar además su memoria interna. */
-        fun all(pipe: UsbPipe): List<ScsiDisk> {
-            val b = ByteArray(1)
-            val last = if (pipe.control(0xA1, 0xFE, 0, b, 1) == 1) (b[0].toInt() and 0x0F) else 0
-            Trace.add("USB almacenamiento masivo, ${last + 1} unidades")
-            return (0..last).mapNotNull { lun ->
-                val d = ScsiDisk(pipe, lun)
-                if (!d.ready()) null else { d.measure(); Trace.add("LUN $lun: ${d.sectors} sectores de ${d.sector}"); d }
+        /** Abre una unidad. null si no hay tarjeta o no es un disco. */
+        fun open(bulk: Bulk, unit: Int): ScsiDisk? {
+            var tries = 0
+            while (true) try {
+                val d = ScsiDisk(bulk, unit)
+                return d.takeIf { it.identify() && it.ready() && it.measure() }
+            } catch (e: BulkError) {
+                if (e.gone || ++tries > 3 || (e.late && tries > 1)) throw e
+                bulk.recover(tries)
             }
         }
     }
 }
 
-class Node(val name: String, val dir: Boolean, val size: Long, val time: Long, val first: Long, val solid: Boolean)
+/** Un archivo o carpeta de la tarjeta, se lea como se lea. */
+open class Node(val name: String, val dir: Boolean, val size: Long, val time: Long)
+
+/** De dónde salen los archivos: la tarjeta leída por nosotros o la que ha montado Android. */
+interface Store {
+    val root: Node
+    fun list(dir: Node): List<Node>
+    fun read(n: Node, offset: Long, length: Long, sink: Sink)
+}
+
+private class Chain(name: String, dir: Boolean, size: Long, time: Long, val first: Long, val solid: Boolean) : Node(name, dir, size, time)
 
 /** Sistema de archivos de una tarjeta. */
-abstract class Volume(protected val disk: Disk, protected val start: Long) {
+abstract class Volume(protected val disk: Disk, protected val start: Long) : Store {
+    abstract val kind: String
     protected abstract val clusterBytes: Int
     protected abstract fun clusterLba(cluster: Long): Long
     protected abstract fun next(cluster: Long): Long
-    abstract val root: Node
     protected abstract fun parse(data: ByteArray): List<Node>
 
     protected class Run(val first: Long, var count: Long)
@@ -129,7 +135,8 @@ abstract class Volume(protected val disk: Disk, protected val start: Long) {
     }
 
     /** Tramos seguidos de un archivo. En los marcados como continuos no hace falta mirar la tabla. */
-    private fun runs(n: Node): List<Run> = runs.getOrPut(n.first) {
+    private fun runs(node: Node): List<Run> = runs.getOrPut((node as Chain).first) {
+        val n = node
         if (n.first < 2) return@getOrPut emptyList()
         if (n.solid) return@getOrPut listOf(Run(n.first, (n.size + clusterBytes - 1) / clusterBytes))
         val out = ArrayList<Run>()
@@ -143,15 +150,15 @@ abstract class Volume(protected val disk: Disk, protected val start: Long) {
         out
     }
 
-    fun list(dir: Node): List<Node> {
+    override fun list(dir: Node): List<Node> {
         val total = if (dir.size > 0) dir.size else runs(dir).sumOf { it.count } * clusterBytes
-        if (total > 64L shl 20) throw IOException("Carpeta demasiado grande")
+        if (total > 64L shl 20) throw Told(say.cardDamaged)
         val m = MemorySink()
         read(dir, 0, total, m)
         return parse(m.bytes)
     }
 
-    fun read(n: Node, offset: Long, length: Long, sink: Sink) {
+    override fun read(n: Node, offset: Long, length: Long, sink: Sink) {
         val sec = disk.sector
         var skip = offset
         var left = length
@@ -171,13 +178,7 @@ abstract class Volume(protected val disk: Disk, protected val start: Long) {
             }
             if (left <= 0) return
         }
-        if (left > 0) throw IOException("El archivo está incompleto en la tarjeta")
-    }
-
-    fun find(vararg path: String): Node? {
-        var d = root
-        for (p in path) d = list(d).firstOrNull { it.dir && it.name.equals(p, true) } ?: return null
-        return d
+        if (left > 0) throw Told(say.fileDamaged)
     }
 
     private var windowAt = -1L
@@ -221,6 +222,7 @@ abstract class Volume(protected val disk: Disk, protected val start: Long) {
 
 /** Tarjetas SDXC, de 64 GB en adelante. */
 private class ExFat(disk: Disk, start: Long, boot: ByteArray) : Volume(disk, start) {
+    override val kind = "exFAT"
     private val b = ByteBuffer.wrap(boot).order(ByteOrder.LITTLE_ENDIAN)
     // El sector lógico del sistema puede ser mayor que el del disco.
     private val scale = (1 shl boot[108].toInt()) / disk.sector
@@ -228,7 +230,7 @@ private class ExFat(disk: Disk, start: Long, boot: ByteArray) : Volume(disk, sta
     private val heap = start + (b.getInt(88).toLong() and 0xFFFFFFFFL) * scale
     private val perCluster = (1L shl boot[109].toInt()) * scale
     override val clusterBytes = (perCluster * disk.sector).toInt()
-    override val root = Node("", true, 0, 0, b.getInt(96).toLong() and 0xFFFFFFFFL, false)
+    override val root = Chain("", true, 0, 0, b.getInt(96).toLong() and 0xFFFFFFFFL, false)
 
     override fun clusterLba(cluster: Long) = heap + (cluster - 2) * perCluster
     override fun next(cluster: Long): Long = (table(cluster * 4, fat).toLong() and 0xFFFFFFFFL).let { if (it in 2 until 0xFFFFFFF7L) it else 0 }
@@ -259,7 +261,7 @@ private class ExFat(disk: Disk, start: Long, boot: ByteArray) : Volume(disk, sta
                     0xC1 -> for (c in 0 until 15) if (name.length < len) name.append(d.getShort(e + 2 + c * 2).toInt().toChar())
                 }
             }
-            out += Node(name.toString(), attr and 0x10 != 0, size, time, first, solid)
+            out += Chain(name.toString(), attr and 0x10 != 0, size, time, first, solid)
             i += 32 * (more + 1)
         }
         return out
@@ -268,13 +270,14 @@ private class ExFat(disk: Disk, start: Long, boot: ByteArray) : Volume(disk, sta
 
 /** Tarjetas SDHC, de 4 a 32 GB. */
 private class Fat32(disk: Disk, start: Long, boot: ByteArray) : Volume(disk, start) {
+    override val kind = "FAT32"
     private val b = ByteBuffer.wrap(boot).order(ByteOrder.LITTLE_ENDIAN)
     private val scale = (b.getShort(11).toInt() and 0xFFFF) / disk.sector
     private val perCluster = (boot[13].toInt() and 0xFF).toLong() * scale
     private val fat = start + (b.getShort(14).toLong() and 0xFFFF) * scale
     private val heap = fat + (boot[16].toInt() and 0xFF) * (b.getInt(36).toLong() and 0xFFFFFFFFL) * scale
     override val clusterBytes = (perCluster * disk.sector).toInt()
-    override val root = Node("", true, 0, 0, b.getInt(44).toLong() and 0xFFFFFFFFL, false)
+    override val root = Chain("", true, 0, 0, b.getInt(44).toLong() and 0xFFFFFFFFL, false)
 
     override fun clusterLba(cluster: Long) = heap + (cluster - 2) * perCluster
     override fun next(cluster: Long): Long = (table(cluster * 4, fat).toLong() and 0x0FFFFFFFL).let { if (it in 2 until 0x0FFFFFF7L) it else 0 }
@@ -302,7 +305,7 @@ private class Fat32(disk: Disk, start: Long, boot: ByteArray) : Volume(disk, sta
             long.clear()
             val dir = attr and 0x10 != 0
             val first = (d.getShort(i + 20).toLong() and 0xFFFF shl 16) or (d.getShort(i + 26).toLong() and 0xFFFF)
-            out += Node(name, dir, if (dir) 0 else d.getInt(i + 28).toLong() and 0xFFFFFFFFL,
+            out += Chain(name, dir, if (dir) 0 else d.getInt(i + 28).toLong() and 0xFFFFFFFFL,
                 dosTime(d.getShort(i + 24).toInt() and 0xFFFF, d.getShort(i + 22).toInt() and 0xFFFF), first, false)
         }
         return out
