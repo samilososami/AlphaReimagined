@@ -1,0 +1,83 @@
+package app.alphareimagined.data
+
+import android.content.Context
+import android.net.Uri
+import android.os.Environment
+import androidx.core.content.edit
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+enum class PairMode { BOTH, JPEG, RAW }
+
+data class SavedCamera(val ssid: String, val password: String, val model: String)
+
+data class Settings(
+    /** Ruta dentro del almacenamiento ("DCIM/…") o la uri de un árbol SAF. */
+    val folder: String = DEFAULT_FOLDER,
+    val dayFolders: Boolean = false,
+    val pair: PairMode = PairMode.BOTH,
+    val skipDuplicates: Boolean = true,
+    val matchGallery: Boolean = false,
+    val autoConnect: Boolean = true,
+    val releaseWifi: Boolean = false,
+    val keepScreen: Boolean = true,
+    val haptics: Boolean = true,
+    val theme: ThemeMode = ThemeMode.SYSTEM,
+    val columns: Int = 3,
+    val cameras: List<SavedCamera> = emptyList(),
+) {
+    val isTree get() = folder.startsWith("content://")
+    val folderLabel get() = if (isTree) Uri.parse(folder).lastPathSegment?.substringAfter(':')?.ifEmpty { "Almacenamiento" } ?: folder else folder
+
+    companion object {
+        const val DEFAULT_FOLDER = "DCIM/Alpha Reimagined"
+        val PICTURES_FOLDER = "${Environment.DIRECTORY_PICTURES}/Alpha Reimagined"
+    }
+}
+
+class Prefs(context: Context) {
+    private val p = context.getSharedPreferences("ajustes", Context.MODE_PRIVATE)
+    private val state = MutableStateFlow(load())
+    val flow: StateFlow<Settings> = state
+    val now get() = state.value
+
+    fun update(f: (Settings) -> Settings) {
+        val s = f(state.value)
+        state.value = s
+        p.edit {
+            putString("folder", s.folder)
+            putBoolean("dayFolders", s.dayFolders)
+            putString("pair", s.pair.name)
+            putBoolean("skip", s.skipDuplicates)
+            putBoolean("match", s.matchGallery)
+            putBoolean("auto", s.autoConnect)
+            putBoolean("release", s.releaseWifi)
+            putBoolean("screen", s.keepScreen)
+            putBoolean("haptics", s.haptics)
+            putString("theme", s.theme.name)
+            putInt("columns", s.columns)
+            putString("cameras", s.cameras.joinToString("\n") { "${it.ssid}\t${it.password}\t${it.model}" })
+        }
+    }
+
+    private inline fun <reified E : Enum<E>> enum(key: String, def: E) =
+        enumValues<E>().firstOrNull { it.name == p.getString(key, null) } ?: def
+
+    private fun load() = Settings(
+        folder = p.getString("folder", null) ?: Settings.DEFAULT_FOLDER,
+        dayFolders = p.getBoolean("dayFolders", false),
+        pair = enum("pair", PairMode.BOTH),
+        skipDuplicates = p.getBoolean("skip", true),
+        matchGallery = p.getBoolean("match", false),
+        autoConnect = p.getBoolean("auto", true),
+        releaseWifi = p.getBoolean("release", false),
+        keepScreen = p.getBoolean("screen", true),
+        haptics = p.getBoolean("haptics", true),
+        theme = enum("theme", ThemeMode.SYSTEM),
+        columns = p.getInt("columns", 3).coerceIn(2, 6),
+        cameras = p.getString("cameras", null).orEmpty().lines().mapNotNull {
+            it.split('\t').takeIf { f -> f.size == 3 }?.let { (s, w, m) -> SavedCamera(s, w, m) }
+        },
+    )
+}

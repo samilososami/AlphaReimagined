@@ -1,0 +1,206 @@
+package app.alphareimagined.ui
+
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import java.util.Locale
+
+val LocalHaptics = staticCompositionLocalOf { true }
+
+@Composable
+fun rememberTick(): (strong: Boolean) -> Unit {
+    val view = LocalView.current
+    val on = LocalHaptics.current
+    return remember(view, on) { { strong -> if (on) view.performHapticFeedback(if (strong) HapticFeedbackConstants.LONG_PRESS else HapticFeedbackConstants.CLOCK_TICK) } }
+}
+
+@Composable
+fun T(text: String, style: TextStyle = Type.body, color: Color = LocalContentColor.current, modifier: Modifier = Modifier, lines: Int = Int.MAX_VALUE) =
+    Text(text, modifier, color = color, style = style, maxLines = lines, overflow = TextOverflow.Ellipsis)
+
+/** Se hunde un poco al pulsarlo, como un botón físico. */
+@Composable
+fun Modifier.press(onClick: () -> Unit, enabled: Boolean = true, role: Role = Role.Button, depth: Float = .97f): Modifier {
+    val src = remember { MutableInteractionSource() }
+    val down by src.collectIsPressedAsState()
+    val s by animateFloatAsState(if (down) depth else 1f, spring(dampingRatio = .6f, stiffness = 900f), label = "press")
+    return this.graphicsLayer { scaleX = s; scaleY = s }.clickable(src, ripple(), enabled, role = role, onClick = onClick)
+}
+
+@Composable
+fun Primary(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true) {
+    val t = tones
+    Solid(text, onClick, modifier, icon, if (enabled) t.accent else t.line, if (enabled) t.onAccent else t.soft, enabled)
+}
+
+@Composable
+fun Quiet(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null) =
+    Solid(text, onClick, modifier, icon, tones.raised, tones.ink, true)
+
+@Composable
+private fun Solid(text: String, onClick: () -> Unit, modifier: Modifier, icon: ImageVector?, bg: Color, fg: Color, enabled: Boolean) {
+    Row(
+        modifier.graphicsLayer {}.clip(RoundedCornerShape(18.dp)).background(bg).press(onClick, enabled).heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 12.dp),
+        Arrangement.Center, Alignment.CenterVertically,
+    ) {
+        if (icon != null) { Icon(icon, null, Modifier.size(22.dp), tint = fg); Spacer(Modifier.width(10.dp)) }
+        T(text, Type.label, fg, lines = 1)
+    }
+}
+
+@Composable
+fun IconBtn(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current, bg: Color = Color.Transparent) {
+    Box(modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(bg).press(onClick, depth = .9f).semantics { contentDescription = label }, Alignment.Center) {
+        Icon(icon, null, tint = tint)
+    }
+}
+
+@Composable
+fun Chip(text: String, on: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, trailing: ImageVector? = null) {
+    val t = tones
+    val bg by animateColorAsState(if (on) t.ink else t.raised, label = "chip")
+    val fg by animateColorAsState(if (on) t.bg else t.ink, label = "chipText")
+    Row(
+        modifier.clip(RoundedCornerShape(13.dp)).background(bg).press(onClick, role = Role.Checkbox).heightIn(min = 42.dp).padding(horizontal = 14.dp),
+        Arrangement.spacedBy(7.dp), Alignment.CenterVertically,
+    ) {
+        if (icon != null) Icon(icon, null, Modifier.size(18.dp), tint = fg)
+        T(text, Type.chip, fg, lines = 1)
+        if (trailing != null) Icon(trailing, null, Modifier.size(15.dp), tint = fg)
+    }
+}
+
+/** Interruptor deslizante, como el ON/OFF de la cámara: el naranja asoma al encenderlo. */
+@Composable
+fun Lever(on: Boolean) {
+    val t = tones
+    val x by animateFloatAsState(if (on) 1f else 0f, spring(dampingRatio = .7f, stiffness = 700f), label = "lever")
+    Box(Modifier.size(54.dp, 30.dp).drawBehind {
+        val r = CornerRadius(10.dp.toPx())
+        drawRoundRect(t.line, cornerRadius = r)
+        drawRoundRect(t.accent.copy(alpha = x), cornerRadius = r)
+        val w = 26.dp.toPx(); val m = 3.dp.toPx()
+        val left = m + (size.width - w - 2 * m) * x
+        drawRoundRect(Brush.verticalGradient(if (t.dark) listOf(Color(0xFFF4F4F5), Color(0xFFCBCCCE)) else listOf(Color(0xFF38393B), Color(0xFF161617))),
+            Offset(left, m), Size(w, size.height - 2 * m), CornerRadius(8.dp.toPx()))
+        for (i in -1..1) {
+            val cx = left + w / 2 + i * 4.dp.toPx()
+            drawLine((if (t.dark) Color.Black else Color.White).copy(alpha = .32f), Offset(cx, size.height * .34f), Offset(cx, size.height * .66f), 1.4.dp.toPx())
+        }
+    })
+}
+
+@Composable
+fun SwitchRow(title: String, note: String?, on: Boolean, onChange: (Boolean) -> Unit) {
+    val tick = rememberTick()
+    Row(
+        Modifier.fillMaxWidth().toggleable(on, role = Role.Switch) { tick(false); onChange(it) }.padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            T(title, Type.label)
+            if (note != null) T(note, Type.small, tones.soft, Modifier.padding(top = 2.dp))
+        }
+        Spacer(Modifier.width(16.dp))
+        Lever(on)
+    }
+}
+
+@Composable
+fun Row2(title: String, note: String?, onClick: (() -> Unit)?, end: @Composable RowScope.() -> Unit = { Icon(Icons.Next, null, Modifier.size(20.dp), tint = tones.soft) }) {
+    Row(
+        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            T(title, Type.label)
+            if (note != null) T(note, Type.small, tones.soft, Modifier.padding(top = 2.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        end()
+    }
+}
+
+@Composable
+fun <E> Segments(options: List<Triple<E, String, ImageVector?>>, value: E, onPick: (E) -> Unit, modifier: Modifier = Modifier) {
+    val t = tones
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(t.surface).padding(4.dp), Arrangement.spacedBy(4.dp)) {
+        for ((v, name, icon) in options) {
+            val on = v == value
+            val bg by animateColorAsState(if (on) t.raised else t.surface, label = "seg")
+            Row(
+                Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(bg).press({ onPick(v) }, role = Role.Tab).height(46.dp),
+                Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
+            ) {
+                CompositionLocalProvider(LocalContentColor provides if (on) t.ink else t.soft) {
+                    if (icon != null) Icon(icon, null, Modifier.size(19.dp))
+                    T(name, Type.chip, lines = 1)
+                }
+            }
+        }
+    }
+}
+
+fun sizeText(b: Long): String = when {
+    b >= 1_000_000_000 -> String.format(Locale.forLanguageTag("es-ES"), "%.1f GB", b / 1e9)
+    b >= 1_000_000 -> "${Math.round(b / 1e6)} MB"
+    else -> "${Math.round(b / 1e3)} kB"
+}
+
+fun speedText(v: Double): String? = if (v < 1000) null else String.format(Locale.forLanguageTag("es-ES"), if (v >= 1e7) "%.0f MB/s" else "%.1f MB/s", v / 1e6)
+
+fun eta(s: Long): String = when {
+    s < 5 -> "casi está"
+    s < 60 -> "quedan $s s"
+    s < 3600 -> "quedan ${(s + 30) / 60} min"
+    else -> "quedan ${s / 3600} h ${s % 3600 / 60} min"
+}
+
+fun thousands(n: Int): String = String.format(Locale.forLanguageTag("es-ES"), "%,d", n)
+fun files(n: Int) = if (n == 1) "1 archivo" else "${thousands(n)} archivos"

@@ -1,0 +1,467 @@
+package app.alphareimagined.ui
+
+import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.alphareimagined.Count
+import app.alphareimagined.Hub
+import app.alphareimagined.Phase
+import app.alphareimagined.Transfer
+import app.alphareimagined.core.Folder
+import app.alphareimagined.core.Group
+import app.alphareimagined.core.Kind
+import app.alphareimagined.core.Link
+import app.alphareimagined.core.Query
+import app.alphareimagined.core.Shot
+import app.alphareimagined.core.Sort
+import app.alphareimagined.core.dayTitle
+import app.alphareimagined.core.folders
+import app.alphareimagined.core.kindTitle
+import app.alphareimagined.core.pairing
+import app.alphareimagined.core.select
+import app.alphareimagined.core.shortDay
+import app.alphareimagined.data.PairMode
+import java.io.IOException
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Estado de la galería que sobrevive a entrar y salir del visor. */
+class GalleryState {
+    var query by mutableStateOf(Query())
+    var folder by mutableStateOf<String?>(null)
+    var picked by mutableStateOf<Set<String>>(emptySet())
+    var visible: List<Shot> = emptyList()
+    val grid = LazyGridState()
+}
+
+@Composable
+fun GalleryScreen(hub: Hub, st: GalleryState, back: () -> Unit, view: (Int) -> Unit, download: (List<Shot>) -> Unit, openTransfer: () -> Unit) {
+    val t = tones
+    val shots by hub.shots.collectAsStateWithLifecycle()
+    val metas by hub.metas.collectAsStateWithLifecycle()
+    val saved by hub.saved.collectAsStateWithLifecycle()
+    val phase by hub.phase.collectAsStateWithLifecycle()
+    val reading by hub.reading.collectAsStateWithLifecycle()
+    val indexing by hub.indexing.collectAsStateWithLifecycle()
+    val transfer by hub.transfers.flow.collectAsStateWithLifecycle()
+    val settings by hub.prefs.flow.collectAsStateWithLifecycle()
+    var sheet by remember { mutableStateOf<Sheet?>(null) }
+    val q = st.query
+
+    val list by produceState(emptyList<Shot>(), shots, metas, saved, q) { value = withContext(Dispatchers.Default) { select(shots, metas, saved.keys, q) } }
+    val dirs by produceState(emptyList<Folder>(), list, metas, q.group) { value = withContext(Dispatchers.Default) { folders(list, metas, q.group) } }
+    val open = dirs.firstOrNull { it.id == st.folder }
+    val showing = if (q.group == Group.NONE) list else open?.shots.orEmpty()
+    st.visible = showing
+    val sharp = (phase as? Phase.Online)?.link == Link.USB
+    val online = phase is Phase.Online
+    val busy = transfer?.active == true
+    val fresh = remember(list, saved, settings.pair) { keepPairs(list.filter { it.key !in saved }, settings.pair) }
+    val chosen = remember(st.picked, shots, settings.pair) { keepPairs(shots.filter { it.key in st.picked }, settings.pair) }
+
+    fun leave() { when { st.picked.isNotEmpty() -> st.picked = emptySet(); st.folder != null -> st.folder = null; else -> back() } }
+    BackHandler { leave() }
+
+    Box(Modifier.fillMaxSize().background(t.bg)) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconBtn(Icons.Back, "Atrás", { if (st.folder != null) st.folder = null else back() })
+                Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                    T(open?.title ?: modelOf(phase), Type.head, lines = 1)
+                    T(subtitle(phase, reading, indexing, open?.shots?.size ?: list.size), Type.small, t.soft, lines = 1)
+                }
+                IconBtn(Icons.Calendar, "Filtrar por fecha", { sheet = Sheet.DATES }, tint = if (q.from != null) t.accentInk else t.ink)
+                IconBtn(Icons.Filter, "Ordenar y filtrar", { sheet = Sheet.FILTER }, tint = if (q.narrowed || q.sort != Sort.DATE || q.ascending) t.accentInk else t.ink)
+            }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
+                Chip(if (q.group == Group.NONE) "Carpetas" else q.group.title, q.group != Group.NONE, { sheet = Sheet.GROUP }, icon = Icons.Folder)
+                Chip("Sin descargar", q.onlyNew, { st.query = q.copy(onlyNew = !q.onlyNew) })
+                for (k in listOf(Kind.JPEG, Kind.RAW, Kind.VIDEO)) if (shots.any { it.kind == k })
+                    Chip(kindTitle(k), k in q.kinds, { st.query = q.copy(kinds = if (k in q.kinds) q.kinds - k else q.kinds + k) })
+                if (q.from != null) Chip(rangeText(q), true, { st.query = q.copy(from = null, to = null) }, trailing = Icons.Close)
+                q.shape?.let { Chip(it.title, true, { st.query = q.copy(shape = null) }, trailing = Icons.Close) }
+                q.lenses.forEach { l -> Chip(l, true, { st.query = q.copy(lenses = q.lenses - l) }, trailing = Icons.Close) }
+                q.places.forEach { l -> Chip(l, true, { st.query = q.copy(places = q.places - l) }, trailing = Icons.Close) }
+                q.iso.forEach { l -> Chip("ISO ${l.title.lowercase()}", true, { st.query = q.copy(iso = q.iso - l) }, trailing = Icons.Close) }
+            }
+            if (phase is Phase.Lost || phase is Phase.Connecting) LostBar(phase, hub::retry)
+            else hub.source?.limit?.let { T(it, Type.small, t.soft, Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) }
+            Box(Modifier.weight(1f)) {
+                when {
+                    list.isEmpty() -> Empty(reading, shots.isEmpty(), sharp) { st.query = Query(group = q.group, sort = q.sort, ascending = q.ascending) }
+                    q.group != Group.NONE && open == null -> FolderGrid(hub, dirs, sharp, saved, st) { st.folder = it }
+                    else -> ShotGrid(hub, showing, st, saved, sharp, settings.columns, q.sort == Sort.DATE && q.group != Group.DAY,
+                        { hub.prefs.update { s -> s.copy(columns = it) } }, { view(it) })
+                }
+            }
+        }
+        Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp), Arrangement.spacedBy(8.dp)) {
+            transfer?.takeIf { it.active }?.let { TransferPill(it, openTransfer) }
+            val n = if (chosen.isNotEmpty()) chosen else if (st.folder != null) keepPairs(showing.filter { it.key !in saved }, settings.pair) else fresh
+            AnimatedVisibility(online && !busy && (chosen.isNotEmpty() || (n.isNotEmpty() && reading == null)), enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(t.surface).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (chosen.isNotEmpty()) IconBtn(Icons.Close, "Quitar selección", { st.picked = emptySet() })
+                    Column(Modifier.weight(1f).padding(start = if (chosen.isEmpty()) 14.dp else 2.dp)) {
+                        T(if (chosen.isNotEmpty()) "${thousands(chosen.size)} ${if (chosen.size == 1) "elegida" else "elegidas"}" else "${thousands(n.size)} sin descargar", Type.label, lines = 1)
+                        val size = n.sumOf { it.size }
+                        if (size > 0) T(sizeText(size), Type.small, t.soft)
+                    }
+                    Primary(if (chosen.isEmpty()) "Descargar todo" else "Descargar", { download(n); st.picked = emptySet() }, icon = Icons.Download)
+                }
+            }
+        }
+    }
+    sheet?.let { s -> GallerySheet(s, st, shots, metas, indexing, sharp, { sheet = null }) }
+}
+
+private fun keepPairs(l: List<Shot>, m: PairMode) = pairing(l, when (m) { PairMode.BOTH -> null; PairMode.JPEG -> Kind.JPEG; PairMode.RAW -> Kind.RAW })
+
+private fun modelOf(p: Phase) = when (p) { is Phase.Online -> p.model; is Phase.Lost -> p.model; else -> "Tarjeta" }
+
+private fun subtitle(p: Phase, r: Count?, i: Count?, n: Int) = when {
+    p is Phase.Lost -> "Desconectada"
+    r != null && r.total > 0 -> "Leyendo ${thousands(r.done)} de ${thousands(r.total)}"
+    i != null -> "${files(n)}, leyendo datos ${100 * i.done / i.total.coerceAtLeast(1)} %"
+    p is Phase.Online -> "${files(n)} por ${if (p.link == Link.USB) "cable" else "Wi-Fi"}"
+    else -> files(n)
+}
+
+fun rangeText(q: Query): String {
+    val a = q.from!!; val b = q.to!!
+    return when {
+        a == b -> shortDay(a)
+        a.year == b.year && a.month == b.month -> "${a.dayOfMonth} a ${shortDay(b)}"
+        a.year == b.year -> "${shortDay(a).dropLast(5)} a ${shortDay(b)}"
+        else -> "${shortDay(a)} a ${shortDay(b)}"
+    }
+}
+
+@Composable
+private fun LostBar(p: Phase, retry: () -> Unit) {
+    val t = tones
+    Row(Modifier.padding(horizontal = 14.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(t.raised).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        T(if (p is Phase.Connecting) p.what else "Se ha cortado la conexión", Type.chip, modifier = Modifier.weight(1f).padding(vertical = 15.dp))
+        if (p is Phase.Lost) Chip("Reconectar", true, retry)
+    }
+}
+
+@Composable
+private fun Empty(reading: Count?, none: Boolean, usb: Boolean, clear: () -> Unit) {
+    val t = tones
+    Column(Modifier.fillMaxSize().padding(32.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+        if (reading != null) { AlphaLoader(Modifier.size(84.dp)); Spacer(Modifier.height(18.dp)); T("Leyendo la tarjeta", Type.head) }
+        else if (none) { T("No veo ninguna foto", Type.head); T(if (usb) "Si sabes que las hay, comprueba que la cámara está en MTP y con el PC remoto apagado." else "Si sabes que las hay, vuelve a abrir en la cámara el envío al smartphone.", Type.body.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center), t.soft, modifier = Modifier.padding(top = 6.dp)) }
+        else { T("Nada con estos filtros", Type.head); Spacer(Modifier.height(16.dp)); Quiet("Quitar filtros", clear) }
+    }
+}
+
+@Composable
+fun TransferPill(tr: Transfer, onClick: () -> Unit) {
+    val t = tones
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(t.ink).press(onClick).height(58.dp).padding(horizontal = 18.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        AlphaLoader(Modifier.size(28.dp))
+        T(if (tr.state == Transfer.State.RECONNECTING) "Reconectando" else "${tr.index + 1} de ${tr.items.size}", Type.num.copy(fontSize = Type.label.fontSize), t.bg, Modifier.weight(1f))
+        T("${(tr.fraction * 100).toInt()} %", Type.num.copy(fontSize = Type.label.fontSize), t.bg)
+    }
+}
+
+/** Miniatura que mejora sola: primero la que da la cámara, luego la nítida si hay cable. */
+@Composable
+fun ShotImage(hub: Hub, shot: Shot, sharp: Boolean, modifier: Modifier = Modifier) {
+    val first = remember(shot.key) { hub.images.peekMemory(shot) }
+    var bmp by remember(shot.key) { mutableStateOf<Bitmap?>(first) }
+    val fade = remember(shot.key) { Animatable(if (first != null) 1f else 0f) }
+    LaunchedEffect(shot.key, sharp) {
+        try {
+            if (bmp == null) { delay(40); bmp = hub.images.thumb(shot); fade.animateTo(1f, tween(180)) }
+            if (sharp) { delay(120); hub.images.sharp(shot)?.let { bmp = it }; fade.snapTo(1f) }
+        } catch (_: IOException) {
+        }
+    }
+    bmp?.let { Image(remember(it) { it.asImageBitmap() }, null, modifier.graphicsLayer { alpha = fade.value }, contentScale = ContentScale.Crop, filterQuality = FilterQuality.Medium) }
+}
+
+private sealed interface Cell {
+    data class Day(val title: String, val shots: List<Shot>) : Cell
+    data class Photo(val shot: Shot, val index: Int) : Cell
+}
+
+@Composable
+private fun ShotGrid(
+    hub: Hub, shots: List<Shot>, st: GalleryState, saved: Map<String, String>, sharp: Boolean, columns: Int, days: Boolean,
+    setColumns: (Int) -> Unit, view: (Int) -> Unit,
+) {
+    val cells = remember(shots, days) {
+        buildList {
+            if (!days) shots.forEachIndexed { i, s -> add(Cell.Photo(s, i)) }
+            else {
+                var i = 0
+                while (i < shots.size) {
+                    val d = shots[i].day
+                    var j = i
+                    while (j < shots.size && shots[j].day == d) j++
+                    add(Cell.Day(dayTitle(d), shots.subList(i, j)))
+                    for (k in i until j) add(Cell.Photo(shots[k], k))
+                    i = j
+                }
+            }
+        }
+    }
+    val now by rememberUpdatedState(cells)
+    val cols by rememberUpdatedState(columns)
+    val tick = rememberTick()
+    val scope = rememberCoroutineScope()
+    var edge by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(edge) { while (edge != 0f && isActive) { st.grid.scrollBy(edge); delay(8) } }
+
+    fun hit(p: Offset): Cell? = st.grid.layoutInfo.visibleItemsInfo.firstOrNull {
+        p.x >= it.offset.x && p.x < it.offset.x + it.size.width && p.y >= it.offset.y && p.y < it.offset.y + it.size.height
+    }?.let { now.getOrNull(it.index) }
+    fun toggle(s: Shot) { tick(false); st.picked = if (s.key in st.picked) st.picked - s.key else st.picked + s.key }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val height = constraints.maxHeight
+        LazyVerticalGrid(
+            GridCells.Fixed(columns),
+            Modifier.fillMaxSize().pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var tapped = false
+                    var pinch = false
+                    val quick = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                        while (true) {
+                            val e = awaitPointerEvent()
+                            if (e.changes.size > 1) { pinch = true; break }
+                            val c = e.changes.first()
+                            if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop || c.isConsumed) break
+                            if (!c.pressed) { tapped = true; break }
+                        }
+                        true
+                    }
+                    when {
+                        tapped -> (hit(down.position) as? Cell.Photo)?.let { if (st.picked.isNotEmpty()) toggle(it.shot) else view(it.index) }
+                        pinch -> {
+                            // Pellizcar cambia el número de columnas.
+                            var zoom = 1f
+                            while (true) {
+                                val e = awaitPointerEvent(PointerEventPass.Initial)
+                                if (e.changes.none { it.pressed }) break
+                                zoom *= e.calculateZoom()
+                                e.changes.forEach { it.consume() }
+                                if (zoom > 1.28f && cols > 2) { setColumns(cols - 1); tick(false); zoom = 1f }
+                                if (zoom < .78f && cols < 6) { setColumns(cols + 1); tick(false); zoom = 1f }
+                            }
+                        }
+                        quick == null -> {
+                            // Mantener pulsado y arrastrar selecciona un tramo, como en la galería.
+                            val from = (hit(down.position) as? Cell.Photo) ?: return@awaitEachGesture
+                            val base = st.picked
+                            val adding = from.shot.key !in base
+                            tick(true)
+                            fun paint(to: Int) {
+                                val r = minOf(from.index, to)..maxOf(from.index, to)
+                                val keys = now.asSequence().filterIsInstance<Cell.Photo>().filter { it.index in r }.map { it.shot.key }.toSet()
+                                val next = if (adding) base + keys else base - keys
+                                if (next.size != st.picked.size) { tick(false); st.picked = next }
+                            }
+                            paint(from.index)
+                            while (true) {
+                                val e = awaitPointerEvent(PointerEventPass.Initial)
+                                val c = e.changes.first()
+                                if (!c.pressed) { c.consume(); break }
+                                c.consume()
+                                (hit(c.position) as? Cell.Photo)?.let { paint(it.index) }
+                                val zone = 90.dp.toPx()
+                                edge = when { c.position.y < zone -> -(zone - c.position.y) / 9; c.position.y > height - zone -> (c.position.y - height + zone) / 9; else -> 0f }
+                            }
+                            edge = 0f
+                        }
+                    }
+                }
+            },
+            st.grid, PaddingValues(start = 3.dp, end = 3.dp, bottom = 190.dp), verticalArrangement = Arrangement.spacedBy(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            items(cells, { if (it is Cell.Day) "d" + it.shots.first().day else (it as Cell.Photo).shot.key }, { if (it is Cell.Day) GridItemSpan(maxLineSpan) else GridItemSpan(1) }, { it is Cell.Day }) { c ->
+                when (c) {
+                    is Cell.Day -> DayHeader(c, st)
+                    is Cell.Photo -> Thumb(hub, c.shot, sharp, c.shot.key in st.picked, st.picked.isNotEmpty(), c.shot.key in saved, Modifier.animateItem()) {
+                        if (st.picked.isNotEmpty()) toggle(c.shot) else view(c.index)
+                    }
+                }
+            }
+        }
+        if (cells.size > columns * 12) Scrubber(st.grid, cells.size, height, { i -> scope.launch { st.grid.scrollToItem(i) } }) { i ->
+            (cells.getOrNull(i) as? Cell.Photo)?.shot?.day?.let(::shortDay) ?: (cells.getOrNull(i) as? Cell.Day)?.shots?.first()?.day?.let(::shortDay)
+        }
+    }
+}
+
+@Composable
+private fun DayHeader(d: Cell.Day, st: GalleryState) {
+    val t = tones
+    val keys = remember(d) { d.shots.map { it.key } }
+    val all = keys.all { it in st.picked }
+    Row(Modifier.fillMaxWidth().padding(start = 13.dp, end = 5.dp, top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        T(d.title, Type.label, modifier = Modifier.weight(1f))
+        Box(Modifier.clip(RoundedCornerShape(12.dp)).press({ st.picked = if (all) st.picked - keys.toSet() else st.picked + keys }).padding(horizontal = 12.dp, vertical = 11.dp)) {
+            T(if (all) "Quitar" else "Elegir ${keys.size}", Type.chip, t.soft)
+        }
+    }
+}
+
+@Composable
+private fun Thumb(hub: Hub, shot: Shot, sharp: Boolean, picked: Boolean, picking: Boolean, saved: Boolean, modifier: Modifier, click: () -> Unit) {
+    val t = tones
+    val s by animateFloatAsState(if (picked) .88f else 1f, spring(dampingRatio = .65f, stiffness = 700f), label = "pick")
+    Box(modifier.aspectRatio(1f).background(if (picked) t.accent.copy(alpha = .25f) else Color.Transparent).semantics {
+        contentDescription = shot.name + (if (saved) ", ya descargada" else ""); selected = picked; onClick { click(); true }
+    }) {
+        Box(Modifier.fillMaxSize().graphicsLayer { scaleX = s; scaleY = s }.clip(RoundedCornerShape(if (picked) 10.dp else 3.dp)).background(t.surface)) {
+            ShotImage(hub, shot, sharp, Modifier.fillMaxSize())
+            if (saved && !picking) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .28f)))
+            Row(Modifier.align(Alignment.BottomStart).padding(5.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+                if (shot.kind == Kind.VIDEO) Tag { Icon(Icons.Play, null, Modifier.size(13.dp), tint = Color.White) }
+                if (shot.kind == Kind.RAW) Tag { T("RAW", Type.small.copy(fontSize = androidx.compose.ui.unit.TextUnit(11f, androidx.compose.ui.unit.TextUnitType.Sp), lineHeight = androidx.compose.ui.unit.TextUnit(13f, androidx.compose.ui.unit.TextUnitType.Sp)), Color.White) }
+            }
+            if (saved) Box(Modifier.align(Alignment.BottomEnd).padding(5.dp).size(20.dp).clip(RoundedCornerShape(7.dp)).background(Color.White), Alignment.Center) { Icon(Icons.Check, null, Modifier.size(14.dp), tint = Color.Black) }
+        }
+        if (picking) Box(
+            Modifier.align(Alignment.TopEnd).padding(5.dp).size(24.dp).clip(RoundedCornerShape(8.dp)).background(if (picked) t.accent else Color.Black.copy(alpha = .3f))
+                .border(1.6.dp, if (picked) t.accent else Color.White, RoundedCornerShape(8.dp)), Alignment.Center,
+        ) { if (picked) Icon(Icons.Check, null, Modifier.size(16.dp), tint = t.onAccent) }
+    }
+}
+
+@Composable
+private fun Tag(content: @Composable () -> Unit) = Box(Modifier.clip(RoundedCornerShape(5.dp)).background(Color.Black.copy(alpha = .55f)).padding(horizontal = 5.dp, vertical = 3.dp)) { content() }
+
+/** Tirador lateral para cruzar miles de fotos de un gesto. */
+@Composable
+private fun Scrubber(grid: LazyGridState, count: Int, height: Int, go: (Int) -> Unit, label: (Int) -> String?) {
+    val t = tones
+    val density = LocalDensity.current
+    val knob = with(density) { 52.dp.toPx() }
+    val travel = (height - knob - with(density) { 200.dp.toPx() }).coerceAtLeast(1f)
+    var held by remember { mutableStateOf(false) }
+    var y by remember { mutableFloatStateOf(0f) }
+    val at by remember(count) { derivedStateOf { grid.firstVisibleItemIndex / (count - grid.layoutInfo.visibleItemsInfo.size).coerceAtLeast(1).toFloat() } }
+    val top = if (held) y else at.coerceIn(0f, 1f) * travel
+    val shown by animateFloatAsState(if (held || grid.isScrollInProgress) 1f else 0f, tween(if (held || grid.isScrollInProgress) 120 else 900, if (held || grid.isScrollInProgress) 0 else 700), label = "scrub")
+    val travelNow by rememberUpdatedState(travel)
+    val countNow by rememberUpdatedState(count)
+    val topNow by rememberUpdatedState(top)
+    if (shown > .01f) Box(Modifier.fillMaxSize()) {
+        Row(Modifier.align(Alignment.TopEnd).offset { IntOffset(0, top.roundToInt()) }.graphicsLayer { alpha = shown }, verticalAlignment = Alignment.CenterVertically) {
+            if (held) label((y / travel * (count - 1)).toInt())?.let {
+                Box(Modifier.padding(end = 10.dp).clip(RoundedCornerShape(14.dp)).background(t.ink).padding(horizontal = 14.dp, vertical = 10.dp)) { T(it, Type.num, t.bg) }
+            }
+            Box(Modifier.width(30.dp).height(52.dp).pointerInput(Unit) {
+                detectVerticalDragGestures({ y = topNow; held = true }, { held = false }, { held = false }) { c, dy ->
+                    c.consume()
+                    y = (y + dy).coerceIn(0f, travelNow)
+                    go((y / travelNow * (countNow - 1)).toInt())
+                }
+            }, Alignment.CenterEnd) { Box(Modifier.padding(end = 4.dp).width(6.dp).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(if (held) t.accent else t.soft)) }
+        }
+    }
+}
+
+@Composable
+private fun FolderGrid(hub: Hub, dirs: List<Folder>, sharp: Boolean, saved: Map<String, String>, st: GalleryState, open: (String) -> Unit) {
+    val t = tones
+    LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 190.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        items(dirs, { it.id }) { d ->
+            val fresh = remember(d, saved) { d.shots.count { it.key !in saved } }
+            Column(Modifier.animateItem().press({ open(d.id) })) {
+                // Tres copias apiladas, la primera arriba.
+                Box(Modifier.fillMaxWidth().aspectRatio(1.08f), Alignment.Center) {
+                    d.shots.take(3).withIndex().reversed().forEach { (i, s) ->
+                        Box(Modifier.fillMaxSize(.84f).graphicsLayer { rotationZ = i * (if (i % 2 == 0) -4f else 5f); translationX = i * 5.dp.toPx() * (if (i % 2 == 0) -1 else 1); shadowElevation = 3.dp.toPx(); shape = RoundedCornerShape(12.dp); clip = true }
+                            .background(t.raised).padding(5.dp).clip(RoundedCornerShape(8.dp)).background(t.surface)) { ShotImage(hub, s, sharp, Modifier.fillMaxSize()) }
+                    }
+                }
+                T(d.title, Type.label, modifier = Modifier.padding(start = 6.dp, top = 8.dp), lines = 2)
+                T(if (fresh == 0) "${files(d.shots.size)}, todo guardado" else if (fresh == d.shots.size) files(fresh) else "$fresh nuevos de ${d.shots.size}", Type.small, t.soft, Modifier.padding(start = 6.dp))
+            }
+        }
+    }
+}
