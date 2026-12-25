@@ -280,7 +280,9 @@ class PtpClient(private val transport: PtpTransport) : Closeable {
         if (Op.PROP_VALUE !in operations) null
         else runCatching { Reader(read(Op.PROP_VALUE, handle, PROP_SIZE)).u64() }.getOrNull()?.takeIf { it > 0 }
 
-    fun thumb(handle: Int): ByteArray? {
+    class Thumb(val bytes: ByteArray, val upright: Boolean)
+
+    fun thumb(handle: Int): Thumb? {
         if (sonyThumbs && Op.PROP_VALUE in operations) {
             // Miniatura propia de Sony: ya viene girada en las verticales.
             try {
@@ -290,12 +292,12 @@ class PtpClient(private val transport: PtpTransport) : Closeable {
                     raw.size > 6 && raw.isJpeg(4) -> raw.copyOfRange(4, raw.size)
                     else -> null
                 }
-                if (body != null) return body
+                if (body != null) return Thumb(body, true)
             } catch (e: PtpError) {
                 if (e.code != 0x2009) sonyThumbs = false
             }
         }
-        return try { read(Op.GET_THUMB, handle).takeIf { it.size > 64 } } catch (_: PtpError) { null }
+        return try { read(Op.GET_THUMB, handle).takeIf { it.size > 64 }?.let { Thumb(it, false) } } catch (_: PtpError) { null }
     }
 
     /** Lee un trozo. false si esta cámara no sabe, después de probar todas las variantes que anuncia. */

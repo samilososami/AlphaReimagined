@@ -1,5 +1,10 @@
 package app.alphareimagined.ui
 
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.conflate
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.animation.core.Animatable
 import android.content.res.AssetManager
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
@@ -40,7 +45,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.nativeCanvas
@@ -74,7 +78,7 @@ private const val SH = 672f
 
 /**
  * La cámara y el móvil sobre la mesa, unidos por el cable. Esperando, el conector entra y sale; con
- * todo enchufado la luz corre por el cable y la foto se revela en el móvil al ritmo real de los bytes.
+ * todo enchufado la luz corre por el cable y cada foto llega al móvil como una copia que se posa en el montón.
  * Sin [link] es la versión inalámbrica.
  */
 @Composable
@@ -87,7 +91,18 @@ fun CableStage(connected: Boolean, modifier: Modifier = Modifier, link: Boolean 
     val loop by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(5200, easing = LinearEasing)), label = "loop")
     val pulse by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1500, easing = LinearEasing)), label = "pulse")
     val on by animateFloatAsState(if (connected) 1f else 0f, tween(700, easing = Ease), label = "on")
-    val shown by animateFloatAsState(reveal, tween(120, easing = LinearEasing), label = "reveal")
+    val shown by animateFloatAsState(reveal, tween(if (reveal > 0f) 160 else 0, easing = LinearEasing), label = "reveal")
+    val pile = remember { mutableStateListOf<Copy>() }
+    val latest by rememberUpdatedState(photo)
+    LaunchedEffect(Unit) {
+        // Si las fotos llegan más deprisa de lo que se posan, se salta a la última: el montón nunca corre.
+        snapshotFlow { latest }.filterNotNull().conflate().collect { p ->
+            val copy = Copy(p, TILT[(pile.lastOrNull()?.turn ?: -1).plus(1) % TILT.size], (pile.lastOrNull()?.turn ?: -1) + 1)
+            pile += copy
+            copy.at.animateTo(1f, tween(460, easing = Settle))
+            while (pile.size > 3) pile.removeAt(0)
+        }
+    }
     val linked by rememberUpdatedState(link)
     var frame by remember { mutableStateOf<ImageBitmap?>(null) }
 
@@ -107,7 +122,7 @@ fun CableStage(connected: Boolean, modifier: Modifier = Modifier, link: Boolean 
         if (!link) waves(w, pulse, on * flow, t.accent)
         frame?.let { drawImage(it, dstSize = IntSize(w.toInt(), size.height.toInt()), filterQuality = FilterQuality.High) }
         val lit = maxOf(on, part(loop, .42f, .5f) - part(loop, .82f, .86f))
-        if (lit > 0f && frame != null) screen(plan, w, lit, photo, shown, t.accent)
+        if (lit > 0f && frame != null) screen(plan, w, lit, pile, shown, link, t.accent)
         if (link) {
             val energy = if (on > 0f) on * flow else part(loop, .26f, .3f) * (1 - part(loop, .44f, .5f))
             if (energy > 0f) light(plan, w, energy, if (on > 0f) floatArrayOf(pulse, (pulse + .5f) % 1f) else floatArrayOf(part(loop, .26f, .48f)))
@@ -148,7 +163,14 @@ private fun DrawScope.waves(w: Float, pulse: Float, energy: Float, color: Color)
     }
 }
 
-internal fun DrawScope.screen(plan: Plan, w: Float, lit: Float, photo: ImageBitmap?, reveal: Float, accent: Color) {
+/** Una foto que ha llegado al móvil. [at] va de 0, entrando, a 1, posada. */
+internal class Copy(val image: ImageBitmap, val tilt: Float, val turn: Int, start: Float = 0f) { val at = Animatable(start) }
+
+private val TILT = floatArrayOf(-3.2f, 2.4f, -1.1f, 3.6f, -2.3f)
+private val Settle = CubicBezierEasing(.16f, .84f, .24f, 1f)
+
+/** La pantalla del móvil: el montón de copias y, debajo, por dónde va la que está llegando. */
+internal fun DrawScope.screen(plan: Plan, w: Float, lit: Float, pile: List<Copy>, part: Float, link: Boolean, accent: Color) {
     val q = plan.screen
     val to = FloatArray(8) { if (it % 2 == 0) q[it / 2].x * w else q[it / 2].y * w }
     val m = Matrix().apply { setPolyToPoly(floatArrayOf(0f, 0f, SW, 0f, SW, SH, 0f, SH), 0, to, 0, 4) }
@@ -156,26 +178,44 @@ internal fun DrawScope.screen(plan: Plan, w: Float, lit: Float, photo: ImageBitm
     val area = Path().apply { addRoundRect(RoundRect(Rect(0f, 0f, SW, SH), CornerRadius(86f))) }
     clipPath(area) {
         drawRect(Color(0xFF0A0B0C), size = Size(SW, SH))
-        if (photo == null) {
-            drawRect(Brush.radialGradient(listOf(Color(0xFF4A1A08).copy(alpha = lit), Color.Transparent), Offset(SW * .54f, SH / 2), SH * 1.1f), size = Size(SW, SH))
-            translate(SW * .54f - SH * .32f, SH * .18f) { mark(SH * .64f, accent.copy(alpha = lit)) }
-        } else {
-            val s = maxOf(SW / photo.width, SH / photo.height)
-            val src = IntSize((SW / s).toInt().coerceAtLeast(1), (SH / s).toInt().coerceAtLeast(1))
-            val at = IntOffset((photo.width - src.width) / 2, (photo.height - src.height) / 2)
-            val dst = IntSize(SW.toInt(), SH.toInt())
-            drawImage(photo, at, src, IntOffset.Zero, dst, alpha = .15f * lit, filterQuality = FilterQuality.High)
-            val edge = SH * reveal
-            clipRect(0f, 0f, SW, edge) { drawImage(photo, at, src, IntOffset.Zero, dst, alpha = lit, filterQuality = FilterQuality.High) }
-            if (reveal > .001f && reveal < .999f) {
-                drawRect(Brush.verticalGradient(listOf(Color.Transparent, accent.copy(alpha = .6f)), edge - 95f, edge), Offset(0f, edge - 95f), Size(SW, 95f))
-                drawRect(Color(0xFFFFE0CF), Offset(0f, edge - 5f), Size(SW, 10f))
+        drawRect(Brush.radialGradient(listOf(Color(0xFF4A1A08).copy(alpha = lit * if (pile.isEmpty()) 1f else .45f), Color.Transparent), Offset(SW * .5f, SH / 2), SH * 1.1f), size = Size(SW, SH))
+        if (pile.isEmpty()) translate(SW * .5f - SH * .32f, SH * .18f) { mark(SH * .64f, accent.copy(alpha = lit)) }
+        else {
+            for ((i, p) in pile.withIndex()) {
+                // Lo que ya tiene otra encima se hunde un poco: el ojo va a la que acaba de llegar.
+                val over = pile.drop(i + 1).sumOf { it.at.value.toDouble() }.toFloat()
+                print(p, lit, over, link)
+            }
+            // Escala fina, como la del anillo del objetivo.
+            val n = 45; val gap = 11f; val x0 = SW / 2 - gap * (n - 1) / 2
+            for (k in 0 until n) {
+                val long = k % 11 == 0; val on = part > 0f && k <= part * (n - 1)
+                drawLine(if (on) accent.copy(alpha = lit) else Color.White.copy(alpha = .2f * lit), Offset(x0 + k * gap, SH * .905f), Offset(x0 + k * gap, SH * .905f + if (long) 26f else 16f), 3.4f, StrokeCap.Round)
             }
         }
         // Reflejo del foco en el cristal
         drawRect(Brush.linearGradient(listOf(Color.White.copy(alpha = .13f), Color.Transparent), Offset(SW * .2f, 0f), Offset(SW * .62f, SH)), size = Size(SW, SH))
     }
     drawIntoCanvas { it.nativeCanvas.restore() }
+}
+
+/** Copia con su borde blanco. Por cable entra desde el conector; por Wi-Fi, desde el lado de la cámara. */
+private fun DrawScope.print(p: Copy, lit: Float, over: Float, link: Boolean) {
+    val at = p.at.value; val away = 1 - at
+    val ratio = p.image.width / p.image.height.toFloat()
+    val h = if (ratio >= 1f) SH * .60f else SH * .70f; val pw = h * ratio.coerceIn(.6f, 1.78f); val edge = 13f
+    val c = Offset(SW / 2 + (if (link) SW * .62f * away else 0f), SH * .455f - if (link) 0f else SH * .95f * away)
+    val scale = 1f - .035f * over.coerceAtMost(2f)
+    withTransform({ translate(c.x, c.y); rotate(p.tilt * at + 9f * away, Offset.Zero); scale(scale, scale, Offset.Zero) }) {
+        val box = Size(pw + edge * 2, h + edge * 2); val o = Offset(-box.width / 2, -box.height / 2)
+        for (k in 1..4) drawRoundRect(Color.Black.copy(alpha = .13f * lit), o + Offset(-k * 4f, k * 3f), Size(box.width + k * 8f, box.height + k * 4f), CornerRadius(16f + k * 4f))
+        drawRoundRect(Color(0xFFF1F1F0).copy(alpha = lit), o, box, CornerRadius(14f))
+        val s = maxOf(pw / p.image.width, h / p.image.height)
+        val src = IntSize((pw / s).toInt().coerceIn(1, p.image.width), (h / s).toInt().coerceIn(1, p.image.height))
+        val from = IntOffset((p.image.width - src.width) / 2, (p.image.height - src.height) / 2)
+        drawImage(p.image, from, src, IntOffset((-pw / 2).toInt(), (-h / 2).toInt()), IntSize(pw.toInt(), h.toInt()), alpha = lit, filterQuality = FilterQuality.High)
+        if (over > 0f) drawRoundRect(Color.Black.copy(alpha = (.34f * over).coerceAtMost(.6f)), o, box, CornerRadius(14f))
+    }
 }
 
 internal fun DrawScope.mark(side: Float, color: Color) = translate(side / 2, side / 2) {

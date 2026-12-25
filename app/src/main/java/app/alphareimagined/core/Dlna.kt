@@ -118,9 +118,9 @@ class DlnaSource private constructor(private val base: String, override val mode
             if (raw) Kind.JPEG else kind, reduced = raw || (original == null && kind == Kind.JPEG)).takeIf { it.kind != Kind.OTHER }
     }
 
-    override suspend fun thumb(shot: Shot): ByteArray? {
+    override suspend fun thumb(shot: Shot): Mini? {
         val u = urls[shot.handle]?.thumb ?: return null
-        return on(Priority.BROWSE) { MemorySink().also { get(u, it) }.bytes }
+        return on(Priority.BROWSE) { Mini(MemorySink().also { get(u, it) }.bytes) }
     }
 
     override suspend fun peek(shot: Shot, offset: Long, size: Int, priority: Priority): ByteArray? = null

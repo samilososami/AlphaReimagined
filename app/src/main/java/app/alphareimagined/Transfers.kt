@@ -18,6 +18,7 @@ import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -83,8 +84,11 @@ class Transfers(private val hub: Hub) {
         job?.cancel()
         state.value = t.copy(state = Transfer.State.STOPPED)
         val left = t.itemTotal - t.itemBytes
-        if (hub.source?.canPeek != true && left > 20_000_000) hub.scope.launch { hub.reconnect(t.link) }
+        if (hub.source?.canPeek != true && left > 20_000_000) hub.heal(t.link)
     }
+
+    /** Se va la cámara porque lo ha pedido el usuario: se corta sin intentar volver. */
+    fun drop() { if (state.value?.active == true) { job?.cancel(); state.value = null } }
 
     fun dismiss() { if (state.value?.active != true) state.value = null }
 
@@ -101,8 +105,7 @@ class Transfers(private val hub: Hub) {
             var tries = 0
             while (true) {
                 try {
-                    val uri = copy(shot)
-                    hub.markSaved(original, uri)
+                    val uri = copy(shot, original)
                     state.update { it?.copy(saved = it.saved + uri, bytes = it.bytes + original.size, itemBytes = 0) }
                     break
                 } catch (e: CancellationException) {
@@ -143,7 +146,8 @@ class Transfers(private val hub: Hub) {
         return out
     }
 
-    private suspend fun copy(shot: Shot): String = withContext(Dispatchers.IO) {
+    /** Copia [shot] y la apunta en el registro como [original]. */
+    private suspend fun copy(shot: Shot, original: Shot): String = withContext(Dispatchers.IO) {
         val pending = try {
             hub.saver.open(shot, hub.prefs.now, hub.shelves.value.of(shot))
         } catch (e: Exception) {
@@ -158,11 +162,12 @@ class Transfers(private val hub: Hub) {
             } else (hub.source ?: throw Told(say.lostCamera)).fetch(shot, meter)
             if (shot.size > 0 && meter.got != shot.size) throw Told(say.incomplete(shot.name))
             try { pending.commit() } catch (e: Exception) { throw SinkError(e) }
-            pending.uri.toString()
         } catch (e: Throwable) {
             pending.abort()
             throw e
         }
+        // Ya está en la galería: aunque se corte justo ahora hay que apuntarla, o se volvería a descargar.
+        withContext(NonCancellable + Dispatchers.Main) { pending.uri.toString().also { hub.markSaved(original, it) } }
     }
 
     private inner class Meter(private val shot: Shot, private val to: (ByteArray, Int, Int) -> Unit) : Sink {

@@ -122,7 +122,7 @@ internal fun Modifier.fan(i: Int) = graphicsLayer {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Sheet(close: () -> Unit, content: @Composable () -> Unit) = ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+internal fun Sheet(close: () -> Unit, content: @Composable () -> Unit) = ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     containerColor = tones.surface, contentColor = tones.ink, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
     Column(Modifier.navigationBarsPadding().imePadding().padding(bottom = 14.dp)) { content() }
 }

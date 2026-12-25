@@ -122,6 +122,8 @@ class Hub(val app: Application) {
     @Volatile var source: CameraSource? = null; private set
     private var session: Job? = null
     private var connecting: Job? = null
+    /** El intento de recuperar la conexión por nuestra cuenta, para poder pararlo. */
+    private var healing: Job? = null
     private var lastCode: CamCode? = null
     private val learned = ConcurrentHashMap<String, Meta>()
 
@@ -179,6 +181,7 @@ class Hub(val app: Application) {
 
     private fun connect(link: Link, open: suspend () -> CameraSource) {
         connecting?.cancel()
+        healing?.cancel()
         connecting = scope.launch {
             try {
                 dropSession()
@@ -351,6 +354,11 @@ class Hub(val app: Application) {
         true
     } ?: false
 
+    fun heal(link: Link, limitMs: Long = 90_000, failed: () -> Unit = {}) {
+        healing?.cancel()
+        healing = scope.launch { if (!reconnect(link, limitMs)) failed() }
+    }
+
     fun retry() {
         when (val p = _phase.value) {
             is Phase.Lost -> if (p.link == Link.WIFI) connectWifi(lastCode) else usbReady()?.let(::connectUsb)
@@ -371,19 +379,23 @@ class Hub(val app: Application) {
 
     fun disconnect() {
         connecting?.cancel()
-        dropSession()
-        wifi.release()
+        healing?.cancel()
+        transfers.drop()
+        Trace.add("Disconnected by the user")
+        // La red se suelta después de despedirse, o la cámara se queda esperando.
+        val bye = dropSession()
+        scope.launch { bye?.join(); if (source == null && connecting?.isActive != true) wifi.release() }
         _shots.value = emptyList()
         _phase.value = Phase.Offline
     }
 
-    private fun dropSession() {
+    private fun dropSession(): Job? {
         session?.cancel()
         val s = source
         source = null
-        if (s != null) scope.launch(Dispatchers.IO) { s.leave(); s.close() }
         _reading.value = null
         _indexing.value = null
+        return s?.let { scope.launch(Dispatchers.IO) { it.leave(); it.close() } }
     }
 
     // Sesión
@@ -399,9 +411,7 @@ class Hub(val app: Application) {
                 s.alive.first { !it }
                 if (source === s && _phase.value is Phase.Online) _phase.value = Phase.Lost(s.link, s.model)
                 // Un tropiezo del Wi-Fi mientras miras fotos: si seguimos en su red, lo arreglamos sin molestar.
-                if (source === s && s.link == Link.WIFI && !transfers.active.value && wifi.current() != null) scope.launch {
-                    if (!reconnect(Link.WIFI, 20_000)) _phase.value = Phase.Lost(s.link, s.model)
-                }
+                if (source === s && s.link == Link.WIFI && !transfers.active.value && wifi.current() != null) heal(Link.WIFI, 20_000) { _phase.value = Phase.Lost(s.link, s.model) }
             }
             try {
                 read(s, keepShots)

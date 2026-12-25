@@ -134,9 +134,9 @@ class DiskTest {
             assertNotNull(ext, r.meta.lens); assertNotNull(r.meta.iso)
             val p = s.peek(shot, r.preview!!.offset, r.preview!!.size)!!
             assertTrue(ext, p.isJpeg(0) && p[p.size - 1] == 0xD9.toByte())
-            assertTrue(s.thumb(shot)!!.isJpeg(0)); assertTrue(pipe.commands - before < 40)
+            assertTrue(s.thumb(shot)!!.bytes.isJpeg(0)); assertTrue(pipe.commands - before < 40)
         }
-        assertTrue("carátula del vídeo", s.thumb(shots.first { it.name.startsWith("C41") })!!.isJpeg(0))
+        assertTrue("carátula del vídeo", s.thumb(shots.first { it.name.startsWith("C41") })!!.bytes.isJpeg(0))
     }
     private fun assertEquals(m: String, a: Long, b: Long) = assertTrue("$m: $a / $b", kotlin.math.abs(a - b) <= 2)
 }

@@ -84,12 +84,13 @@ class DiskSource private constructor(private val cable: Closeable, private val s
 
     private fun bytes(v: Store, n: Node, offset: Long, size: Int) = MemorySink().also { v.read(n, offset, size.toLong(), it) }.bytes
 
-    override suspend fun thumb(shot: Shot): ByteArray? = on(Priority.BROWSE) {
+    override suspend fun thumb(shot: Shot): Mini? = on(Priority.BROWSE) {
         val i = item(shot)
-        if (shot.kind == Kind.VIDEO) return@on i.cover?.let { bytes(i.store, it, 0, it.size.toInt()) }
+        if (shot.kind == Kind.VIDEO) return@on i.cover?.let { Mini(bytes(i.store, it, 0, it.size.toInt())) }
         val head = bytes(i.store, i.node, 0, minOf(64 * 1024L, shot.size).toInt())
-        val t = Exif.parse(head)?.thumb ?: return@on null
-        if (t.offset + t.size <= head.size) head.copyOfRange(t.offset.toInt(), t.offset.toInt() + t.size) else bytes(i.store, i.node, t.offset, t.size)
+        val e = Exif.parse(head) ?: return@on null
+        val t = e.thumb ?: return@on null
+        Mini(if (t.offset + t.size <= head.size) head.copyOfRange(t.offset.toInt(), t.offset.toInt() + t.size) else bytes(i.store, i.node, t.offset, t.size), e.meta.orientation)
     }
 
     override suspend fun peek(shot: Shot, offset: Long, size: Int, priority: Priority): ByteArray? {

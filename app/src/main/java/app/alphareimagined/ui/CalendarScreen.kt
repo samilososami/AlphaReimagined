@@ -123,7 +123,7 @@ fun CalendarScreen(hub: Hub, st: CalendarState, pairs: (List<Shot>) -> List<Shot
     val per = remember(shots, saved) { tally(shots, saved.keys) }
     var album by remember { mutableStateOf(false) }
     BackHandler { if (st.picked.isNotEmpty()) st.picked = emptySet() else back() }
-    CalendarView(shots, per, shelves, st, phase is Phase.Online && !busy, { s, m -> ShotImage(hub, s, false, m) }, back, show, { days ->
+    CalendarView(shots, per, shelves, st, phase, !busy, { s, m -> ShotImage(hub, s, false, m) }, back, show, { days ->
         download(shots.filter { it.key !in saved && (days.isEmpty() || it.day in days) }); st.picked = emptySet()
     }, { album = true }) { if (busy) TransferPill(hub, openTransfer) }
     if (album) AlbumSheet(shelves, st.picked.mapNotNull(shelves::of).toSet(), days = true, { album = false }) { id, name ->
@@ -147,10 +147,11 @@ private class Board {
 
 @Composable
 fun CalendarView(
-    shots: List<Shot>, per: Map<LocalDate, Tally>, shelves: Shelves, st: CalendarState, online: Boolean, photo: @Composable (Shot, Modifier) -> Unit, back: () -> Unit, show: (Set<LocalDate>) -> Unit,
+    shots: List<Shot>, per: Map<LocalDate, Tally>, shelves: Shelves, st: CalendarState, phase: Phase, idle: Boolean, photo: @Composable (Shot, Modifier) -> Unit, back: () -> Unit, show: (Set<LocalDate>) -> Unit,
     sync: (Set<LocalDate>) -> Unit, album: () -> Unit, above: @Composable () -> Unit = {},
 ) {
     val t = tones
+    val online = phase is Phase.Online && idle
     val months = remember(per) { per.entries.groupBy({ YearMonth.from(it.key) }, { it }).mapValues { (_, l) -> Slot("", l.map { it.key }.sorted(), l.map { it.value }.sum()) } }
     val years = remember(months) { months.entries.groupBy({ it.key.year }, { it.value }).mapValues { (y, l) -> Slot("$y", l.flatMap { it.days }.sorted(), l.map { it.tally }.sum()) } }
     val slots: Map<String, Slot> = remember(per, st.view) {
@@ -176,7 +177,7 @@ fun CalendarView(
     }
     Box(Modifier.fillMaxSize().background(t.bg)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            TopBar(say.calendar, back)
+            TopBar(say.calendar, back) { LinkButton(phase) }
             Segments(listOf(Triple(CalView.DAYS, say.viewDays, null), Triple(CalView.MONTHS, say.viewMonths, null), Triple(CalView.YEARS, say.viewYears, null), Triple(CalView.ACTIVITY, say.viewActivity, null)),
                 st.view, { st.view = it }, Modifier.padding(horizontal = 14.dp).padding(top = 4.dp))
             // En la actividad el color dice otra cosa: allí la leyenda es la suya.

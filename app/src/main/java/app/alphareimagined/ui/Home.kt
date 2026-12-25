@@ -67,11 +67,11 @@ import kotlinx.coroutines.withContext
 fun HomeScreen(hub: Hub, hero: HeroState, open: (Screen) -> Unit, showAlbum: () -> Unit) {
     val phase by hub.phase.collectAsStateWithLifecycle()
     val count by hub.savedCount.collectAsStateWithLifecycle()
-    HomeView(phase as? Phase.Online, count, hero, open, showAlbum)
+    HomeView(phase as? Phase.Online, count, hero, open, showAlbum, hub::disconnect)
 }
 
 @Composable
-fun HomeView(live: Phase.Online?, count: Int, hero: HeroState, open: (Screen) -> Unit, showAlbum: () -> Unit) {
+fun HomeView(live: Phase.Online?, count: Int, hero: HeroState, open: (Screen) -> Unit, showAlbum: () -> Unit, disconnect: () -> Unit = {}) {
     val t = tones
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -79,13 +79,16 @@ fun HomeView(live: Phase.Online?, count: Int, hero: HeroState, open: (Screen) ->
             Spacer(Modifier.width(9.dp))
             T("Alpha Reimagined", Type.head)
             Spacer(Modifier.weight(1f))
+            LinkButton(live ?: Phase.Offline)
             IconBtn(Icons.Settings, say.settings, { open(Screen.Settings) })
         }
         Spacer(Modifier.fillMaxWidth().weight(1f).heroHome(hero))
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 14.dp)) {
             T(if (live != null) say.homeLive(live.model) else say.homeTitle, Type.title, modifier = Modifier.padding(start = 6.dp, bottom = 16.dp))
             if (live != null) {
-                Primary(say.openCard, { open(Screen.Gallery) }, Modifier.fillMaxWidth().padding(bottom = 10.dp))
+                Row(Modifier.padding(bottom = 10.dp), Arrangement.spacedBy(10.dp)) {
+                    Quiet(say.disconnect, disconnect, Modifier.weight(1f)); Primary(say.openCard, { open(Screen.Gallery) }, Modifier.weight(1f))
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Tile(say.cable, say.cableNote, R.drawable.tile_usb, Modifier.weight(1f)) { open(if (live?.link == Link.USB) Screen.Gallery else Screen.Usb) }
