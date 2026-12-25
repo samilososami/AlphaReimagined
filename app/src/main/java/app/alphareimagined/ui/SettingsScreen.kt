@@ -85,19 +85,24 @@ fun SettingsScreen(hub: Hub, back: () -> Unit) {
     val media = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
         if (r.values.any { it }) { hub.prefs.update { it.copy(matchGallery = true) }; hub.rescan() }
     }
+    val glances by hub.curator.glances.collectAsStateWithLifecycle()
     SettingsView(s, count, cache, back, { f -> hub.prefs.update(f) }, { on ->
         if (!on) hub.prefs.update { it.copy(matchGallery = false) }
         else media.launch(if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO) else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE))
-    }, hub::forgetSaved, { scope.launch { withContext(Dispatchers.IO) { hub.images.clear() }; cache = 0 } }, sample)
+    }, hub::forgetSaved, { scope.launch { withContext(Dispatchers.IO) { hub.images.clear() }; cache = 0 } }, sample, Recognition(hub.curator.able, glances.size, hub::recognize, hub.curator::forget))
 }
+
+/** El reconocimiento de fotos: si este móvil puede, cuántas lleva, y cómo encenderlo o borrarlo. */
+class Recognition(val able: Boolean = true, val count: Int = 0, val turn: (Boolean) -> Unit = {}, val forget: () -> Unit = {})
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsView(s: Settings, count: Int, cache: Long, back: () -> Unit, set: ((Settings) -> Settings) -> Unit, match: (Boolean) -> Unit, forget: () -> Unit, clearCache: () -> Unit, sample: Squeeze.Sample? = null) {
+fun SettingsView(s: Settings, count: Int, cache: Long, back: () -> Unit, set: ((Settings) -> Settings) -> Unit, match: (Boolean) -> Unit, forget: () -> Unit, clearCache: () -> Unit, sample: Squeeze.Sample? = null, eyes: Recognition = Recognition()) {
     val t = tones
     val context = LocalContext.current
     var folders by remember { mutableStateOf(false) }
     var forgetting by remember { mutableStateOf(false) }
+    var blinding by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<SavedCamera?>(null) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
@@ -118,6 +123,10 @@ fun SettingsView(s: Settings, count: Int, cache: Long, back: () -> Unit, set: ((
                 SwitchRow(say.skipCopies, say.skipCopiesNote, s.skipDuplicates, Icons.Sync) { v -> set { it.copy(skipDuplicates = v) } }
                 SwitchRow(say.matchGallery, say.matchGalleryNote, s.matchGallery, Icons.Search, match)
                 Row2(say.forget, say.forgetNote(say.files(count)), { forgetting = true }, Icons.Clock, {})
+            }
+            Section(say.recognition) {
+                if (eyes.able) SwitchRow(say.recognize, say.recognizeNote, s.recognize, Icons.Subjects, eyes.turn) else Row2(say.recognize, say.recognizeUnable, null, Icons.Subjects) {}
+                if (eyes.count > 0) Row2(say.recognized, say.photos(eyes.count), { blinding = true }, Icons.Trash, {})
             }
             Section(say.connection) {
                 SwitchRow(say.autoConnect, say.autoConnectNote, s.autoConnect, Icons.Camera) { v -> set { it.copy(autoConnect = v) } }
@@ -143,6 +152,7 @@ fun SettingsView(s: Settings, count: Int, cache: Long, back: () -> Unit, set: ((
         }
     }
     removing?.let { c -> Ask(Icons.Camera, say.removeCamera(c.model), say.removeCameraNote, say.remove, { removing = null }) { set { it.copy(cameras = it.cameras - c) } } }
+    if (blinding) Ask(Icons.Subjects, say.forgetRecognized, say.forgetRecognizedNote, say.forgetYes, { blinding = false }, eyes.forget)
     if (forgetting) Ask(Icons.Clock, say.forgetSure, say.forgetSureNote, say.forgetYes, { forgetting = false }, forget)
     if (folders) ModalBottomSheet({ folders = false }, containerColor = t.surface, contentColor = t.ink, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {

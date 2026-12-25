@@ -186,6 +186,23 @@ class ShotsTest {
     @Test fun tiraNfc() = reel("an_nfc", 4400) { WifiStage(WifiWay.NFC) }
     @Test fun tiraAMano() = reel("an_man", 4400) { WifiStage(WifiWay.SETTINGS) }
     @Test fun tiraQr() { val hero = HeroState(Pose.WIFI); reel("an_qr", 4400) { StageFrame(hero, Pose.WIFI, false) { androidx.compose.foundation.layout.Spacer(Modifier.padding(top = 60.dp).heroTab(hero)) } } }
+    /** Las tres se cuentan una vez: pasado el final, la imagen ya no cambia. Al volver a la pestaña empiezan de nuevo. */
+    @Test fun seCuentanUnaSolaVez() {
+        rule.mainClock.autoAdvance = false
+        val way = androidx.compose.runtime.mutableStateOf(WifiWay.NFC); val hero = HeroState(Pose.WIFI)
+        rule.setContent { AlphaTheme(true) { StageFrame(hero, Pose.WIFI, false, way.value == WifiWay.QR) { WifiView(Phase.Offline, emptyList(), hero, way.value, {}, NfcState.READY, {}, {}, {}, {}, {}, {}, {}) } } }
+        fun run(ms: Int) = repeat(ms / 16) { rule.mainClock.advanceTimeBy(16); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle() }
+        fun see(): Int {
+            val v = (rule.onRoot().fetchSemanticsNode().root as androidx.compose.ui.platform.ViewRootForTest).view
+            val b = android.graphics.Bitmap.createBitmap(v.width, v.height / 2, android.graphics.Bitmap.Config.ARGB_8888).also { v.draw(android.graphics.Canvas(it)) }
+            return IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }.contentHashCode()
+        }
+        for (w in listOf(WifiWay.NFC, WifiWay.SETTINGS, WifiWay.QR, WifiWay.NFC)) {
+            way.value = w; run(1600); val middle = see()
+            run(3600); val end = see(); org.junit.Assert.assertNotEquals("$w", middle, end)
+            for (k in 0..3) { run(1500); org.junit.Assert.assertEquals("$w", end, see()) }
+        }
+    }
     @Test fun albumElegir() = shoot("album_pick", 500) { androidx.compose.foundation.layout.Column { AlbumChoice(shelves, setOf(shelves.albums[0]), true) { _, _ -> } } }
     @Test fun albumEditar() = shoot("album_edit", 500, true) { androidx.compose.foundation.layout.Column { AlbumEditor(shelves.albums[0], shelves, {}) {} } }
     @Test fun albumes() = shoot("albums", 500) { AlbumsView(listOf(Stack(null, List(214) { "" }), Stack(shelves.albums[0], List(87) { "" }), Stack(shelves.albums[1], List(31) { "" }), Stack(shelves.albums[2], emptyList())), shelves, {}, {}, {}) {} }

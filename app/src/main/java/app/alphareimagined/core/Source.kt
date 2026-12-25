@@ -40,7 +40,7 @@ interface CameraSource : Closeable {
     /** Despedida ordenada antes de cerrar. */
     suspend fun leave() {}
     fun list(): Flow<Batch>
-    suspend fun thumb(shot: Shot): Mini?
+    suspend fun thumb(shot: Shot, priority: Priority = Priority.BROWSE): Mini?
     /** Exactamente [size] bytes, o null si no se puede. */
     suspend fun peek(shot: Shot, offset: Long, size: Int, priority: Priority = Priority.BROWSE): ByteArray?
     /** Descarga completa. [sink] recibe los bytes según llegan. */
@@ -128,7 +128,7 @@ class PtpSource private constructor(
 
     override suspend fun wholeCard(): Boolean = on(Priority.OPEN) { client.wholeCard() }.also { if (it) shelf = Shelf.CARD }
 
-    override suspend fun thumb(shot: Shot): Mini? = on(Priority.BROWSE) {
+    override suspend fun thumb(shot: Shot, priority: Priority): Mini? = on(priority) {
         val t = client.thumb(shot.handle) ?: return@on null
         // La miniatura propia de Sony ya viene girada; la estándar, no: el giro está al principio del archivo.
         if (t.upright || shot.kind == Kind.VIDEO || !canPeek) return@on Mini(t.bytes)

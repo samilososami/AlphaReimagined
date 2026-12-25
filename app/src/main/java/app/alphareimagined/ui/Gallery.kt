@@ -73,6 +73,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -95,6 +96,7 @@ import app.alphareimagined.core.Link
 import app.alphareimagined.core.Query
 import app.alphareimagined.core.Shot
 import app.alphareimagined.core.Sort
+import app.alphareimagined.core.Subject
 import app.alphareimagined.core.dayTitle
 import app.alphareimagined.core.folders
 import app.alphareimagined.core.pairing
@@ -116,6 +118,21 @@ class GalleryState {
     var picked by mutableStateOf<Set<String>>(emptySet())
     var visible: List<Shot> = emptyList()
     val grid = LazyGridState()
+
+    private class Place(val query: Query, val folder: String?, val item: Int, val offset: Int)
+    /** Dónde se estaba antes de buscar parecidas. */
+    private var before: Place? = null
+
+    fun findLike(key: String) {
+        if (query.like == null) before = Place(query, folder, grid.firstVisibleItemIndex, grid.firstVisibleItemScrollOffset)
+        query = Query(like = key); folder = null; grid.requestScrollToItem(0)
+    }
+    /** Vuelve a lo que se estaba viendo, en el mismo punto. */
+    fun leaveLike() {
+        val b = before; before = null
+        query = b?.query ?: query.copy(like = null); folder = b?.folder
+        if (b != null) grid.requestScrollToItem(b.item, b.offset)
+    }
 }
 
 @Composable
@@ -131,13 +148,20 @@ fun GalleryScreen(hub: Hub, st: GalleryState, back: () -> Unit, view: (Int) -> U
     val trouble by hub.trouble.collectAsStateWithLifecycle()
     val notice by hub.notice.collectAsStateWithLifecycle()
     val shelves by hub.shelves.collectAsStateWithLifecycle()
+    val seen by hub.curator.glances.collectAsStateWithLifecycle()
+    val looking by hub.curator.looking.collectAsStateWithLifecycle()
+    val comparing by hub.curator.comparing.collectAsStateWithLifecycle()
+    // null si está apagado o este móvil no puede: entonces no se ofrece nada de esto.
+    val glances = seen.takeIf { settings.recognize && hub.curator.able }
+    LaunchedEffect(glances == null) { if (glances == null) st.query = st.query.run { copy(subjects = emptySet(), like = null, group = if (group in SMART) Group.NONE else group) } }
     var sheet by remember { mutableStateOf<Sheet?>(null) }
     var shelving by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Album?>(null) }
     val q = st.query
 
-    val list by produceState(emptyList<Shot>(), shots, metas, saved, q) { value = withContext(Dispatchers.Default) { select(shots, metas, saved.keys, q) } }
-    val dirs by produceState(emptyList<Folder>(), list, metas, q.group, shelves) { value = withContext(Dispatchers.Default) { folders(list, metas, q.group, shelves) } }
+    val list by produceState(emptyList<Shot>(), shots, metas, saved, q, if (q.subjects.isNotEmpty() || q.like != null) glances else null) { value = withContext(Dispatchers.Default) { select(shots, metas, saved.keys, q, glances.orEmpty()) } }
+    val shelf by produceState(Group.NONE to emptyList<Folder>(), list, metas, q.group, shelves, if (q.group in SMART) glances else null) { value = withContext(Dispatchers.Default) { q.group to folders(list, metas, q.group, shelves, glances.orEmpty()) } }
+    val dirs = if (shelf.first == q.group) shelf.second else emptyList()
     val open = dirs.firstOrNull { it.id == st.folder }
     val showing = if (q.group == Group.NONE) list else open?.shots.orEmpty()
     st.visible = showing
@@ -149,28 +173,37 @@ fun GalleryScreen(hub: Hub, st: GalleryState, back: () -> Unit, view: (Int) -> U
     val fresh = remember(list, saved, settings.pair) { keepPairs(list.filter { it.key !in saved }, settings.pair) }
     val chosen = remember(st.picked, shots, settings.pair) { keepPairs(shots.filter { it.key in st.picked }, settings.pair) }
 
-    fun leave() { when { st.picked.isNotEmpty() -> st.picked = emptySet(); st.folder != null -> st.folder = null; else -> back() } }
+    // De cada serie, la más nítida que aún no esté en el móvil.
+    val sharpest = remember(dirs, open, saved, settings.pair) { if (q.group != Group.ALIKE) emptyList() else keepPairs((open?.let(::listOf) ?: dirs).flatMap { d -> d.shots.filter { it.key in d.best && it.key !in saved } }, settings.pair) }
+
+    fun group(g: Group) { st.query = q.copy(group = if (q.group == g) Group.NONE else g, like = null); st.folder = null }
+    fun leave() { when { st.picked.isNotEmpty() -> st.picked = emptySet(); st.folder != null -> st.folder = null; q.like != null -> st.leaveLike(); else -> back() } }
     BackHandler { leave() }
 
     Box(Modifier.fillMaxSize().background(t.bg)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconBtn(Icons.Back, say.back, { if (st.folder != null) st.folder = null else back() })
+                IconBtn(Icons.Back, say.back, { if (st.folder != null) st.folder = null else if (q.like != null) st.leaveLike() else back() })
                 Column(Modifier.weight(1f).padding(start = 4.dp)) {
                     T(open?.title ?: modelOf(phase), Type.head, lines = 1)
-                    T(subtitle(phase, reading, indexing, open?.shots?.size ?: list.size), Type.small, t.soft, lines = 1)
+                    T(subtitle(phase, reading, indexing, looking, comparing.takeIf { q.group == Group.ALIKE }, dirs.size, open?.shots?.size ?: list.size), Type.small, t.soft, lines = 1)
                 }
                 LinkButton(phase)
                 IconBtn(Icons.Calendar, say.calendar, openCalendar, tint = if (q.days.isNotEmpty()) t.accentInk else t.ink)
                 IconBtn(Icons.Filter, say.sortFilter, { sheet = Sheet.FILTER }, tint = if (q.narrowed || q.sort != Sort.DATE || q.ascending) t.accentInk else t.ink)
             }
             AnimatedVisibility(reading != null && shots.isNotEmpty()) { ReadingBar(reading, Modifier.padding(horizontal = 18.dp).padding(top = 6.dp, bottom = 2.dp)) }
+            AnimatedVisibility(looking != null && reading == null && q.group in SMART && open == null) { ReadingBar(looking, Modifier.padding(horizontal = 18.dp).padding(top = 6.dp, bottom = 2.dp)) }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
-                Chip(if (q.group == Group.NONE) say.folders else say.title(q.group), q.group != Group.NONE, { sheet = Sheet.GROUP }, icon = if (q.group == Group.NONE) Icons.Folder else iconOf(q.group))
+                q.like?.let { k -> shots.firstOrNull { it.key == k } }?.let { s -> Chip(say.similarTo(s.name.substringBeforeLast('.')), true, { st.leaveLike() }, icon = Icons.Similar, trailing = Icons.Close) }
+                val plain = q.group == Group.NONE || q.group in SMART
+                Chip(if (plain) say.folders else say.title(q.group), !plain, { sheet = Sheet.GROUP }, icon = if (plain) Icons.Folder else iconOf(q.group))
+                if (glances != null && shots.isNotEmpty()) for (g in SMART) Chip(say.title(g), q.group == g, { group(g) }, icon = iconOf(g))
                 Chip(say.notDownloaded, q.onlyNew, { st.query = q.copy(onlyNew = !q.onlyNew) })
                 for (k in listOf(Kind.JPEG, Kind.RAW, Kind.VIDEO)) if (shots.any { it.kind == k })
                     Chip(say.title(k), k in q.kinds, { st.query = q.copy(kinds = if (k in q.kinds) q.kinds - k else q.kinds + k) })
                 if (q.days.isNotEmpty()) Chip(daysText(q.days), true, { st.query = q.copy(days = emptySet()) }, trailing = Icons.Close)
+                q.subjects.forEach { s -> Chip(say.title(s), true, { st.query = q.copy(subjects = q.subjects - s) }, icon = iconOf(s), trailing = Icons.Close) }
                 q.shape?.let { Chip(say.title(it), true, { st.query = q.copy(shape = null) }, trailing = Icons.Close) }
                 q.lenses.forEach { l -> Chip(l, true, { st.query = q.copy(lenses = q.lenses - l) }, trailing = Icons.Close) }
                 q.places.forEach { l -> Chip(l, true, { st.query = q.copy(places = q.places - l) }, trailing = Icons.Close) }
@@ -187,25 +220,26 @@ fun GalleryScreen(hub: Hub, st: GalleryState, back: () -> Unit, view: (Int) -> U
             Box(Modifier.weight(1f)) {
                 when {
                     list.isEmpty() -> Empty(reading, shots.isEmpty(), usb, trouble, hub::rescan) { st.query = Query(group = q.group, sort = q.sort, ascending = q.ascending) }
-                    q.group != Group.NONE && open == null -> FolderGrid(hub, dirs, sharp, saved, if (q.group == Group.ALBUM) { id -> shelves.albums.firstOrNull { "${it.id}" == id }?.let { a -> { editing = a } } } else { _ -> null }) { st.folder = it }
-                    else -> ShotGrid(hub, showing, st, saved, sharp, settings.columns, q.sort == Sort.DATE && q.group != Group.DAY,
+                    q.group == Group.ALIKE && dirs.isEmpty() -> if (shelf.first == q.group) NoSeries(looking != null)
+                    q.group != Group.NONE && open == null -> FolderGrid(hub, dirs, sharp, saved, { id -> if (q.group == Group.SUBJECT) Subject.entries.firstOrNull { it.name == id }?.let(::iconOf) else null }, if (q.group == Group.ALBUM) { id -> shelves.albums.firstOrNull { "${it.id}" == id }?.let { a -> { editing = a } } } else { _ -> null }) { st.folder = it }
+                    else -> ShotGrid(hub, showing, st, saved, open?.best.orEmpty(), sharp, settings.columns, q.sort == Sort.DATE && q.group != Group.DAY && q.group != Group.ALIKE && q.like == null,
                         { hub.prefs.update { s -> s.copy(columns = it) } }, { view(it) })
                 }
             }
         }
         Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp), Arrangement.spacedBy(8.dp)) {
             if (busy) TransferPill(hub, openTransfer)
-            val n = if (chosen.isNotEmpty()) chosen else if (st.folder != null) keepPairs(showing.filter { it.key !in saved }, settings.pair) else fresh
+            val n = if (chosen.isNotEmpty()) chosen else if (q.group == Group.ALIKE) sharpest else if (st.folder != null) keepPairs(showing.filter { it.key !in saved }, settings.pair) else fresh
             AnimatedVisibility(online && !busy && (chosen.isNotEmpty() || (n.isNotEmpty() && reading == null)), enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(t.surface).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (chosen.isNotEmpty()) IconBtn(Icons.Close, say.clearSelection, { st.picked = emptySet() })
                     Column(Modifier.weight(1f).padding(start = if (chosen.isEmpty()) 14.dp else 2.dp)) {
-                        T(if (chosen.isNotEmpty()) say.picked(chosen.size) else say.pending(n.size), Type.label, lines = 1)
+                        T(if (chosen.isNotEmpty()) say.picked(chosen.size) else if (q.group == Group.ALIKE) say.sharpest(n.distinctBy { it.stem }.size) else say.pending(n.size), Type.label, lines = 1)
                         val size = n.sumOf { it.size }
                         if (size > 0) T(sizeText(size), Type.small, t.soft)
                     }
                     if (chosen.isNotEmpty()) IconBtn(Icons.Album, say.addToAlbum, { shelving = true }, Modifier.padding(end = 4.dp))
-                    Primary(if (chosen.isEmpty()) say.downloadAll else say.download, { download(n); st.picked = emptySet() }, icon = Icons.Download)
+                    Primary(if (chosen.isEmpty() && q.group != Group.ALIKE) say.downloadAll else say.download, { download(n); st.picked = emptySet() }, icon = Icons.Download)
                 }
             }
         }
@@ -215,17 +249,21 @@ fun GalleryScreen(hub: Hub, st: GalleryState, back: () -> Unit, view: (Int) -> U
         AlbumSheet(shelves, picked.mapNotNullTo(HashSet(), shelves::of), days = false, { shelving = false }) { id, name -> hub.addToAlbum(id, name, st.picked, emptySet()); st.picked = emptySet() }
     }
     editing?.let { a -> EditAlbumSheet(a, shelves, { editing = null }, { hub.renameAlbum(a, it) }) { hub.dropAlbum(a) } }
-    sheet?.let { s -> GallerySheet(s, st, shots, metas, indexing, sharp, { sheet = null }) }
+    sheet?.let { s -> GallerySheet(s, st, shots, metas, indexing, sharp, glances) { sheet = null } }
 }
 
 internal fun keepPairs(l: List<Shot>, m: PairMode) = pairing(l, when (m) { PairMode.BOTH -> null; PairMode.JPEG -> Kind.JPEG; PairMode.RAW -> Kind.RAW })
 
 private fun modelOf(p: Phase) = when (p) { is Phase.Online -> p.model; is Phase.Lost -> p.model; else -> say.card }
 
-private fun subtitle(p: Phase, r: Count?, i: Count?, n: Int) = when {
+private fun Count.percent() = 100 * done / total.coerceAtLeast(1)
+
+private fun subtitle(p: Phase, r: Count?, i: Count?, look: Count?, sharp: Count?, series: Int, n: Int) = when {
     p is Phase.Lost -> say.disconnected
     r != null && r.total > 0 -> say.reading(r.done, r.total)
-    i != null -> say.indexing(say.files(n), 100 * i.done / i.total.coerceAtLeast(1))
+    look != null -> say.looking(say.files(n), look.percent())
+    sharp != null -> say.comparing(series, sharp.percent())
+    i != null -> say.indexing(say.files(n), i.percent())
     p is Phase.Online -> say.over(say.files(n), p.link == Link.USB)
     else -> say.files(n)
 }
@@ -262,6 +300,14 @@ private fun Empty(reading: Count?, none: Boolean, usb: Boolean, trouble: String?
         }
         else { T(say.noMatch, Type.head); Spacer(Modifier.height(16.dp)); Quiet(say.clearFilters, clear) }
     }
+}
+
+/** Ninguna serie, o ninguna todavía. */
+@Composable
+private fun NoSeries(looking: Boolean) = Column(Modifier.fillMaxSize().padding(32.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+    val center = Type.body.copy(textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    if (looking) { AlphaLoader(Modifier.size(84.dp)); Spacer(Modifier.height(18.dp)); T(say.stillLooking, Type.head.copy(textAlign = center.textAlign)) } else T(say.noSeries, Type.head)
+    T(say.noSeriesNote, center, tones.soft, Modifier.padding(top = 6.dp))
 }
 
 /** Cuánto se lleva leído de la tarjeta, en la misma escala fina que el resto de la app. */
@@ -322,7 +368,7 @@ private sealed interface Cell {
 
 @Composable
 private fun ShotGrid(
-    hub: Hub, shots: List<Shot>, st: GalleryState, saved: Map<String, String>, sharp: Boolean, columns: Int, days: Boolean,
+    hub: Hub, shots: List<Shot>, st: GalleryState, saved: Map<String, String>, best: Set<String>, sharp: Boolean, columns: Int, days: Boolean,
     setColumns: (Int) -> Unit, view: (Int) -> Unit,
 ) {
     val cells = remember(shots, days) {
@@ -418,7 +464,7 @@ private fun ShotGrid(
             items(cells, { if (it is Cell.Day) "d" + it.shots.first().day else (it as Cell.Photo).shot.key }, { if (it is Cell.Day) GridItemSpan(maxLineSpan) else GridItemSpan(1) }, { it is Cell.Day }) { c ->
                 when (c) {
                     is Cell.Day -> DayHeader(c, st)
-                    is Cell.Photo -> Thumb(hub, c.shot, sharp, c.shot.key in st.picked, st.picked.isNotEmpty(), c.shot.key in saved, Modifier.animateItem()) {
+                    is Cell.Photo -> Thumb(hub, c.shot, sharp, c.shot.key in st.picked, st.picked.isNotEmpty(), c.shot.key in saved, if (c.shot.key !in best) 0 else if (columns <= 3) 2 else 1, Modifier.animateItem()) {
                         if (st.picked.isNotEmpty()) toggle(c.shot) else view(c.index)
                     }
                 }
@@ -444,11 +490,11 @@ private fun DayHeader(d: Cell.Day, st: GalleryState) {
 }
 
 @Composable
-private fun Thumb(hub: Hub, shot: Shot, sharp: Boolean, picked: Boolean, picking: Boolean, saved: Boolean, modifier: Modifier, click: () -> Unit) {
+private fun Thumb(hub: Hub, shot: Shot, sharp: Boolean, picked: Boolean, picking: Boolean, saved: Boolean, best: Int, modifier: Modifier, click: () -> Unit) {
     val t = tones
     val s by animateFloatAsState(if (picked) .88f else 1f, spring(dampingRatio = .65f, stiffness = 700f), label = "pick")
     Box(modifier.aspectRatio(1f).background(if (picked) t.accent.copy(alpha = .25f) else Color.Transparent).semantics {
-        contentDescription = shot.name + (if (saved) say.alreadySaved else ""); selected = picked; onClick { click(); true }
+        contentDescription = shot.name + (if (saved) say.alreadySaved else "") + (if (best > 0) ", " + say.sharpestTag else ""); selected = picked; onClick { click(); true }
     }) {
         Box(Modifier.fillMaxSize().graphicsLayer { scaleX = s; scaleY = s }.clip(RoundedCornerShape(if (picked) 10.dp else 3.dp)).background(t.surface)) {
             ShotImage(hub, shot, sharp, Modifier.fillMaxSize())
@@ -456,6 +502,11 @@ private fun Thumb(hub: Hub, shot: Shot, sharp: Boolean, picked: Boolean, picking
             Row(Modifier.align(Alignment.BottomStart).padding(5.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                 if (shot.kind == Kind.VIDEO) Tag { Icon(Icons.Play, null, Modifier.size(13.dp), tint = Color.White) }
                 if (shot.kind == Kind.RAW) Tag { T("RAW", Type.small.copy(fontSize = androidx.compose.ui.unit.TextUnit(11f, androidx.compose.ui.unit.TextUnitType.Sp), lineHeight = androidx.compose.ui.unit.TextUnit(13f, androidx.compose.ui.unit.TextUnitType.Sp)), Color.White) }
+            }
+            // La más nítida de la serie: con su nombre si cabe, y si no, solo con la marca.
+            if (best > 0) Row(Modifier.align(Alignment.TopStart).padding(5.dp).clip(RoundedCornerShape(7.dp)).background(t.accent).padding(horizontal = 6.dp, vertical = 4.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
+                Icon(Icons.Focus, null, Modifier.size(14.dp), tint = t.onAccent)
+                if (best > 1) T(say.sharpestTag, Type.num.copy(fontSize = androidx.compose.ui.unit.TextUnit(12f, androidx.compose.ui.unit.TextUnitType.Sp), lineHeight = androidx.compose.ui.unit.TextUnit(14f, androidx.compose.ui.unit.TextUnitType.Sp)), t.onAccent, lines = 1)
             }
             if (saved) Box(Modifier.align(Alignment.BottomEnd).padding(5.dp).size(20.dp).clip(RoundedCornerShape(7.dp)).background(Color.White), Alignment.Center) { Icon(Icons.Check, null, Modifier.size(14.dp), tint = Color.Black) }
         }
@@ -501,7 +552,7 @@ private fun Scrubber(grid: LazyGridState, count: Int, height: Int, go: (Int) -> 
 }
 
 @Composable
-private fun FolderGrid(hub: Hub, dirs: List<Folder>, sharp: Boolean, saved: Map<String, String>, edit: (String) -> (() -> Unit)?, open: (String) -> Unit) {
+private fun FolderGrid(hub: Hub, dirs: List<Folder>, sharp: Boolean, saved: Map<String, String>, icon: (String) -> ImageVector?, edit: (String) -> (() -> Unit)?, open: (String) -> Unit) {
     val t = tones
     LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 190.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -510,9 +561,11 @@ private fun FolderGrid(hub: Hub, dirs: List<Folder>, sharp: Boolean, saved: Map<
             Column(Modifier.animateItem().press({ open(d.id) })) {
                 // Tres copias apiladas, la primera arriba.
                 Box(Modifier.fillMaxWidth().aspectRatio(1.08f), Alignment.Center) {
-                    Pile(d.shots) { s, m -> ShotImage(hub, s, sharp, m) }
+                    // En una serie, la más nítida va encima.
+                    Pile(if (d.best.isEmpty()) d.shots else d.shots.sortedByDescending { it.key in d.best }) { s, m -> ShotImage(hub, s, sharp, m) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    icon(d.id)?.let { Icon(it, null, Modifier.padding(start = 6.dp, top = 8.dp, end = 6.dp).size(26.dp), tint = t.soft) }
                     Column(Modifier.weight(1f).padding(start = 6.dp, top = 8.dp)) {
                         T(d.title, Type.label, lines = 2)
                         T(if (fresh == 0) say.allSaved(say.files(d.shots.size)) else if (fresh == d.shots.size) say.files(fresh) else say.someNew(fresh, d.shots.size), Type.small, t.soft)

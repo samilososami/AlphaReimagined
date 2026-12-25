@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -61,10 +62,12 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
 
 @Composable
-fun ViewerScreen(hub: Hub, st: GalleryState, start: Int, back: () -> Unit, download: (Shot) -> Unit, show: (String) -> Unit) {
+fun ViewerScreen(hub: Hub, st: GalleryState, start: Int, back: () -> Unit, download: (Shot) -> Unit, show: (String) -> Unit, similar: (Shot) -> Unit) {
     val shots = remember { st.visible }
     val metas by hub.metas.collectAsStateWithLifecycle()
     val saved by hub.saved.collectAsStateWithLifecycle()
+    val glances by hub.curator.glances.collectAsStateWithLifecycle()
+    val settings by hub.prefs.flow.collectAsStateWithLifecycle()
     val pager = rememberPagerState(start.coerceIn(0, (shots.size - 1).coerceAtLeast(0))) { shots.size }
     var chrome by remember { mutableStateOf(true) }
     var zoomed by remember { mutableStateOf(false) }
@@ -77,7 +80,9 @@ fun ViewerScreen(hub: Hub, st: GalleryState, start: Int, back: () -> Unit, downl
             val shot = shots.getOrNull(pager.currentPage) ?: return@Box
             AnimatedVisibility(chrome, Modifier.align(Alignment.TopCenter), enter = fadeIn(), exit = fadeOut()) {
                 TopBar(null, back, Modifier.background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .7f), Color.Transparent))).statusBarsPadding()) {
-                    T(say.of(pager.currentPage + 1, shots.size), Type.num, modifier = Modifier.padding(end = 16.dp))
+                    T(say.of(pager.currentPage + 1, shots.size), Type.num, modifier = Modifier.padding(end = 8.dp))
+                    if (settings.recognize && shot.key in glances) IconBtn(Icons.Similar, say.findSimilar, { similar(shot) })
+                    else Spacer(Modifier.size(8.dp))
                 }
             }
             AnimatedVisibility(chrome, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {

@@ -20,8 +20,8 @@ android {
         applicationId = "app.alphareimagined"
         minSdk = 29
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.4.1"
+        versionCode = 7
+        versionName = "1.5"
     }
     signingConfigs {
         create("release") {
@@ -37,7 +37,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (keys.isNotEmpty()) signingConfig = signingConfigs.getByName("release")
         }
     }
@@ -60,7 +60,17 @@ android {
             }
         }
     }
-    packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    // El modelo se lee directamente desde el APK, y para eso tiene que ir sin comprimir.
+    androidResources { noCompress += "onnx" }
+    packaging {
+        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        jniLibs {
+            // Comprimidas, la descarga pesa 23 MB menos.
+            useLegacyPackaging = true
+            // El motor del modelo, solo para móviles de 64 bits. Con -Pemulator, también para el emulador.
+            for (abi in listOf("armeabi-v7a", "x86") + if (hasProperty("emulator")) emptyList() else listOf("x86_64")) excludes += "lib/$abi/libonnxruntime*.so"
+        }
+    }
 }
 
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
@@ -80,6 +90,7 @@ dependencies {
     // Para dibujar códigos; leerlos, con zxing-cpp, que además los localiza cuando aún no se leen.
     implementation("com.google.zxing:core:3.5.3")
     implementation("io.github.zxing-cpp:android:3.0.2")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 
     testImplementation("junit:junit:4.13.2")
@@ -87,5 +98,7 @@ dependencies {
     testImplementation("io.github.takahirom.roborazzi:roborazzi:1.50.0")
     testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.50.0")
     testImplementation("androidx.compose.ui:ui-test-junit4")
+    // El mismo motor, para probar el modelo de verdad en el ordenador.
+    testImplementation("com.microsoft.onnxruntime:onnxruntime:1.32.0")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

@@ -29,6 +29,8 @@ data class Settings(
     val keepScreen: Boolean = true,
     val haptics: Boolean = true,
     val sounds: Boolean = true,
+    /** Mirar las fotos para agruparlas por tema, juntar las casi iguales y encontrar parecidas. Todo en el móvil. */
+    val recognize: Boolean = true,
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val columns: Int = 3,
     /** Calidad de los JPG al guardarlos. 100 es el archivo original, sin tocar. */
@@ -72,6 +74,7 @@ class Prefs(context: Context) {
             putBoolean("screen", s.keepScreen)
             putBoolean("haptics", s.haptics)
             putBoolean("sounds", s.sounds)
+            putBoolean("recognize", s.recognize)
             putString("theme", s.theme.name)
             putInt("columns", s.columns)
             putInt("quality", s.quality)
@@ -93,6 +96,7 @@ class Prefs(context: Context) {
         keepScreen = p.getBoolean("screen", true),
         haptics = p.getBoolean("haptics", true),
         sounds = p.getBoolean("sounds", true),
+        recognize = p.getBoolean("recognize", true),
         theme = enum("theme", ThemeMode.SYSTEM),
         language = enum("language", Tongue.ENGLISH),
         usb = enum("usb", UsbAccess.AUTO),

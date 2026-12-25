@@ -3,6 +3,8 @@ package app.alphareimagined
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Looper
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
@@ -37,8 +39,11 @@ class FolderSource(private val dir: File, override val link: Link = Link.USB) : 
     private fun cover(f: File) = if (f.extension == "JPG") f else File(dir, ".${f.name}.jpg")
     /** Se queda a medio leer, para ver la barra. */
     var stuck = false
+    /** Tarda en dar cada miniatura, para ver el reconocimiento a medias. */
+    var slow = 0L
     override fun list() = flow { if (stuck) { emit(Batch(all.take(20), 20, 48)); kotlinx.coroutines.awaitCancellation() } else emit(Batch(all, all.size, all.size)) }
-    override suspend fun thumb(shot: Shot): Mini {
+    override suspend fun thumb(shot: Shot, priority: Lane.Priority): Mini {
+        if (priority == Lane.Priority.IDLE) kotlinx.coroutines.delay(slow)
         val o = BitmapFactory.Options().apply { inSampleSize = 8 }
         return Mini(ByteArrayOutputStream().also { BitmapFactory.decodeFile(cover(File(dir, shot.name)).path, o).compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray())
     }
@@ -57,16 +62,18 @@ class GalleryShotsTest {
     private val out = System.getenv("SHOTS")
     private val card = System.getenv("CARD")
 
-    private fun shoot(name: String, dark: Boolean = false, link: Link = Link.USB, stuck: Boolean = false, before: (Hub, List<Shot>) -> Unit = { _, _ -> }, ui: @Composable (Hub) -> Unit) {
+    private fun shoot(name: String, dark: Boolean = false, link: Link = Link.USB, stuck: Boolean = false, card: String? = this.card, smart: Boolean = false, slow: Long = 0, until: (Hub) -> Boolean = { true }, before: (Hub, List<Shot>) -> Unit = { _, _ -> }, ui: @Composable (Hub) -> Unit) {
         assumeTrue(out != null && card != null)
+        if (smart) org.robolectric.shadows.ShadowBuild.setSupportedAbis(arrayOf("arm64-v8a"))
         val hub = Hub(RuntimeEnvironment.getApplication())
         val src = FolderSource(File(card!!), link)
-        src.stuck = stuck
+        src.stuck = stuck; src.slow = slow
         hub.begin(src)
         fun spin(n: Int) = repeat(n) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(25); rule.mainClock.advanceTimeBy(40) }
         rule.mainClock.autoAdvance = false
         spin(25)
         src.all.filterIndexed { i, _ -> i % 9 == 3 }.forEach { hub.markSaved(it, "content://x/${it.handle}") }
+        if (smart) { var n = 0; while (n++ < 900 && !until(hub)) spin(1) }
         before(hub, src.all)
         rule.setContent { AlphaTheme(dark) { ui(hub) } }
         spin(70)
@@ -82,6 +89,36 @@ class GalleryShotsTest {
     @Test fun eligiendo() = GalleryState().let { st -> shoot("g_pick", true, before = { _, l -> st.picked = l.slice(2..8).map { it.key }.toSet() }) { G(it, st) } }
     @Test fun carpetas() = GalleryState().with(Query(group = Group.DAY)).let { st -> shoot("g_days") { G(it, st) } }
     @Test fun objetivos() = GalleryState().with(Query(group = Group.LENS)).let { st -> shoot("g_lens", true) { G(it, st) } }
-    @Test fun visor() = GalleryState().let { st -> shoot("g_view", true, before = { _, l -> st.visible = l.filter { it.kind == Kind.JPEG } }) { ViewerScreen(it, st, 5, {}, {}, {}) } }
+    @Test fun visor() = GalleryState().let { st -> shoot("g_view", true, before = { _, l -> st.visible = l.filter { it.kind == Kind.JPEG } }) { ViewerScreen(it, st, 5, {}, {}, {}) {} } }
     @Test fun leyendo() = GalleryState().let { st -> shoot("g_read", true, Link.WIFI, stuck = true) { G(it, st) } }
+
+    // Con una sesión reconocida de verdad (CARDIA=carpeta).
+    private val session = System.getenv("CARDIA")
+    private fun seen(h: Hub) = h.shots.value.isNotEmpty() && h.shots.value.all { it.key in h.curator.glances.value } && h.curator.looking.value == null && h.curator.comparing.value == null && h.curator.glances.value.any { it.value.crisp != null }
+    private fun smart(name: String, st: GalleryState, dark: Boolean = false, slow: Long = 0, until: (Hub) -> Boolean = ::seen, before: (Hub, List<Shot>) -> Unit = { _, _ -> }, ui: @Composable (Hub) -> Unit = { G(it, st) }) {
+        assumeTrue(session != null); shoot(name, dark, card = session, smart = true, slow = slow, until = until, before = before, ui = ui)
+    }
+    @Test fun porTema() = smart("ia_tema", GalleryState().with(Query(group = Group.SUBJECT)), true)
+    @Test fun porTemaClaro() = smart("ia_tema_es", GalleryState().with(Query(group = Group.SUBJECT)), before = { _, _ -> speak(Tongue.SPANISH) })
+    @Test fun casiIguales() = smart("ia_series_es", GalleryState().with(Query(group = Group.ALIKE)), true, before = { _, _ -> speak(Tongue.SPANISH) })
+    @Test fun unaSerie() = GalleryState().with(Query(group = Group.ALIKE)).let { st -> smart("ia_serie", st, before = { h, _ -> st.folder = folders(h.shots.value, emptyMap(), Group.ALIKE, glances = h.curator.glances.value).maxByOrNull { it.shots.size }!!.id }) }
+    @Test fun parecidas() = GalleryState().let { st -> smart("ia_like", st, true, before = { h, _ -> val g = h.curator.glances.value; st.query = Query(like = h.shots.value.first { g[it.key]?.subject == Subject.LANDSCAPE }.key) }) }
+    @Test fun visorConParecidas() = GalleryState().let { st -> smart("ia_visor", st, true, before = { _, l -> st.visible = l.filter { it.kind == Kind.JPEG } }) { ViewerScreen(it, st, 5, {}, {}, {}) {} } }
+    @Test fun aMedias() = smart("ia_medias", GalleryState().with(Query(group = Group.SUBJECT)), true, slow = 260, until = { (it.curator.looking.value?.done ?: 0) > 18 })
+    @Test fun filtroPorTema() { smart("ia_filtro_es", GalleryState(), true, before = { _, _ -> speak(Tongue.SPANISH) }) { h -> androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(tones.surface)) { FilterSheet(Query(subjects = setOf(Subject.CITY)), h.shots.value, h.metas.value, null, true, h.curator.glances.value) {} } } }
+
+    /** En cada ráfaga solo hay una nítida: cuál, lo dice CARDIA_verdad.txt. */
+    @Test fun eligeLaNitidaDeCadaRafaga() {
+        assumeTrue(session != null)
+        org.robolectric.shadows.ShadowBuild.setSupportedAbis(arrayOf("arm64-v8a"))
+        val hub = Hub(RuntimeEnvironment.getApplication()); hub.begin(FolderSource(File(session!!)))
+        val truth = File(session + "_verdad.txt").readLines().map { it.split(' ') }.associate { it.drop(1).toSet() to it[0] }
+        fun now() = folders(hub.shots.value, emptyMap(), Group.ALIKE, glances = hub.curator.glances.value)
+        val until = System.currentTimeMillis() + 60_000
+        while (System.currentTimeMillis() < until && (hub.shots.value.isEmpty() || hub.curator.looking.value != null || now().isEmpty() || now().any { it.best.isEmpty() })) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(20) }
+        val got = now().associate { f -> f.shots.mapTo(HashSet<String>()) { it.name.substringBefore('.') } to f.best.mapTo(HashSet()) { it.substringBefore('.').uppercase() }.singleOrNull() }
+        println("Series: ${got.entries.joinToString { (k, v) -> "${k.size} fotos, ${if (truth[k] == v) "bien" else "MAL $k $v ${truth[k]}"}" }}")
+        org.junit.Assert.assertEquals(truth, got)
+        hub.disconnect()
+    }
 }

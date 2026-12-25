@@ -22,6 +22,7 @@ import app.alphareimagined.core.Lane
 import app.alphareimagined.core.Meta
 import app.alphareimagined.core.Shot
 import app.alphareimagined.core.Sink
+import app.alphareimagined.core.crispness
 import java.io.DataInputStream
 import java.io.File
 import java.io.RandomAccessFile
@@ -44,17 +45,20 @@ class Images(context: Context, private val source: () -> CameraSource?, private 
     fun peekMemory(shot: Shot): Bitmap? = memory["s:${shot.key}"] ?: memory["t:${shot.key}"]
 
     /** La miniatura que da la cámara: pequeña pero inmediata. */
-    suspend fun thumb(shot: Shot): Bitmap? = withContext(Dispatchers.IO) {
+    suspend fun thumb(shot: Shot, priority: Lane.Priority = Lane.Priority.BROWSE): Bitmap? = withContext(Dispatchers.IO) {
         peekMemory(shot)?.let { return@withContext it }
         val f = File(small, hash(shot.key))
         // El primer byte es el giro; detrás va la miniatura tal cual.
         val old = if (f.exists()) f.readBytes() else null
-        val raw = old ?: source()?.thumb(shot)?.let { byteArrayOf(it.turn.toByte()) + it.bytes } ?: return@withContext null
+        val raw = old ?: source()?.thumb(shot, priority)?.let { byteArrayOf(it.turn.toByte()) + it.bytes } ?: return@withContext null
         // Solo se guarda lo que se puede ver.
         val b = if (raw.size > 1) BitmapFactory.decodeByteArray(raw, 1, raw.size - 1) else null
         if (b == null) { f.delete(); return@withContext null }
         if (old == null) keep(f) { it.write(raw) }
-        upright(trimBars(b, shot), raw[0].toInt()).also { memory.put("t:${shot.key}", it) }
+        upright(trimBars(b, shot), raw[0].toInt()).also {
+            // Lo que se mira de fondo no echa de la memoria lo que hay en pantalla.
+            if (priority != Lane.Priority.IDLE) memory.put("t:${shot.key}", it)
+        }
     }
 
     /** Versión nítida para la rejilla. Solo con cable, donde podemos leer trozos sueltos. */
@@ -77,16 +81,16 @@ class Images(context: Context, private val source: () -> CameraSource?, private 
     @Volatile private var proven = -1
 
     /** La vista previa de 1616 px que Sony incrusta en cada JPG y ARW. */
-    private suspend fun embedded(shot: Shot, target: Int): Bitmap? {
+    private suspend fun embedded(shot: Shot, target: Int, priority: Lane.Priority = Lane.Priority.BROWSE): Bitmap? {
         val s = source()?.takeIf { shot.kind != Kind.VIDEO } ?: return null
         while (s.canPeek) {
             val grain = s.grain
-            val head = s.peek(shot, 0, minOf(HEAD.toLong(), shot.size).toInt()) ?: return null
+            val head = s.peek(shot, 0, minOf(HEAD.toLong(), shot.size).toInt(), priority) ?: return null
             val info = Exif.parse(head) ?: return null
             learn(shot, info.meta)
             val p = info.preview ?: return null
             val jpg = if (p.offset + p.size <= head.size) head.copyOfRange(p.offset.toInt(), p.offset.toInt() + p.size)
-            else s.peek(shot, p.offset, p.size) ?: return null
+            else s.peek(shot, p.offset, p.size, priority) ?: return null
             val b = decode(jpg, target, info.meta.orientation)
             // Solo vale si se ve hasta la última fila.
             if (b != null) { proven = grain; return b }
@@ -96,6 +100,17 @@ class Images(context: Context, private val source: () -> CameraSource?, private 
             if (proven == grain || !s.doubt(grain)) return null
         }
         return null
+    }
+
+    /** Cómo de nítida es, medido en la vista previa grande. null si la cámara no la da. */
+    suspend fun crisp(shot: Shot): Float? = withContext(Dispatchers.IO) {
+        val b = embedded(shot, 1620, Lane.Priority.IDLE) ?: return@withContext null
+        val row = IntArray(b.width); val gray = ByteArray(b.width * b.height)
+        for (y in 0 until b.height) {
+            b.getPixels(row, 0, b.width, 0, y, b.width, 1)
+            for (x in row.indices) { val c = row[x]; gray[y * b.width + x] = ((c shr 16 and 255) * 77 + (c shr 8 and 255) * 150 + (c and 255) * 29 shr 8).toByte() }
+        }
+        crispness(gray, b.width, b.height)
     }
 
     fun hasFull(shot: Shot): File? = File(full, hash(shot.key)).takeIf { it.exists() && (shot.size <= 0 || it.length() == shot.size) }

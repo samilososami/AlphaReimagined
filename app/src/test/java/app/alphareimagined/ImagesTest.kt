@@ -45,7 +45,7 @@ class ImagesTest {
     private class Fake(val mini: Mini?, val file: ByteArray = ByteArray(0), override val canPeek: Boolean = false) : CameraSource {
         override val link = Link.USB; override val model = "x"; override val alive = MutableStateFlow(true)
         override fun list() = emptyFlow<Batch>()
-        override suspend fun thumb(shot: Shot) = mini
+        override suspend fun thumb(shot: Shot, priority: Lane.Priority) = mini
         override suspend fun peek(shot: Shot, offset: Long, size: Int, priority: Lane.Priority) = file.copyOfRange(offset.toInt(), offset.toInt() + size)
         override suspend fun fetch(shot: Shot, sink: Sink, priority: Lane.Priority) {}
         override suspend fun ping() {}

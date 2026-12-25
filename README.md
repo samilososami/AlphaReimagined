@@ -59,6 +59,23 @@ incompletas figuran como no descargadas y se sustituyen al bajarlas otra vez.
 Un anillo en Ajustes elige la calidad de los JPG. En «Original» se guarda el archivo de la cámara byte a byte. En los
 demás niveles se comprime después de comprobarlo, conservando el EXIF. RAW y vídeo no se tocan nunca.
 
+## Reconocimiento de fotos
+
+La app mira las fotos de la tarjeta dentro del móvil: las agrupa por tema, junta las que son casi iguales, marca la más
+nítida de cada serie y encuentra parecidas a una dada. No usa la red y no sale nada del teléfono. Se apaga en Ajustes.
+
+- **Modelo.** La mitad visual de [SigLIP 2](https://huggingface.co/google/siglip2-base-patch32-256), de Google, comprimida
+  a 4 bits: 58 MB dentro del APK, ejecutados con ONNX Runtime. `tools/vision.py` lo descarga, lo comprime y calcula las
+  frases que describen cada tema. Si cambian las frases o el modelo, basta con volver a ejecutarlo.
+- **Le basta la miniatura.** De cada foto se guarda una huella de 768 números. Se calcula con la miniatura de 160 px que
+  da la cámara, una sola vez, y sirve igual por cable que por Wi-Fi.
+- **Acierto.** Con 200 fotos etiquetadas a mano, vistas en miniatura, agrupa 175 y acierta en el 94 %. Las dudosas van a
+  «Sin tema claro».
+- **Series.** Tomas seguidas de la misma escena. La nitidez se mide en la vista previa grande, y solo en ellas. No mira
+  caras ni ojos cerrados: la más nítida no siempre es la mejor.
+- Trabaja cuando la conexión está libre y se detiene durante las descargas, con el ahorro de batería o con el móvil
+  caliente. Necesita un móvil de 64 bits.
+
 ## Conexión
 
 El icono de arriba a la derecha dice si la cámara está conectada y por dónde. Al tocarlo se abre su ficha, con
@@ -73,6 +90,7 @@ la cámara se acerca con el zoom y busca sola la exposición: una pantalla quema
 - `core/` protocolos, EXIF, cola de prioridades, filtros. Kotlin puro, con tests.
 - `core/Albums.kt` álbumes, recuento por días y rachas.
 - `core/Inspector.kt` examen de cada archivo mientras pasa. `core/Aim.kt` luz y zoom del escáner.
+- `core/Glance.kt` temas, series, parecidas y nitidez. `data/Eye.kt` el modelo. `Curator.kt` quien va mirando.
 - `core/Words.kt` todos los textos, en inglés y en español. Tono neutro, nunca en primera persona.
 - `cpp/usbfs.c` lecturas USB con su código de error, desbloqueo de extremos y reinicio del puerto: la API de Java no llega.
 - `link/` USB, Wi-Fi, y lectura de los QR y etiquetas NFC de la cámara.
@@ -126,3 +144,8 @@ Archivo, de Omnibus-Type, con licencia SIL Open Font License 1.1 (`licenses/Arch
 ## Lector de códigos
 
 [zxing-cpp](https://github.com/zxing-cpp/zxing-cpp) y ZXing, con licencia Apache 2.0.
+
+## Modelo de visión
+
+SigLIP 2, de Google, con licencia Apache 2.0, modificado: solo la parte visual y a 4 bits. ONNX Runtime, de Microsoft, con
+licencia MIT. Las licencias completas están en `licenses/`.

@@ -85,7 +85,10 @@ fun Root(hub: Hub, r: Router, nfc: NfcState, askNotify: () -> Unit, openWifi: ()
                 gallery.query = gallery.query.copy(days = days); gallery.folder = null; calendar.picked = emptySet(); r.back()
             }, ::download) { r.open(Screen.Transfer) }
             Screen.Albums -> AlbumsScreen(hub, r::back, show)
-            is Screen.Viewer -> ViewerScreen(hub, gallery, s.index, r::back, { download(listOf(it)) }, show)
+            is Screen.Viewer -> ViewerScreen(hub, gallery, s.index, r::back, { download(listOf(it)) }, show) { shot ->
+                // En toda la tarjeta, no solo en lo que se estaba viendo.
+                gallery.findLike(shot.key); r.back()
+            }
             Screen.Transfer -> { val leave = { if (r.top == Screen.Transfer) r.back() }; TransferScreen(hub, leave, leave) { show(if (it.size == 1) it.first() else null) } }
             Screen.Settings -> SettingsScreen(hub, r::back)
         }
