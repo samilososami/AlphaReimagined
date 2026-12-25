@@ -31,9 +31,10 @@ def click(name, length, peak, modes, noise, seed):
     k = peak / max(map(abs, s))
     with wave.open(str(OUT / f"{name}.wav"), "wb") as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(RATE)
-        w.writeframes(b"".join(struct.pack("<h", round(32767 * k * v)) for v in s))
+        # Detrás, silencio: hay móviles que no llegan a reproducir un sonido de pocos milisegundos.
+        w.writeframes(b"".join(struct.pack("<h", round(32767 * k * v)) for v in s) + bytes(2 * max(0, int(RATE * .25) - n)))
 
 
 OUT.mkdir(exist_ok=True)
-click("notch", .045, .42, [(1750, .8, .0045), (3150, 1.0, .0032), (5200, .45, .0018), (320, .35, .006)], 1.3, 7)
-click("tick", .022, .13, [(3400, 1.0, .0016), (5900, .6, .0011)], .9, 3)
+click("notch", .070, .85, [(1750, .8, .0080), (3150, 1.0, .0055), (5200, .45, .0030), (320, .35, .010)], 1.3, 7)
+click("tick", .035, .34, [(3400, 1.0, .0030), (5900, .6, .0020)], .9, 3)
