@@ -122,16 +122,18 @@ class GalleryState {
     private class Place(val query: Query, val folder: String?, val item: Int, val offset: Int)
     /** Dónde se estaba antes de buscar parecidas. */
     private var before: Place? = null
+    /** Punto al que ir en cuanto llegue la lista de la consulta actual. */
+    internal var goal by mutableStateOf<Pair<Int, Int>?>(null)
 
     fun findLike(key: String) {
         if (query.like == null) before = Place(query, folder, grid.firstVisibleItemIndex, grid.firstVisibleItemScrollOffset)
-        query = Query(like = key); folder = null; grid.requestScrollToItem(0)
+        query = Query(like = key); folder = null; goal = 0 to 0
     }
     /** Vuelve a lo que se estaba viendo, en el mismo punto. */
     fun leaveLike() {
         val b = before; before = null
         query = b?.query ?: query.copy(like = null); folder = b?.folder
-        if (b != null) grid.requestScrollToItem(b.item, b.offset)
+        if (b != null) goal = b.item to b.offset
     }
 }
 
@@ -159,7 +161,11 @@ fun GalleryScreen(hub: Hub, st: GalleryState, back: () -> Unit, view: (Int) -> U
     var editing by remember { mutableStateOf<Album?>(null) }
     val q = st.query
 
-    val list by produceState(emptyList<Shot>(), shots, metas, saved, q, if (q.subjects.isNotEmpty() || q.like != null) glances else null) { value = withContext(Dispatchers.Default) { select(shots, metas, saved.keys, q, glances.orEmpty()) } }
+    // La lista va siempre con la consulta de la que ha salido: al cambiar de una a otra, durante un instante se sigue
+    // viendo la anterior, y hay que tratarla como lo que es.
+    val found by produceState(Query() to emptyList<Shot>(), shots, metas, saved, q, if (q.subjects.isNotEmpty() || q.like != null) glances else null) { value = withContext(Dispatchers.Default) { q to select(shots, metas, saved.keys, q, glances.orEmpty()) } }
+    val (asked, list) = found
+    LaunchedEffect(found, st.goal) { st.goal?.takeIf { asked == st.query && list.isNotEmpty() }?.let { (item, offset) -> st.goal = null; st.grid.scrollToItem(item, offset) } }
     val shelf by produceState(Group.NONE to emptyList<Folder>(), list, metas, q.group, shelves, if (q.group in SMART) glances else null) { value = withContext(Dispatchers.Default) { q.group to folders(list, metas, q.group, shelves, glances.orEmpty()) } }
     val dirs = if (shelf.first == q.group) shelf.second else emptyList()
     val open = dirs.firstOrNull { it.id == st.folder }
@@ -222,7 +228,7 @@ fun GalleryScreen(hub: Hub, st: GalleryState, back: () -> Unit, view: (Int) -> U
                     list.isEmpty() -> Empty(reading, shots.isEmpty(), usb, trouble, hub::rescan) { st.query = Query(group = q.group, sort = q.sort, ascending = q.ascending) }
                     q.group == Group.ALIKE && dirs.isEmpty() -> if (shelf.first == q.group) NoSeries(looking != null)
                     q.group != Group.NONE && open == null -> FolderGrid(hub, dirs, sharp, saved, { id -> if (q.group == Group.SUBJECT) Subject.entries.firstOrNull { it.name == id }?.let(::iconOf) else null }, if (q.group == Group.ALBUM) { id -> shelves.albums.firstOrNull { "${it.id}" == id }?.let { a -> { editing = a } } } else { _ -> null }) { st.folder = it }
-                    else -> ShotGrid(hub, showing, st, saved, open?.best.orEmpty(), sharp, settings.columns, q.sort == Sort.DATE && q.group != Group.DAY && q.group != Group.ALIKE && q.like == null,
+                    else -> ShotGrid(hub, showing, st, saved, open?.best.orEmpty(), sharp, settings.columns, asked.sort == Sort.DATE && asked.like == null && q.group != Group.DAY && q.group != Group.ALIKE,
                         { hub.prefs.update { s -> s.copy(columns = it) } }, { view(it) })
                 }
             }
@@ -461,7 +467,7 @@ private fun ShotGrid(
             },
             st.grid, PaddingValues(start = 3.dp, end = 3.dp, bottom = 190.dp), verticalArrangement = Arrangement.spacedBy(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            items(cells, { if (it is Cell.Day) "d" + it.shots.first().day else (it as Cell.Photo).shot.key }, { if (it is Cell.Day) GridItemSpan(maxLineSpan) else GridItemSpan(1) }, { it is Cell.Day }) { c ->
+            items(cells, { if (it is Cell.Day) "d" + it.shots.first().key else (it as Cell.Photo).shot.key }, { if (it is Cell.Day) GridItemSpan(maxLineSpan) else GridItemSpan(1) }, { it is Cell.Day }) { c ->
                 when (c) {
                     is Cell.Day -> DayHeader(c, st)
                     is Cell.Photo -> Thumb(hub, c.shot, sharp, c.shot.key in st.picked, st.picked.isNotEmpty(), c.shot.key in saved, if (c.shot.key !in best) 0 else if (columns <= 3) 2 else 1, Modifier.animateItem()) {
