@@ -17,14 +17,3 @@ if job=='tile_usb':
 if job=='tile_wifi':
     camera(M); studio(True); bpy.ops.mesh.primitive_plane_add(size=1,location=(1.45,1.3+.36,3.0),rotation=(math.pi/2,0,math.pi)); o=bpy.context.object; o.scale=(7.5,4.95,1); o.data.materials.append(emis('q',sys.argv[3],1.6))
     shoot((-20,34,13),(.4,0,2.9),lens=118,res=(1000,900),samples=96,out=p('tile_wifi.png'))
-if job=='icon':
-    c=bpy.data.curves.new('k','CURVE'); c.dimensions='3D'; c.bevel_depth=.52; c.bevel_resolution=16; c.resolution_u=60; c.use_fill_caps=True; sp=c.splines.new('BEZIER'); sp.bezier_points.add(4)
-    pts=[((3.25,0,2.55),(3.6,0,3.3),(2.75,0,1.5)),((-1.0,0,-2.25),(1.05,0,-2.25),(-2.35,0,-2.25)),((-3.35,0,0),(-3.35,0,-1.3),(-3.35,0,1.3)),((-1.0,-.35,2.25),(-2.35,-.15,2.25),(1.05,-.8,2.25)),((3.25,-.6,-2.55),(2.75,-.85,-1.5),(3.6,-.4,-3.3))]
-    for b,(co,h1,h2) in zip(sp.bezier_points,pts): b.co=co; b.handle_left=h1; b.handle_right=h2
-    root=bpy.data.objects.new('R',None); bpy.context.collection.objects.link(root); root.location=(0,0,3)
-    o=bpy.data.objects.new('k',c); bpy.context.collection.objects.link(o); c.materials.append(M['orub']); o.parent=root
-    L=(-1.02,.55,0)
-    lathe('r',[(1.2,0),(1.62,0),(1.66,.04),(1.66,.7),(1.60,.78),(1.42,.78),(1.22,.50),(1.2,0)],M['body'],L,parent=root); lathe('r2',[(1.60,.74),(1.63,.74),(1.63,.80),(1.52,.80),(1.52,.74)],M['steel'],L,parent=root)
-    for r,d in ((1.24,.42),(1.08,.30),(.9,.18)): lathe('s',[(r+.15,d),(r,d),(r-.03,d-.02),(r-.03,d-.12)],M['dsteel' if r==1.08 else 'blk'],L,parent=root)
-    lathe('g2',[(a,b+.10) for a,b in dome(.88,.34)],M['glass2'],L,parent=root); lathe('g1',[(0,.44),(1.25,.44)]+[(a,b+.47) for a,b in dome(1.25,.32)],M['glass'],L,parent=root)
-    studio(); shoot((0,-60,3),(0,0,3),ortho=13.2,res=(1024,1024),samples=64,out=p('icon.png'))

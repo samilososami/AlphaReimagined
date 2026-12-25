@@ -42,7 +42,7 @@ class PtpUsbTransport(private val pipe: UsbPipe) : PtpTransport {
     private var end = 0
     private var short = false
 
-    override fun transact(op: Int, tid: Int, params: IntArray, sink: Sink): Int {
+    override fun transact(op: Int, tid: Int, params: IntArray, sink: Sink): Reply {
         val n = HEADER + params.size * 4
         val c = ByteBuffer.allocate(n).order(ByteOrder.LITTLE_ENDIAN)
             .putInt(n).putShort(COMMAND).putShort(op.toShort()).putInt(tid)
@@ -70,9 +70,10 @@ class PtpUsbTransport(private val pipe: UsbPipe) : PtpTransport {
                     known(len - HEADER, if (stale) NullSink else sink)
                 }
                 RESPONSE -> {
-                    var left = (len - HEADER).toInt()
-                    while (left > 0) { if (pos == end) fill(); val k = minOf(left, end - pos); pos += k; left -= k }
-                    if (!stale) return code
+                    val extra = java.io.ByteArrayOutputStream()
+                    known(len - HEADER, object : Sink { override fun write(buf: ByteArray, off: Int, len: Int) = extra.write(buf, off, len) })
+                    val b = ByteBuffer.wrap(extra.toByteArray()).order(ByteOrder.LITTLE_ENDIAN)
+                    if (!stale) return Reply(code, IntArray(b.remaining() / 4) { b.int })
                 }
                 else -> { Trace.add("PTP over USB: unknown container $type"); throw Told(say.badReply) }
             }

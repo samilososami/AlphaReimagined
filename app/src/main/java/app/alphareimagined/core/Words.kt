@@ -26,6 +26,36 @@ interface Words {
     val back: String
     val settings: String
     val cancel: String
+    val farewell: String
+    val savedCameras: String
+    val manualShort: String
+    val nfcShort: String
+    val qrShort: String
+    val howNfc: String
+    val howQr: String
+    val auto: String
+    val exposure: String
+    val aimNearHint: String
+    val aimNear: String
+    fun madeAnd(who: String): String
+    val madeBy: String
+    val love: String
+    val madeWith: String
+    fun allCopiedAt(q: Int): String
+    val original: String
+    val compressionCrop: String
+    fun lastPhotoAt(from: String, to: String): String
+    fun lastPhoto(size: String): String
+    fun compressionOn(q: Int): String
+    val compressionOff: String
+    val compression: String
+    val remove: String
+    val removeCameraNote: String
+    fun removeCamera(model: String): String
+    val forgetYes: String
+    val forgetSure: String
+    val delete: String
+    fun deleteAlbumSure(name: String): String
     val close: String
     val retry: String
     val reconnect: String
@@ -230,7 +260,6 @@ interface Words {
     val renameAlbum: String
     val albumTaken: String
     val deleteAlbum: String
-    val deleteAlbumSure: String
     val deleteAlbumNote: String
     val albumDaysNote: String
     val albumShotsNote: String
@@ -273,7 +302,6 @@ interface Words {
     val matchGallery: String
     val matchGalleryNote: String
     val forget: String
-    val forgetSure: String
     val forgetSureNote: String
     fun forgetNote(files: String): String
     val connection: String
@@ -341,6 +369,8 @@ interface Words {
     val lostCamera: String
     val unknownError: String
     fun incomplete(name: String): String
+    val incompleteFile: String
+    fun brokenCopies(n: Int): String
     fun galleryRefused(name: String): String
     fun cannotWrite(name: String): String
     val cannotWriteFolder: String
@@ -358,6 +388,36 @@ object English : Words {
     override val back = "Back"
     override val settings = "Settings"
     override val cancel = "Cancel"
+    override val farewell = "Camera disconnected"
+    override val savedCameras = "Saved cameras"
+    override val manualShort = "Choose the camera's network in the phone's Wi-Fi settings. The app connects automatically."
+    override val nfcShort = "Touch the camera's N mark with the back of the phone."
+    override val qrShort = "The camera shows it in its network menu."
+    override val howNfc = "How it works"
+    override val howQr = "How to show the code"
+    override val auto = "Auto"
+    override val exposure = "Exposure"
+    override val aimNearHint = "Move closer until it fills the frame."
+    override val aimNear = "QR code detected"
+    override fun madeAnd(who: String) = "and $who"
+    override val madeBy = "by"
+    override val love = "love"
+    override val madeWith = "Made with"
+    override fun allCopiedAt(q: Int) = "All files copied and verified. JPG photos saved at quality $q."
+    override val original = "Original"
+    override val compressionCrop = "Detail of the last photo at this level"
+    override fun lastPhotoAt(from: String, to: String) = "Last photo: $from, about $to at this level"
+    override fun lastPhoto(size: String) = "Last photo: $size"
+    override fun compressionOn(q: Int) = "Quality $q. RAW and video always stay original."
+    override val compressionOff = "Original quality. Files are saved exactly as the camera recorded them."
+    override val compression = "JPG compression"
+    override val remove = "Remove"
+    override val removeCameraNote = "The app deletes its network name and password. To connect again by Wi-Fi, scan the camera's QR code."
+    override fun removeCamera(model: String) = "Remove $model?"
+    override val forgetYes = "Clear"
+    override val forgetSure = "Clear download history?"
+    override val delete = "Delete"
+    override fun deleteAlbumSure(name: String) = "Delete $name?"
     override val close = "Close"
     override val retry = "Try again"
     override val reconnect = "Reconnect"
@@ -552,7 +612,6 @@ object English : Words {
     override val renameAlbum = "Edit album"
     override val albumTaken = "Another album already uses this name."
     override val deleteAlbum = "Delete album"
-    override val deleteAlbumSure = "Tap again to delete"
     override val deleteAlbumNote = "Photos are kept and return to the main folder."
     override val albumDaysNote = "Includes every photo from the selected days, also those taken later. Each album is a folder inside Alpha Reimagined on the phone."
     override val albumShotsNote = "Each album is a folder inside Alpha Reimagined on the phone. Photos already downloaded are moved to it."
@@ -593,7 +652,6 @@ object English : Words {
     override val matchGallery = "Match existing photos"
     override val matchGalleryNote = "Compares the card with the whole gallery by name and size. Requires permission to read photos."
     override val forget = "Clear download history"
-    override val forgetSure = "Tap again to confirm"
     override val forgetSureNote = "Photos are kept. Only the history is cleared."
     override fun forgetNote(files: String) = "$files in history"
     override val connection = "Connection"
@@ -660,6 +718,8 @@ object English : Words {
     override val lostCamera = "The connection to the camera was lost."
     override val unknownError = "Unknown error"
     override fun incomplete(name: String) = "$name was received incomplete"
+    override val incompleteFile = "The camera sent the file incomplete"
+    override fun brokenCopies(n: Int) = if (n == 1) "1 saved photo is incomplete. It is marked as not downloaded; downloading it again replaces the copy." else "$n saved photos are incomplete. They are marked as not downloaded; downloading them again replaces the copies."
     override fun galleryRefused(name: String) = "The gallery did not accept $name"
     override fun cannotWrite(name: String) = "$name could not be written"
     override val cannotWriteFolder = "The selected folder does not allow new files"
@@ -671,6 +731,36 @@ object Spanish : Words {
     override val back = "Atrás"
     override val settings = "Ajustes"
     override val cancel = "Cancelar"
+    override val farewell = "Cámara desconectada"
+    override val savedCameras = "Cámaras guardadas"
+    override val manualShort = "Elige la red de la cámara en los ajustes de Wi-Fi del móvil. La app se conecta automáticamente."
+    override val nfcShort = "Toca la marca N de la cámara con la parte trasera del móvil."
+    override val qrShort = "La cámara lo muestra en su menú de red."
+    override val howNfc = "Cómo funciona"
+    override val howQr = "Cómo mostrar el código"
+    override val auto = "Auto"
+    override val exposure = "Exposición"
+    override val aimNearHint = "Acerca el móvil hasta que llene el recuadro."
+    override val aimNear = "Código QR detectado"
+    override fun madeAnd(who: String) = "y $who"
+    override val madeBy = "por"
+    override val love = "amor"
+    override val madeWith = "Hecho con"
+    override fun allCopiedAt(q: Int) = "Todos los archivos copiados y comprobados. Los JPG se han guardado con calidad $q."
+    override val original = "Original"
+    override val compressionCrop = "Detalle de la última foto con este nivel"
+    override fun lastPhotoAt(from: String, to: String) = "Última foto: $from, unos $to con este nivel"
+    override fun lastPhoto(size: String) = "Última foto: $size"
+    override fun compressionOn(q: Int) = "Calidad $q. RAW y vídeo se conservan siempre originales."
+    override val compressionOff = "Calidad original. Los archivos se guardan tal como los grabó la cámara."
+    override val compression = "Compresión de los JPG"
+    override val remove = "Eliminar"
+    override val removeCameraNote = "La app borra el nombre y la contraseña de su red. Para volver a conectar por Wi-Fi hay que escanear el código QR de la cámara."
+    override fun removeCamera(model: String) = "Eliminar $model"
+    override val forgetYes = "Borrar"
+    override val forgetSure = "Borrar el historial de descargas"
+    override val delete = "Eliminar"
+    override fun deleteAlbumSure(name: String) = "Eliminar $name"
     override val close = "Cerrar"
     override val retry = "Reintentar"
     override val reconnect = "Reconectar"
@@ -865,7 +955,6 @@ object Spanish : Words {
     override val renameAlbum = "Editar álbum"
     override val albumTaken = "Ya hay otro álbum con ese nombre."
     override val deleteAlbum = "Eliminar álbum"
-    override val deleteAlbumSure = "Toca de nuevo para eliminar"
     override val deleteAlbumNote = "Las fotos se conservan y vuelven a la carpeta principal."
     override val albumDaysNote = "Incluye todas las fotos de los días seleccionados, también las que se hagan después. Cada álbum es una carpeta dentro de Alpha Reimagined en el móvil."
     override val albumShotsNote = "Cada álbum es una carpeta dentro de Alpha Reimagined en el móvil. Las fotos ya descargadas se mueven a ella."
@@ -906,7 +995,6 @@ object Spanish : Words {
     override val matchGallery = "Reconocer fotos existentes"
     override val matchGalleryNote = "Compara la tarjeta con toda la galería por nombre y tamaño. Requiere permiso para leer las fotos."
     override val forget = "Borrar historial de descargas"
-    override val forgetSure = "Toca de nuevo para confirmar"
     override val forgetSureNote = "Las fotos se conservan. Solo se borra el historial."
     override fun forgetNote(files: String) = "$files en el historial"
     override val connection = "Conexión"
@@ -973,6 +1061,8 @@ object Spanish : Words {
     override val lostCamera = "Se perdió la conexión con la cámara."
     override val unknownError = "Error desconocido"
     override fun incomplete(name: String) = "$name se recibió incompleto"
+    override val incompleteFile = "La cámara ha enviado el archivo incompleto"
+    override fun brokenCopies(n: Int) = if (n == 1) "1 foto guardada está incompleta. Figura como no descargada; al descargarla de nuevo se sustituye la copia." else "$n fotos guardadas están incompletas. Figuran como no descargadas; al descargarlas de nuevo se sustituyen las copias."
     override fun galleryRefused(name: String) = "La galería no aceptó $name"
     override fun cannotWrite(name: String) = "No se pudo escribir $name"
     override val cannotWriteFolder = "La carpeta seleccionada no admite archivos nuevos"

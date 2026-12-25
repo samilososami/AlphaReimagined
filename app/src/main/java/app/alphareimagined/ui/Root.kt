@@ -67,7 +67,7 @@ fun Root(hub: Hub, r: Router, nfc: NfcState, askNotify: () -> Unit, openWifi: ()
     fun download(l: List<Shot>) { askNotify(); hub.transfers.start(l); r.open(Screen.Transfer) }
     BackHandler(r.top != Screen.Home) { r.back() }
     var linking by remember { mutableStateOf(false) }
-    if (linking) ConnectionSheet(hub, { linking = false }, r::open) { gallery.folder = null; gallery.picked = emptySet(); calendar.picked = emptySet(); r.reset() }
+    if (linking) ConnectionSheet(hub, { linking = false }, r::open) { by -> gallery.folder = null; gallery.picked = emptySet(); calendar.picked = emptySet(); by?.let(hero::farewell); r.reset() }
     CompositionLocalProvider(LocalConnection provides { linking = true }) { AnimatedContent(
         r.top, Modifier.fillMaxSize().background(tones.bg), label = "nav",
         // Portada y conexiones son un mismo plató: ahí se mueve la cámara, no la pantalla.

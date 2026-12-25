@@ -22,6 +22,15 @@ interface CameraSource : Closeable {
     val model: String
     /** true si puede leer trozos sueltos de un archivo: da metadatos y vistas nítidas al momento. */
     val canPeek: Boolean
+    /** Tamaño de bloque con el que se leen los trozos sueltos. */
+    val grain: Int get() = 0
+    /**
+     * Lo leído a trozos con bloques de [grain] ha llegado mal. true si queda otra manera de intentarlo; si no,
+     * a partir de ahora los archivos se piden enteros y [canPeek] pasa a false.
+     */
+    fun doubt(grain: Int): Boolean = false
+    /** Un archivo descargado a trozos ha llegado mal: a partir de ahora, enteros. */
+    fun distrust() {}
     val alive: StateFlow<Boolean>
     /** Aviso para el usuario sobre lo que esta cámara no permite. */
     val limit: String? get() = null
@@ -46,10 +55,24 @@ class PtpSource private constructor(
     private var shelf: Shelf,
 ) : CameraSource {
     private val state = MutableStateFlow(true)
-    @Volatile private var short = false
+    @Volatile override var grain = if (link == Link.WIFI) 128 * 1024 else SLICE; private set
+    @Volatile private var trusted = true
     override val alive: StateFlow<Boolean> = state
     override val model get() = client.model
-    override val canPeek get() = client.canPeek
+    override val canPeek get() = trusted && client.canPeek
+
+    @Synchronized override fun distrust() {
+        if (trusted && client.canPeek) Trace.add("Partial reads are not reliable on this camera: whole files from now on")
+        trusted = false
+    }
+
+    @Synchronized override fun doubt(grain: Int): Boolean {
+        // Otra foto ha llegado antes a la misma conclusión: se reintenta con lo que se decidió entonces.
+        if (grain != this.grain) return canPeek
+        if (grain > FINEST) { this.grain = FINEST; Trace.add("Partial reads look wrong: trying blocks of $FINEST"); return true }
+        distrust()
+        return false
+    }
     override val pickedOnly get() = shelf == Shelf.PICKED
 
     private suspend fun <T> on(p: Priority, block: () -> T): T = lane.run(p) {
@@ -109,22 +132,21 @@ class PtpSource private constructor(
         val t = client.thumb(shot.handle) ?: return@on null
         // La miniatura propia de Sony ya viene girada; la estándar, no: el giro está al principio del archivo.
         if (t.upright || shot.kind == Kind.VIDEO || !canPeek) return@on Mini(t.bytes)
-        val head = MemorySink()
-        val ok = try { client.partial(shot.handle, 0, minOf(4096L, shot.size).toInt(), head) } catch (_: PtpError) { false }
-        Mini(t.bytes, if (ok) Exif.parse(head.bytes)?.meta?.orientation ?: 1 else 1)
+        val head = try { client.partial(shot.handle, 0, minOf(4096L, shot.size).toInt()) } catch (_: PtpError) { null }
+        Mini(t.bytes, head?.let(Exif::parse)?.meta?.orientation ?: 1)
     }
 
     override suspend fun peek(shot: Shot, offset: Long, size: Int, priority: Priority): ByteArray? {
         val out = ByteArray(size)
         var at = 0
-        // Por Wi-Fi la cámara entrega lo que le cabe, no lo que se le pide: hay que insistir hasta tenerlo todo.
+        // En bloques que nunca cruzan un múltiplo de [grain]: leer a caballo entre dos es donde fallan las cámaras.
         while (at < size) {
             if (!canPeek) return null
-            val m = MemorySink()
-            val part = on(priority) { try { if (client.partial(shot.handle, offset + at, size - at, m)) m.bytes else null } catch (_: PtpError) { null } }
+            val g = grain
+            val want = minOf(size - at, g - ((offset + at) % g).toInt())
+            val part = on(priority) { try { client.partial(shot.handle, offset + at, want) } catch (_: PtpError) { null } }
             if (part == null || part.isEmpty()) return null
-            if (part.size < size - at && !short) { short = true; Trace.add("Partial reads come in pieces: asked ${size - at}, got ${part.size}") }
-            val n = minOf(part.size, size - at)
+            val n = minOf(part.size, want)
             part.copyInto(out, at, 0, n); at += n
         }
         return out
@@ -140,18 +162,15 @@ class PtpSource private constructor(
         if (canPeek && shot.size > (if (link == Link.WIFI) SLICE.toLong() else SLICED) && shot.size != UINT_MAX) {
             sink.begin(shot.size)
             var at = 0L
+            // Como la app oficial: siempre bloques enteros, desde posiciones redondas.
             while (at < shot.size) {
                 currentCoroutineContext().ensureActive()
-                val want = minOf(SLICE.toLong(), shot.size - at).toInt()
-                var got = 0
-                val ok = on(priority) {
-                    client.partial(shot.handle, at, want, object : Sink {
-                        override fun write(buf: ByteArray, off: Int, len: Int) { sink.write(buf, off, len); got += len }
-                    })
-                }
-                if (!ok && at == 0L) break
-                if (got <= 0) throw IOException("the camera sent no data")
-                at += got
+                val due = minOf(SLICE.toLong(), shot.size - at).toInt()
+                val part = on(priority) { client.partial(shot.handle, at, due, sink::coming) }
+                if (part == null) { if (at == 0L) break else throw IOException("the camera sent no data") }
+                if (part.size < due) throw SuspectError("block at $at: ${part.size} of $due bytes")
+                try { sink.write(part, 0, due) } catch (e: Exception) { throw SinkError(e) }
+                at += due
             }
             if (at > 0) return
         }
@@ -171,6 +190,7 @@ class PtpSource private constructor(
     companion object {
         private const val CHUNK = 12
         private const val SLICE = 3 * 1024 * 1024
+        private const val FINEST = 32 * 1024
         private const val SLICED = 48L * 1024 * 1024
         private const val UINT_MAX = 0xFFFFFFFFL
 

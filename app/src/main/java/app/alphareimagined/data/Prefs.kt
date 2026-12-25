@@ -30,6 +30,8 @@ data class Settings(
     val haptics: Boolean = true,
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val columns: Int = 3,
+    /** Calidad de los JPG al guardarlos. 100 es el archivo original, sin tocar. */
+    val quality: Int = Squeeze.ORIGINAL,
     val language: Tongue = Tongue.ENGLISH,
     val usb: UsbAccess = UsbAccess.AUTO,
     /** La última vez solo Android supo leer la tarjeta: en automático se empieza por ahí. */
@@ -70,6 +72,7 @@ class Prefs(context: Context) {
             putBoolean("haptics", s.haptics)
             putString("theme", s.theme.name)
             putInt("columns", s.columns)
+            putInt("quality", s.quality)
             putString("cameras", s.cameras.joinToString("\n") { "${it.ssid}\t${it.password}\t${it.model}" })
         }
     }
@@ -92,6 +95,7 @@ class Prefs(context: Context) {
         usb = enum("usb", UsbAccess.AUTO),
         viaAndroid = p.getBoolean("viaAndroid", false),
         columns = p.getInt("columns", 3).coerceIn(2, 6),
+        quality = p.getInt("quality", Squeeze.ORIGINAL).let { q -> if (q in Squeeze.STEPS) q else Squeeze.ORIGINAL },
         cameras = p.getString("cameras", null).orEmpty().lines().mapNotNull {
             it.split('\t').takeIf { f -> f.size == 3 }?.let { (s, w, m) -> SavedCamera(s, w, m) }
         },

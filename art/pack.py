@@ -10,7 +10,7 @@ def save(n,out,size=None,q=88):
     if not os.path.exists(p): print('falta',n); return
     im=Image.open(p); im=im.resize(size,Image.LANCZOS) if size else im; im.save(out,'WEBP',quality=q,alpha_quality=92,method=6)
 save('cam_front',f'{d}/cam_front.webp'); save('phone',f'{d}/phone.webp',(720,1440))
-save('tile_usb',f'{d}/tile_usb.webp',(800,720)); save('tile_wifi',f'{d}/tile_wifi.webp',(800,720)); save('icon',f'{d}/ic_fg.webp',(648,648),92)
+save('tile_usb',f'{d}/tile_usb.webp',(800,720)); save('tile_wifi',f'{d}/tile_wifi.webp',(800,720))
 def scene(sc):
     # Escena del cable: extremos a tamaño completo, los de en medio más pequeños porque van en movimiento.
     import json; o=f'{app}/assets/scene'; os.makedirs(o,exist_ok=True); names=sorted(os.path.basename(p)[:-4] for p in glob.glob(f'{sc}/c*.png')); last=max(n for n in names if n[1:].isdigit())

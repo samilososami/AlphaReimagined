@@ -24,7 +24,11 @@ Probada con una de verdad, por cable y por Wi-Fi.
   que funciona. La de Sony se abre con `SDIO_OpenSession(1, 1)`, presentarse con `SDIO_Connect` 1, 2 y 3,
   y pedir la tarjeta con `SDIO_SetContentsTransferMode(2, 1, 0)`.
 - `GetPartialObject` está anunciado pero responde `InvalidObjectHandle`; para leer trozos se usa
-  `SDIO_GetPartialLargeObject`. Puede entregar menos bytes de los pedidos: hay que repetir hasta tenerlos todos.
+  `SDIO_GetPartialLargeObject`. **No basta con contar los bytes que llegan**: en una ZV-E10 real las vistas
+  previas llegaban con el tamaño bueno y cortadas. Lo más probable es que rellene lo que no ha leído, así que solo cuentan
+  los bytes que declara en el primer parámetro de la respuesta. Se lee en
+  bloques que no cruzan múltiplos de 128 KB, y los archivos en bloques de 3 MB desde posiciones redondas, como la app
+  oficial.
 - Por cable la miniatura sale del EXIF, sin girar y con barras negras. Por Wi-Fi, Sony la manda ya de pie.
 - **Por cable contesta a lo pequeño y se corta con lecturas grandes.** Se ha visto en una ZV-E10 real con
   órdenes de 128 KB. Se lee en órdenes de 64 KB troceadas en transferencias de 16 KB, y se baja si hace falta.
@@ -43,22 +47,38 @@ SonyPhotoTransfer y libgphoto2. Aquí no hay código suyo.
 - **Álbumes**: de días enteros (entran también las fotos que se hagan después) o de fotos sueltas. Cada uno es una
   subcarpeta de la de la app. Al renombrar o eliminar un álbum las copias se mueven, nunca se borran.
 
+## Fotos enteras, siempre
+
+Cada archivo se inspecciona mientras se copia: la vista previa que lleva dentro tiene que acabar donde dice, y no puede
+haber un tramo largo de relleno. Si algo no cuadra se vuelve a pedir entero de una vez, y solo se acepta si pasa el examen
+o si llega idéntico dos veces. Las copias guardadas con versiones anteriores se repasan una vez al abrir la app; las
+incompletas figuran como no descargadas y se sustituyen al bajarlas otra vez.
+
+## Compresión
+
+Un anillo en Ajustes elige la calidad de los JPG. En «Original» se guarda el archivo de la cámara byte a byte. En los
+demás niveles se comprime después de comprobarlo, conservando el EXIF. RAW y vídeo no se tocan nunca.
+
 ## Conexión
 
 El icono de arriba a la derecha dice si la cámara está conectada y por dónde. Al tocarlo se abre su ficha, con
 Desconectar: se despide de la cámara, suelta su red y para la descarga si la hay. Entrar en Wi-Fi enseña siempre la
 pantalla de elegir; conectar sola con la última cámara es un ajuste y viene apagado.
 
+El escáner usa zxing-cpp, que localiza un QR aunque todavía no pueda leerlo. Con eso el recuadro se engancha al código,
+la cámara se acerca con el zoom y busca sola la exposición: una pantalla quemada no se lee por cerca que esté.
+
 ## Estructura
 
 - `core/` protocolos, EXIF, cola de prioridades, filtros. Kotlin puro, con tests.
 - `core/Albums.kt` álbumes, recuento por días y rachas.
+- `core/Inspector.kt` examen de cada archivo mientras pasa. `core/Aim.kt` luz y zoom del escáner.
 - `core/Words.kt` todos los textos, en inglés y en español. Tono neutro, nunca en primera persona.
 - `cpp/usbfs.c` lecturas USB con su código de error, desbloqueo de extremos y reinicio del puerto: la API de Java no llega.
 - `link/` USB, Wi-Fi, y lectura de los QR y etiquetas NFC de la cámara.
 - `data/` ajustes, registro anti-duplicados, guardado en galería, caché de imágenes.
 - `ui/` pantallas en Compose.
-- `art/` la cámara, el móvil, el cable y el icono, modelados por código en Blender.
+- `art/` la cámara, el móvil y el cable, modelados por código en Blender, y el icono, dibujado con `icon.py`.
 - `tools/fakecam.py` ZV-E10 simulada por Wi-Fi, con sus modos y sus manías, para probar sin cámara.
 
 ## Compilar
@@ -101,3 +121,7 @@ fotogramas ya hechos se saltan.
 ## Tipografía
 
 Archivo, de Omnibus-Type, con licencia SIL Open Font License 1.1 (`licenses/Archivo-OFL.txt`).
+
+## Lector de códigos
+
+[zxing-cpp](https://github.com/zxing-cpp/zxing-cpp) y ZXing, con licencia Apache 2.0.

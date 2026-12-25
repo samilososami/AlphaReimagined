@@ -51,10 +51,13 @@ enum class Shelf { CARD, PICKED }
 /** Destino de la fase de datos. Nunca se guarda el archivo entero en memoria. */
 interface Sink {
     fun begin(total: Long) {}
+    /** Bytes en camino, aún sin dar por buenos. Solo para enseñar el avance. */
+    fun coming(n: Int) {}
     fun write(buf: ByteArray, off: Int, len: Int)
 }
 
-class MemorySink : Sink {
+open class MemorySink : Sink {
+    fun size() = out.size()
     private var out = java.io.ByteArrayOutputStream()
     override fun begin(total: Long) {
         if (total in 1..64_000_000) out = java.io.ByteArrayOutputStream(total.toInt())
@@ -75,15 +78,19 @@ private class Guard(private val to: Sink) : Sink {
     var failure: Throwable? = null
     private inline fun safely(f: () -> Unit) { if (failure == null) try { f() } catch (e: Exception) { failure = SinkError(e) } }
     override fun begin(total: Long) = safely { to.begin(total) }
+    override fun coming(n: Int) = to.coming(n)
     override fun write(buf: ByteArray, off: Int, len: Int) = safely { to.write(buf, off, len) }
 }
 
 /** El problema está en el móvil, no en la cámara. */
 class SinkError(cause: Throwable) : IOException(cause.message, cause)
 
+/** Lo que contesta la cámara al acabar: el código y, según la orden, algún dato más. */
+class Reply(val code: Int, val params: IntArray = IntArray(0))
+
 /** Un canal por el que viaja una transacción PTP: el cable o la red. */
 interface PtpTransport : Closeable {
-    fun transact(op: Int, tid: Int, params: IntArray, sink: Sink): Int
+    fun transact(op: Int, tid: Int, params: IntArray, sink: Sink): Reply
 }
 
 internal class Reader(bytes: ByteArray) {
@@ -123,12 +130,14 @@ class PtpClient(private val transport: PtpTransport) : Closeable {
     private var partialOps: List<Int> = emptyList()
     val canPeek get() = partialOps.isNotEmpty()
 
-    private fun call(op: Int, vararg params: Int, sink: Sink = NullSink) {
+    private fun call(op: Int, vararg params: Int, sink: Sink = NullSink): Reply {
         val guard = Guard(sink)
-        val code = transport.transact(op, tid++, params, guard)
+        val reply = transport.transact(op, tid++, params, guard)
+        val code = reply.code
         if (op !in QUIET || (code != OK && !(op == Op.STORAGE_IDS && code == STORE_NOT_AVAILABLE))) Trace.add("${hex(op)} (${params.joinToString { if (it in 0..9999) "$it" else "0x%X".format(it) }}) -> ${hex(code)}")
         guard.failure?.let { throw it }
         if (code != OK) throw PtpError(code)
+        return reply
     }
 
     private fun read(op: Int, vararg params: Int): ByteArray =
@@ -300,27 +309,35 @@ class PtpClient(private val transport: PtpTransport) : Closeable {
         return try { read(Op.GET_THUMB, handle).takeIf { it.size > 64 }?.let { Thumb(it, false) } } catch (_: PtpError) { null }
     }
 
-    /** Lee un trozo. false si esta cámara no sabe, después de probar todas las variantes que anuncia. */
-    fun partial(handle: Int, offset: Long, size: Int, sink: Sink): Boolean {
+    /**
+     * Lee un trozo de hasta [size] bytes. Devuelve solo los que la cámara dice haber leído: el resto del paquete, si
+     * lo hay, es relleno. null si esta cámara no sabe, después de probar todas las variantes que anuncia.
+     */
+    fun partial(handle: Int, offset: Long, size: Int, coming: (Int) -> Unit = {}): ByteArray? {
         while (true) {
-            val op = partialOps.firstOrNull { it != Op.PARTIAL || offset + size <= UNKNOWN_32 } ?: return false
-            var got = 0
-            val counted = object : Sink {
-                override fun write(buf: ByteArray, off: Int, len: Int) { got += len; sink.write(buf, off, len) }
-            }
+            val op = partialOps.firstOrNull { it != Op.PARTIAL || offset + size <= UNKNOWN_32 } ?: return null
+            val m = object : MemorySink() { override fun write(buf: ByteArray, off: Int, len: Int) { super.write(buf, off, len); coming(size()) } }
+            var why = "no data"
             try {
-                if (op == Op.PARTIAL) call(op, handle, offset.toInt(), size, sink = counted)
-                else call(op, handle, offset.toInt(), (offset ushr 32).toInt(), size, sink = counted)
-                if (got > 0) return true
+                val r = if (op == Op.PARTIAL) call(op, handle, offset.toInt(), size, sink = m)
+                else call(op, handle, offset.toInt(), (offset ushr 32).toInt(), size, sink = m)
+                val b = m.bytes
+                val said = r.params.firstOrNull()?.toLong()?.and(0xFFFFFFFFL)
+                if (chatty > 0) { chatty--; Trace.add("${hex(op)}: asked $size at $offset, received ${b.size}, declared ${said ?: "nothing"}") }
+                if (b.isNotEmpty()) return if (said != null && said in 1 until b.size) b.copyOf(said.toInt()) else b
             } catch (e: PtpError) {
-                if (got > 0) throw e
+                if (m.bytes.isNotEmpty()) throw e
+                why = hex(e.code)
             }
-            Trace.add("Partial reads with ${hex(op)} do not work on this camera")
+            Trace.add("Partial reads with ${hex(op)} do not work on this camera: $why")
             partialOps = partialOps - op
         }
     }
 
-    fun fetch(handle: Int, sink: Sink) = call(Op.GET_OBJECT, handle, sink = sink)
+    /** Las primeras lecturas parciales se apuntan enteras: es lo que hace falta para saber qué hace cada cámara. */
+    private var chatty = 6
+
+    fun fetch(handle: Int, sink: Sink) { call(Op.GET_OBJECT, handle, sink = sink) }
 
     /** Latido: mantiene viva la conexión y detecta si se ha caído. */
     fun ping() { try { read(Op.STORAGE_IDS) } catch (_: PtpError) {} }

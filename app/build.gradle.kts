@@ -20,8 +20,8 @@ android {
         applicationId = "app.alphareimagined"
         minSdk = 29
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.3"
+        versionCode = 5
+        versionName = "1.4"
     }
     signingConfigs {
         create("release") {
@@ -77,7 +77,9 @@ dependencies {
     implementation("androidx.camera:camera-camera2:1.5.2")
     implementation("androidx.camera:camera-lifecycle:1.5.2")
     implementation("androidx.camera:camera-view:1.5.2")
+    // Para dibujar códigos; leerlos, con zxing-cpp, que además los localiza cuando aún no se leen.
     implementation("com.google.zxing:core:3.5.3")
+    implementation("io.github.zxing-cpp:android:3.0.2")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 
     testImplementation("junit:junit:4.13.2")

@@ -1,5 +1,10 @@
 package app.alphareimagined
 
+import app.alphareimagined.data.Squeeze
+import app.alphareimagined.core.Kind
+import app.alphareimagined.core.SuspectError
+import app.alphareimagined.core.Trace
+import app.alphareimagined.core.Inspector
 import android.content.Intent
 import android.os.SystemClock
 import android.system.ErrnoException
@@ -43,6 +48,8 @@ data class Transfer(
     val speed: Double = 0.0,
     val state: State = State.RUNNING,
     val error: String? = null,
+    /** Calidad con la que se guardan los JPG de esta descarga. */
+    val quality: Int = Squeeze.ORIGINAL,
 ) {
     enum class State { RUNNING, RECONNECTING, STOPPING, DONE, STOPPED }
 
@@ -70,7 +77,7 @@ class Transfers(private val hub: Hub) {
     fun start(shots: List<Shot>) {
         if (state.value?.active == true || shots.isEmpty()) return
         val link = hub.source?.link ?: return
-        state.value = Transfer(shots, link, total = if (shots.all { it.size > 0 }) shots.sumOf { it.size } else 0)
+        state.value = Transfer(shots, link, total = if (shots.all { it.size > 0 }) shots.sumOf { it.size } else 0, quality = if (shots.any { it.kind == Kind.JPEG }) hub.prefs.now.quality else Squeeze.ORIGINAL)
         ContextCompat.startForegroundService(hub.app, Intent(hub.app, TransferService::class.java))
         job = hub.scope.launch { run(shots, link) }
     }
@@ -110,6 +117,10 @@ class Transfers(private val hub: Hub) {
                     break
                 } catch (e: CancellationException) {
                     throw e
+                } catch (e: SuspectError) {
+                    Trace.add("${original.name}: ${e.why}. Requesting it again")
+                    hub.source?.distrust()
+                    if (++tries >= 4) { fail(original, e.message); break }
                 } catch (e: SinkError) {
                     val full = generateSequence<Throwable>(e) { it.cause }.any { it is ErrnoException && it.errno == OsConstants.ENOSPC }
                     if (full) return finish(Transfer.State.STOPPED, say.phoneFull)
@@ -146,6 +157,9 @@ class Transfers(private val hub: Hub) {
         return out
     }
 
+    /** Suma de lo último que llegó de cada archivo sospechoso. */
+    private val odd = HashMap<String, Long>()
+
     /** Copia [shot] y la apunta en el registro como [original]. */
     private suspend fun copy(shot: Shot, original: Shot): String = withContext(Dispatchers.IO) {
         val pending = try {
@@ -153,20 +167,38 @@ class Transfers(private val hub: Hub) {
         } catch (e: Exception) {
             throw SinkError(e)
         }
+        var whole: File? = null
         try {
-            val meter = Meter(shot) { b, off, len -> pending.out.write(b, off, len) }
+            val look = Inspector(shot.kind)
+            val quality = state.value?.quality ?: Squeeze.ORIGINAL
+            val first = if (quality != Squeeze.ORIGINAL && shot.kind == Kind.JPEG && !shot.reduced) File.createTempFile("foto", ".jpg", hub.app.cacheDir) else null
+            whole = first
+            val into = first?.outputStream()?.buffered(1 shl 16) ?: pending.out
+            val meter = Meter(shot) { b, off, len -> into.write(b, off, len); look.feed(b, off, len) }
             val cached: File? = hub.images.hasFull(shot)
             if (cached != null) cached.inputStream().use { i ->
                 val b = ByteArray(256 * 1024)
                 while (true) { val n = i.read(b); if (n < 0) break; meter.write(b, 0, n) }
             } else (hub.source ?: throw Told(say.lostCamera)).fetch(shot, meter)
             if (shot.size > 0 && meter.got != shot.size) throw Told(say.incomplete(shot.name))
+            look.verdict()?.let { why ->
+                // Si al pedirla otra vez llega idéntica, es que la foto es así en la tarjeta.
+                if (odd.put(shot.key, look.checksum) != look.checksum) { cached?.delete(); throw SuspectError(why) }
+            }
+            if (first != null) {
+                into.close()
+                if (!Squeeze.jpeg(first, pending.out, quality)) first.inputStream().use { it.copyTo(pending.out, 1 shl 17) }
+            }
             try { pending.commit() } catch (e: Exception) { throw SinkError(e) }
         } catch (e: Throwable) {
             pending.abort()
             throw e
+        } finally {
+            whole?.delete()
         }
         // Ya está en la galería: aunque se corte justo ahora hay que apuntarla, o se volvería a descargar.
+        val was = hub.broken[original.key]
+        if (was != null) hub.saver.replace(was, pending.uri, original.name)
         withContext(NonCancellable + Dispatchers.Main) { pending.uri.toString().also { hub.markSaved(original, it) } }
     }
 
@@ -176,9 +208,13 @@ class Transfers(private val hub: Hub) {
         private var last = SystemClock.elapsedRealtime()
         private var lastBytes = 0L
         override fun begin(total: Long) { if (total > 0) expected = total }
+        override fun coming(n: Int) = show(got + n)
         override fun write(buf: ByteArray, off: Int, len: Int) {
             to(buf, off, len)
             got += len
+            show(got)
+        }
+        private fun show(got: Long) {
             val now = SystemClock.elapsedRealtime()
             if (now - last < 90 && got != expected) return
             val inst = (got - lastBytes) * 1000.0 / (now - last).coerceAtLeast(1)

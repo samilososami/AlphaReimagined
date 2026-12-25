@@ -1,5 +1,9 @@
 package app.alphareimagined.ui
 
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.animation.core.CubicBezierEasing
+import app.alphareimagined.core.Link
 import android.content.res.AssetManager
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
@@ -129,6 +133,12 @@ class HeroState(pose: Pose = Pose.HOME, greet: Boolean = false) {
     private var film: Reel? = null
     internal fun reel(assets: AssetManager) = film ?: Reel(assets).also { film = it }
 
+    /** La cámara se acaba de desconectar: por dónde lo estaba, mientras dura la despedida. */
+    var leaving by mutableStateOf<Link?>(null); private set
+    internal val veil = Animatable(1f)
+    fun farewell(link: Link) { leaving = link }
+    internal fun gone() { leaving = null }
+
     internal val away get() = maxOf(cable.value.coerceAtMost(1f), back.value)
 }
 
@@ -167,7 +177,7 @@ fun Hero(s: HeroState, pose: Pose, connected: Boolean, visible: Boolean, modifie
             (reel.ready(name) ?: if (wait) reel.load(name) else null)?.let { frame = it; seen = if (turning) i else -1 }
         }
     }
-    LaunchedEffect(pose, connected) {
+    LaunchedEffect(pose, pose == Pose.CABLE && connected, s.leaving) {
         suspend fun front() {
             if (s.extra.value > 0f) s.extra.animateTo(0f, tween(180))
             if (s.cable.value > 1f) s.cable.animateTo(1f, tween((260 * (s.cable.value - 1)).toInt(), easing = Ease))
@@ -179,6 +189,21 @@ fun Hero(s: HeroState, pose: Pose, connected: Boolean, visible: Boolean, modifie
         }
         when (pose) {
             Pose.HOME -> {
+                s.leaving?.let { by ->
+                    // Se corta a la cámara conectada, se ve cómo se suelta y vuelve de frente.
+                    if (still()) { s.gone(); return@let }
+                    if (s.cable.value == 0f && s.back.value == 0f && frame != null) s.veil.animateTo(0f, tween(150))
+                    s.greeting = false
+                    if (by == Link.USB) { reel.load(reel.table(Reel.RISE + reel.plan.last)); s.back.snapTo(0f); s.cable.snapTo(2f) } else { reel.load(reel.turn(reel.turns)); s.cable.snapTo(0f); s.back.snapTo(1f) }
+                    s.extra.snapTo(1f); s.loop.snapTo(0f)
+                    launch { reel.ahead(if (by == Link.USB) (Reel.RISE + reel.plan.last downTo 0).map(reel::table) else (reel.turns downTo 0).map(reel::turn)) }
+                    s.veil.animateTo(1f, tween(200))
+                    s.loop.animateTo(1f, tween(if (by == Link.USB) 720 else 980, easing = LinearEasing))
+                    if (by == Link.USB) { s.cable.animateTo(1f, tween(430, easing = CubicBezierEasing(.5f, -.28f, .3f, 1f))); s.extra.snapTo(0f); delay(60) }
+                    front()
+                    s.extra.snapTo(0f)
+                    s.gone()
+                }
                 if (s.greeting) { reel.load(reel.turn(reel.turns)); launch { reel.ahead((reel.turns downTo 0).map(reel::turn)) }; delay(420) }
                 front()
                 reel.ahead(reel.likely())
@@ -229,14 +254,15 @@ fun Hero(s: HeroState, pose: Pose, connected: Boolean, visible: Boolean, modifie
             val tab = if (s.tab.isNaN()) home else s.tab
             val f = s.away
             IntOffset(0, if (home.isNaN()) 0 else (home + (tab - home) * f * f * (3 - 2 * f)).roundToInt())
-        }.graphicsLayer { alpha = if (s.home.isNaN() && s.tab.isNaN()) 0f else shown }.fadeBottom(.07f)) {
+        }.graphicsLayer { alpha = if (s.home.isNaN() && s.tab.isNaN()) 0f else shown * s.veil.value }.fadeBottom(.07f)) {
             frame?.let { drawImage(it, dstSize = IntSize(w.toInt(), h.toInt()), filterQuality = FilterQuality.High) }
             reel.lcd.getOrNull(seen)?.let { q ->
                 val lit = part(s.back.value, .72f, 1f)
-                if (lit > 0f) back(q, w, lit) { if (s.greeting) logo(t.accent) else menu(tm, qr) }
+                if (lit > 0f) back(q, w, lit) { if (s.greeting) logo(t.accent) else if (s.leaving != null) signOff(s.loop.value, t.accent) else menu(tm, qr) }
             }
-            if (s.back.value >= 1f && s.extra.value > 0f && !s.greeting) finder(props, qr, w, s.loop.value, s.extra.value, t.accent, if (t.dark) .6f else .33f)
-            if (s.cable.value > 1.92f && s.extra.value > 0f) {
+            if (s.back.value >= 1f && s.extra.value > 0f && !s.greeting && s.leaving == null) finder(props, qr, w, s.loop.value, s.extra.value, t.accent, if (t.dark) .6f else .33f)
+            if (s.leaving == Link.USB) { if (s.cable.value > 1f && s.extra.value > 0f) unplug(reel.plan, w, s.loop.value, s.cable.value - 1f, t.accent) }
+            else if (s.cable.value > 1.92f && s.extra.value > 0f) {
                 val heads = if (connected) floatArrayOf(s.loop.value, (s.loop.value + .5f) % 1f) else floatArrayOf(part(s.loop.value, 0f, .75f))
                 screen(reel.plan, w, s.extra.value * (if (connected) 1f else part(s.loop.value, .6f, .85f)), emptyList(), 0f, true, t.accent)
                 light(reel.plan, w, s.extra.value * (if (connected) 1f else 1 - part(s.loop.value, .7f, .9f)), heads)
@@ -269,12 +295,14 @@ private fun DrawScope.menu(tm: TextMeasurer, qr: List<BooleanArray>) {
     label(tm, "DIRECT-AR16", Offset(428f, 296f), 38f, Color(0xFFA2A5A9))
 }
 
-/** El móvil sube, encuadra el código y lo reconoce. */
+/** El móvil sube, localiza el código, el recuadro se engancha a él, se acerca y lo lee. Lo mismo que hace el escáner. */
 private fun DrawScope.finder(props: Props, qr: List<BooleanArray>, w: Float, loop: Float, stay: Float, accent: Color, dark: Float) {
     val u = w / 14.6f
-    val up = (ramp(loop, .04f, .3f) - ramp(loop, .9f, 1f)) * stay
+    val up = (ramp(loop, .03f, .24f) - ramp(loop, .92f, 1f)) * stay
     if (up <= 0f) return
-    val got = ramp(loop, .5f, .58f) - ramp(loop, .9f, .97f)
+    val seen = ramp(loop, .27f, .37f)
+    val close = ramp(loop, .40f, .62f)
+    val got = ramp(loop, .64f, .70f) - ramp(loop, .92f, .98f)
     val ph = Offset((9.2f - 2.2f * up) * u, (24f - 9.4f * up) * u)
     rotate(8f * (1 - up), ph) {
         shadow(box(ph.x, ph.y, 7.2f * u, 15.4f * u, 1.1f * u), .45f * u, .7f * u, dark)
@@ -282,9 +310,40 @@ private fun DrawScope.finder(props: Props, qr: List<BooleanArray>, w: Float, loo
         val scr = box(ph.x, ph.y, 6.74f * u, 15.04f * u, .86f * u)
         drawPath(scr, Color(0xFF17181A))
         clipPath(scr) {
-            val side = 3.9f * u; val c = Offset(ph.x, ph.y - 4.05f * u)
-            code(qr, Offset(c.x - side / 2 + (1 - up) * 1.3f * u, c.y - side / 2 + (1 - up) * 1.2f * u), side)
-            corners(c, (5.9f - .9f * ramp(loop, .34f, .5f)) * u, .16f * u, lerp(Color.White, accent, got))
+            // Lo que ve el móvil: el código primero pequeño y ladeado, luego llenando el cuadro.
+            val side = (2.1f + 1.75f * close) * u
+            val c = Offset(ph.x + (1 - up) * 1.6f * u + (1 - close) * .75f * u, ph.y - 4.05f * u + (1 - close) * .55f * u + kotlin.math.sin(loop * 34f) * .05f * u * (1 - close))
+            val lean = 9f * (1 - close)
+            rotate(lean, c) { code(qr, Offset(c.x - side / 2, c.y - side / 2), side) }
+            fun square(o: Offset, s: Float, deg: Float) = Math.toRadians(deg.toDouble()).let { a -> val ca = kotlin.math.cos(a).toFloat(); val sa = kotlin.math.sin(a).toFloat(); listOf(-1f to -1f, 1f to -1f, 1f to 1f, -1f to 1f).map { (x, y) -> Offset(o.x + (x * ca - y * sa) * s / 2, o.y + (x * sa + y * ca) * s / 2) } }
+            val rest = square(Offset(ph.x, ph.y - 4.05f * u), 5.3f * u, 0f); val on = square(c, side * 1.2f, lean)
+            val q = List(4) { rest[it] + (on[it] - rest[it]) * seen }
+            val tint = lerp(Color.White, accent, got)
+            val shape = rounded(q, side(q) * .12f)
+            if (seen > 0f) drawPath(shape, tint.copy(alpha = (.24f + .14f * got) * seen))
+            brackets(q, side(q) * .12f, .17f * u, tint)
+            if (got > 0f) { drawCircle(accent, .82f * u * got, c); check(c, .38f * u, part(loop, .68f, .74f) * got, Color.White) }
         }
     }
+}
+
+/** Última luz por el cable: sale del móvil, vuelve a la cámara y la pantalla se apaga. */
+private fun DrawScope.unplug(plan: Plan, w: Float, loop: Float, plugged: Float, accent: Color) {
+    val lit = (1 - ramp(loop, .45f, 1f)) * plugged
+    screen(plan, w, lit, emptyList(), 0f, true, accent)
+    if (loop < 1f) light(plan, w, 1 - part(loop, .8f, 1f), floatArrayOf(1 - loop))
+}
+
+/** La pantalla trasera se despide: las ondas se recogen en un punto y se cierra como un televisor antiguo. */
+private fun DrawScope.signOff(p: Float, accent: Color) {
+    val c = Offset(LW / 2, LH / 2)
+    val fold = 1 - ramp(p, 0f, .52f)
+    for (k in 1..3) {
+        val a = ((fold * 3.4f) - (3 - k) * .55f - .2f).coerceIn(0f, 1f)
+        val r = 62f * k * (.35f + .65f * fold) + 20f
+        if (a > 0f) drawArc(accent.copy(alpha = a), 225f, 90f, false, Offset(c.x - r, c.y + 60f - r), Size(r * 2, r * 2), style = Stroke(22f, cap = StrokeCap.Round))
+    }
+    val shut = part(p, .5f, .8f)
+    if (shut < 1f) drawCircle(accent, 20f * (1 - shut * .6f), Offset(c.x, c.y + 60f * (1 - ramp(p, .3f, .5f))))
+    if (shut > 0f) { val o = 1 - part(p, .74f, 1f); val half = LW * .46f * (if (shut < .5f) shut * 2 else (1 - shut) * 2 + .02f); drawLine(Color.White.copy(alpha = o), Offset(c.x - half, c.y), Offset(c.x + half, c.y), 6f * o + 1f, StrokeCap.Round) }
 }

@@ -1,5 +1,12 @@
 package app.alphareimagined.data
 
+import app.alphareimagined.core.say
+import app.alphareimagined.core.Told
+import app.alphareimagined.core.SuspectError
+import java.nio.ByteBuffer
+import java.io.InputStream
+import app.alphareimagined.core.Trace
+import app.alphareimagined.core.Inspector
 import kotlin.math.ceil
 import kotlin.concurrent.thread
 import java.io.OutputStream
@@ -15,6 +22,7 @@ import app.alphareimagined.core.Lane
 import app.alphareimagined.core.Meta
 import app.alphareimagined.core.Shot
 import app.alphareimagined.core.Sink
+import java.io.DataInputStream
 import java.io.File
 import java.io.RandomAccessFile
 import java.security.MessageDigest
@@ -24,10 +32,10 @@ import kotlinx.coroutines.withContext
 
 /** Miniaturas y vistas previas, en memoria y en disco para que reconectar sea instantáneo. */
 class Images(context: Context, private val source: () -> CameraSource?, private val learn: (Shot, Meta) -> Unit) {
-    private val small = File(context.cacheDir, "mini2").apply { mkdirs() }
-    private val full = File(context.cacheDir, "completas").apply { mkdirs() }
-    // La caché de la 1.2 guardaba vistas previas a medias y miniaturas sin girar.
-    init { thread(isDaemon = true) { File(context.cacheDir, "mini").deleteRecursively() } }
+    private val small = File(context.cacheDir, "mini3").apply { mkdirs() }
+    private val full = File(context.cacheDir, "enteras").apply { mkdirs() }
+    // Hasta la 1.3 la caché podía guardar fotos a medias.
+    init { thread(isDaemon = true) { for (old in listOf("mini", "mini2", "completas")) File(context.cacheDir, old).deleteRecursively() } }
 
     private val memory = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 5).toInt()) {
         override fun sizeOf(key: String, value: Bitmap) = value.byteCount
@@ -65,16 +73,29 @@ class Images(context: Context, private val source: () -> CameraSource?, private 
         try { tmp.outputStream().use(write); tmp.renameTo(f) } finally { tmp.delete() }
     }
 
+    /** Tamaño de bloque con el que ya ha llegado entera alguna vista previa. */
+    @Volatile private var proven = -1
+
     /** La vista previa de 1616 px que Sony incrusta en cada JPG y ARW. */
     private suspend fun embedded(shot: Shot, target: Int): Bitmap? {
-        val s = source()?.takeIf { it.canPeek && shot.kind != Kind.VIDEO } ?: return null
-        val head = s.peek(shot, 0, minOf(HEAD.toLong(), shot.size).toInt()) ?: return null
-        val info = Exif.parse(head) ?: return null
-        learn(shot, info.meta)
-        val p = info.preview ?: return null
-        val jpg = if (p.offset + p.size <= head.size) head.copyOfRange(p.offset.toInt(), p.offset.toInt() + p.size)
-        else s.peek(shot, p.offset, p.size) ?: return null
-        return decode(jpg, target, info.meta.orientation)
+        val s = source()?.takeIf { shot.kind != Kind.VIDEO } ?: return null
+        while (s.canPeek) {
+            val grain = s.grain
+            val head = s.peek(shot, 0, minOf(HEAD.toLong(), shot.size).toInt()) ?: return null
+            val info = Exif.parse(head) ?: return null
+            learn(shot, info.meta)
+            val p = info.preview ?: return null
+            val jpg = if (p.offset + p.size <= head.size) head.copyOfRange(p.offset.toInt(), p.offset.toInt() + p.size)
+            else s.peek(shot, p.offset, p.size) ?: return null
+            val b = decode(jpg, target, info.meta.orientation)
+            // Solo vale si se ve hasta la última fila.
+            if (b != null) { proven = grain; return b }
+            val tail = jpg.last(); val same = jpg.size - 1 - jpg.indexOfLast { it != tail }
+            Trace.add("${shot.name}: preview of ${p.size} bytes at ${p.offset} is cut. Starts ${"%02X%02X".format(jpg[0], jpg[1])}, last $same bytes are ${"%02X".format(tail)}")
+            // Si otras han llegado bien leyendo igual, el problema es de esta foto y no de cómo se lee.
+            if (proven == grain || !s.doubt(grain)) return null
+        }
+        return null
     }
 
     fun hasFull(shot: Shot): File? = File(full, hash(shot.key)).takeIf { it.exists() && (shot.size <= 0 || it.length() == shot.size) }
@@ -85,17 +106,31 @@ class Images(context: Context, private val source: () -> CameraSource?, private 
         val f = hasFull(shot) ?: run {
             val target = File(full, hash(shot.key))
             val tmp = File(full, target.name + ".tmp")
+            var before = -1L
             try {
-                tmp.outputStream().use { out ->
-                    var got = 0L
-                    var total = shot.size
-                    (source() ?: return@withContext null).fetch(shot, object : Sink {
-                        override fun begin(t: Long) { if (t > 0) total = t }
-                        override fun write(buf: ByteArray, off: Int, len: Int) {
-                            out.write(buf, off, len); got += len
-                            if (total > 0) progress(got.toFloat() / total)
+                for (go in 0..2) {
+                    val s = source() ?: return@withContext null
+                    val look = Inspector(shot.kind)
+                    val why = try {
+                        tmp.outputStream().use { out ->
+                            var got = 0L
+                            var total = shot.size
+                            s.fetch(shot, object : Sink {
+                                override fun begin(t: Long) { if (t > 0) total = t }
+                                override fun coming(n: Int) { if (total > 0) progress((got + n).toFloat() / total) }
+                                override fun write(buf: ByteArray, off: Int, len: Int) {
+                                    out.write(buf, off, len); look.feed(buf, off, len); got += len
+                                    if (total > 0) progress(got.toFloat() / total)
+                                }
+                            }, Lane.Priority.OPEN)
                         }
-                    }, Lane.Priority.OPEN)
+                        look.verdict()
+                    } catch (e: SuspectError) { e.why }
+                    if (why == null || look.checksum == before) break
+                    Trace.add("${shot.name}: $why. Requesting it again")
+                    if (go == 2) throw Told(say.incomplete(shot.name))
+                    before = look.checksum
+                    s.distrust()
                 }
                 tmp.renameTo(target)
             } finally {
@@ -128,17 +163,59 @@ class Images(context: Context, private val source: () -> CameraSource?, private 
     }
 
     private fun decode(jpg: ByteArray, target: Int, orientation: Int): Bitmap? {
+        if (padded(jpg)) return null
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(jpg, 0, jpg.size, o)
         o.inSampleSize = sample(maxOf(o.outWidth, o.outHeight), target)
         o.inJustDecodeBounds = false
-        return BitmapFactory.decodeByteArray(jpg, 0, jpg.size, o)?.let { turn(it, orientation) }
+        return BitmapFactory.decodeByteArray(jpg, 0, jpg.size, o)?.takeIf { !it.cut() }?.let { turn(it, orientation) }
     }
 
     private fun sample(size: Int, target: Int): Int { var s = 1; while (size / (s * 2) >= target * 0.8) s *= 2; return s }
 
+    /**
+     * Relleno en lugar de foto. Dentro de un JPG no puede haber varios FF seguidos. Los ceros sí salen, en zonas lisas
+     * como un cielo negro: solo delatan un hueco si además falta la marca de final.
+     */
+    private fun padded(jpg: ByteArray): Boolean {
+        var run = 0
+        var zeros = false
+        for (i in 1 until jpg.size) {
+            if (jpg[i] != jpg[i - 1]) { run = 0; continue }
+            run++
+            if (jpg[i] == 0xFF.toByte() && run >= 16) return true
+            if (jpg[i] == 0.toByte() && run >= 1024) zeros = true
+        }
+        val ended = jpg.size > 2 && jpg[jpg.size - 2] == 0xFF.toByte() && jpg[jpg.size - 1] == 0xD9.toByte()
+        return zeros && !ended
+    }
+
     /** Gira solo si hace falta: hay cámaras que dan ya de pie la miniatura de una foto vertical. */
     private fun upright(b: Bitmap, orientation: Int) = if (orientation in 5..8 && b.height > b.width) b else turn(b, orientation)
+
+    /** Una foto guardada, vista de principio a fin: si le falta un trozo, false. */
+    fun sound(kind: Kind, open: () -> InputStream): Boolean {
+        val look = Inspector(kind)
+        open().use { i -> val b = ByteArray(256 * 1024); while (true) { val n = i.read(b); if (n < 0) break; look.feed(b, 0, n) } }
+        val why = look.verdict()
+        if (look.holed) return false
+        if (kind == Kind.RAW) {
+            if (why == null) return true
+            // Que no acabe donde se esperaba es una sospecha. La prueba es que la vista previa no se vea entera.
+            return open().use { i ->
+                val d = DataInputStream(i); val head = ByteArray(HEAD)
+                if (runCatching { d.readFully(head) }.isFailure) return false
+                val p = Exif.parse(head)?.preview ?: return true
+                val jpg = ByteArray(p.size)
+                val inside = (head.size - p.offset).coerceIn(0L, p.size.toLong()).toInt()
+                if (inside > 0) head.copyInto(jpg, 0, p.offset.toInt(), p.offset.toInt() + inside)
+                else { var skip = p.offset - head.size; while (skip > 0) { val n = d.skip(skip); if (n <= 0) return false; skip -= n } }
+                runCatching { d.readFully(jpg, inside, p.size - inside) }.isSuccess && decode(jpg, 420, 1) != null
+            }
+        }
+        val b = open().use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = 16 }) } ?: return false
+        return !b.cut()
+    }
 
     private fun turn(b: Bitmap, orientation: Int): Bitmap {
         val deg = when (orientation) { 3 -> 180f; 6 -> 90f; 8 -> 270f; else -> return b }
@@ -194,4 +271,13 @@ class Images(context: Context, private val source: () -> CameraSource?, private 
     private fun hash(s: String) = MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
 
     companion object { const val HEAD = 128 * 1024 }
+}
+
+/** true si el archivo se acabó antes que la foto: Android deja las filas que faltan vacías, sin color ni opacidad. */
+internal fun Bitmap.cut(): Boolean {
+    if (config != Bitmap.Config.ARGB_8888) return false
+    val row = Bitmap.createBitmap(this, 0, height - 1, width, 1)
+    val raw = ByteArray(row.rowBytes)
+    row.copyPixelsToBuffer(ByteBuffer.wrap(raw))
+    return raw.all { it == 0.toByte() }
 }

@@ -64,7 +64,7 @@ class PtpIpTransport(host: String, port: Int = PORT, timeoutMs: Int = 6000) : Pt
     } catch (_: IOException) {
     }
 
-    override fun transact(op: Int, tid: Int, params: IntArray, sink: Sink): Int {
+    override fun transact(op: Int, tid: Int, params: IntArray, sink: Sink): Reply {
         // Con miles de fotos, a la cámara le cuesta hacer la lista.
         command.soTimeout = if (op == Op.OBJECT_HANDLES) 120_000 else 20_000
         val p = le(10 + params.size * 4).putInt(1).putShort(op.toShort()).putInt(tid)
@@ -73,7 +73,12 @@ class PtpIpTransport(host: String, port: Int = PORT, timeoutMs: Int = 6000) : Pt
         while (true) {
             val h = header(cin)
             when (h.type) {
-                RESPONSE -> return ByteBuffer.wrap(body(cin, h.len)).order(ByteOrder.LITTLE_ENDIAN).short.toInt() and 0xFFFF
+                RESPONSE -> {
+                    val b = ByteBuffer.wrap(body(cin, h.len)).order(ByteOrder.LITTLE_ENDIAN)
+                    val code = b.short.toInt() and 0xFFFF
+                    if (b.remaining() >= 4) b.int
+                    return Reply(code, IntArray(b.remaining() / 4) { b.int })
+                }
                 DATA_START -> {
                     val b = ByteBuffer.wrap(body(cin, h.len)).order(ByteOrder.LITTLE_ENDIAN)
                     b.int

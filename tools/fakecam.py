@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """ZV-E10 simulada por Wi-Fi, con su máquina de estados real (documentada en zv-e10-creators-app-patcher):
 la tarjeta solo existe si se abre con SDIO_OpenSession en modo 1 y se pide «elige el smartphone».
-uso: fakecam.py carpeta [--mode card|picked|pcremote|plain] [--late s] [--kbps N] [--drop N] [--nopartial] [--short N] [--port N] [--dport N]"""
+uso: fakecam.py carpeta [--mode card|picked|pcremote|plain] [--late s] [--kbps N] [--drop N] [--nopartial] [--short N] [--limit N [--span] [--mute]] [--port N] [--dport N]"""
 import os,sys,socket,struct,threading,time,io,argparse
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from PIL import Image
-a=argparse.ArgumentParser(); a.add_argument('dir'); a.add_argument('--mode',default='card'); a.add_argument('--late',type=float,default=0); a.add_argument('--kbps',type=int,default=0); a.add_argument('--drop',type=int,default=0); a.add_argument('--nopartial',action='store_true'); a.add_argument('--short',type=int,default=0); a.add_argument('--port',type=int,default=15740); a.add_argument('--dport',type=int,default=64321); A=a.parse_args()
+a=argparse.ArgumentParser(); a.add_argument('dir'); a.add_argument('--mode',default='card'); a.add_argument('--late',type=float,default=0); a.add_argument('--kbps',type=int,default=0); a.add_argument('--drop',type=int,default=0); a.add_argument('--nopartial',action='store_true'); a.add_argument('--short',type=int,default=0); a.add_argument('--limit',type=int,default=0); a.add_argument('--span',action='store_true'); a.add_argument('--mute',action='store_true'); a.add_argument('--port',type=int,default=15740); a.add_argument('--dport',type=int,default=64321); A=a.parse_args()
 files=sorted((f for f in os.listdir(A.dir) if f.split('.')[-1] in('JPG','ARW','MP4')),key=lambda f:os.path.getmtime(os.path.join(A.dir,f)))
 CARD,PICK=0x00010001,0x00F10001; day=lambda f: time.strftime('%Y-%m-%d',time.localtime(os.path.getmtime(os.path.join(A.dir,f))))
 days=sorted({day(f) for f in files}); D={0x40000010+i*16:d for i,d in enumerate(days)}; H={0x10000+i:f for i,f in enumerate(files)}; picked=list(H)[-3:]
@@ -44,7 +44,7 @@ def serve(c):
     while True:
         t,b=pkt(c)
         if t!=6: continue
-        _,op,tid=struct.unpack('<IHI',b[:10]); p=struct.unpack(f'<{(len(b)-10)//4}I',b[10:]); rc=0x2001; out=None; h=p[0] if p else 0
+        _,op,tid=struct.unpack('<IHI',b[:10]); p=struct.unpack(f'<{(len(b)-10)//4}I',b[10:]); rc=0x2001; out=None; extra=(); h=p[0] if p else 0
         store=None
         if A.mode=='plain': store=CARD if sess==0 else None     # hay cuerpos que solo enseñan la tarjeta en una sesión corriente
         elif sess==1 and auth==3 and A.mode!='pcremote':
@@ -81,10 +81,15 @@ def serve(c):
             if off==0: done+=1; print('GET' if op==0x1009 else 'TROZO',H[h],flush=True)
             if drop['n'] and done>drop['n']: drop['n']=0; print('CORTE',flush=True); c.shutdown(2); return
             with open(path(H[h]),'rb') as f: f.seek(off); out=f.read() if op==0x1009 else f.read(min(p[3],A.short or p[3]))
+            # Rellena lo que no ha leído: solo valen los primeros --limit bytes, o hasta el siguiente múltiplo con --span
+            if op==0x9211:
+                good=len(out)
+                if A.limit and not (A.span and off%3145728==0 and (p[3]==3145728 or off)): good=min(good,A.limit-off%A.limit if A.span else A.limit)
+                out=out[:good]+b'\xff'*(len(out)-good); extra=() if A.mute else (good,)
         else: rc=0x2005
         if out is not None and rc==0x2001: data(c,tid,out)
         if rc!=0x2001 or op in(0x9210,0x9212): print(hex(op),[hex(x) for x in p],'->',hex(rc),flush=True)
-        send(c,7,struct.pack('<HI',rc,tid))
+        send(c,7,struct.pack('<HI',rc,tid)+b''.join(struct.pack('<I',v) for v in extra))
 def run(c):
     try: serve(c)
     except Exception as e: print('fin',type(e).__name__,e,flush=True)

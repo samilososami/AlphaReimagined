@@ -35,7 +35,9 @@ class FolderSource(private val dir: File, override val link: Link = Link.USB) : 
         Shot(i, f.name, f.length(), o.outWidth, o.outHeight, f.lastModified(), kindOf(0, f.name))
     }
     private fun cover(f: File) = if (f.extension == "JPG") f else File(dir, ".${f.name}.jpg")
-    override fun list() = flow { emit(Batch(all, all.size, all.size)) }
+    /** Se queda a medio leer, para ver la barra. */
+    var stuck = false
+    override fun list() = flow { if (stuck) { emit(Batch(all.take(20), 20, 48)); kotlinx.coroutines.awaitCancellation() } else emit(Batch(all, all.size, all.size)) }
     override suspend fun thumb(shot: Shot): Mini {
         val o = BitmapFactory.Options().apply { inSampleSize = 8 }
         return Mini(ByteArrayOutputStream().also { BitmapFactory.decodeFile(cover(File(dir, shot.name)).path, o).compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray())
@@ -55,10 +57,11 @@ class GalleryShotsTest {
     private val out = System.getenv("SHOTS")
     private val card = System.getenv("CARD")
 
-    private fun shoot(name: String, dark: Boolean = false, link: Link = Link.USB, before: (Hub, List<Shot>) -> Unit = { _, _ -> }, ui: @Composable (Hub) -> Unit) {
+    private fun shoot(name: String, dark: Boolean = false, link: Link = Link.USB, stuck: Boolean = false, before: (Hub, List<Shot>) -> Unit = { _, _ -> }, ui: @Composable (Hub) -> Unit) {
         assumeTrue(out != null && card != null)
         val hub = Hub(RuntimeEnvironment.getApplication())
         val src = FolderSource(File(card!!), link)
+        src.stuck = stuck
         hub.begin(src)
         fun spin(n: Int) = repeat(n) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(25); rule.mainClock.advanceTimeBy(40) }
         rule.mainClock.autoAdvance = false
@@ -80,4 +83,5 @@ class GalleryShotsTest {
     @Test fun carpetas() = GalleryState().with(Query(group = Group.DAY)).let { st -> shoot("g_days") { G(it, st) } }
     @Test fun objetivos() = GalleryState().with(Query(group = Group.LENS)).let { st -> shoot("g_lens", true) { G(it, st) } }
     @Test fun visor() = GalleryState().let { st -> shoot("g_view", true, before = { _, l -> st.visible = l.filter { it.kind == Kind.JPEG } }) { ViewerScreen(it, st, 5, {}, {}, {}) } }
+    @Test fun leyendo() = GalleryState().let { st -> shoot("g_read", true, Link.WIFI, stuck = true) { G(it, st) } }
 }

@@ -81,6 +81,14 @@ class ImagesTest {
         val b = runBlocking { images(null).thumb(shot("k.jpg"))!! }; assertTrue(b.height > b.width)
     }
 
+    /** La luna: casi todo negro liso. Ni en miniatura ni ya guardada puede parecer una foto rota. */
+    @Test fun unaFotoCasiNegraNoEstaRota() {
+        val b = Bitmap.createBitmap(3000, 2000, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLACK) }; Canvas(b).drawCircle(1500f, 1000f, 40f, Paint().apply { color = Color.LTGRAY })
+        val big = ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.JPEG, 96, it) }.toByteArray(); val small = ByteArrayOutputStream().also { Bitmap.createScaledBitmap(b, 1616, 1080, true).compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+        assertTrue(images(null).sound(Kind.JPEG) { big.inputStream() })
+        val f = raw(1, small); assertNotNull(runBlocking { images(Fake(null, f, true)).sharp(shot("luna.arw", f.size.toLong(), Kind.RAW)) })
+    }
+
     @Test fun loQueNoSeVeNoSeGuarda() {
         assertNull(runBlocking { images(Fake(Mini(ByteArray(300)))).thumb(shot("mala.jpg")) })
         assertNotNull(thumb("mala.jpg", Mini(jpeg(160, 120))))

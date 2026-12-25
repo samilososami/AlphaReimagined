@@ -1,5 +1,6 @@
 package app.alphareimagined.ui
 
+import app.alphareimagined.data.Squeeze
 import app.alphareimagined.core.say
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
@@ -82,7 +83,7 @@ fun TransferView(tr: Transfer, photo: Bitmap?, background: () -> Unit, stop: () 
                     if (tr.skipped > 0 && n > 0) say.skipped(tr.skipped) else null,
                     if (tr.failed.isNotEmpty()) say.failed(tr.failed.size, tr.failed.first().second) else null,
                 )
-                T(notes.joinToString(" ").ifEmpty { say.allCopied }, color = t.soft, modifier = Modifier.padding(top = 6.dp))
+                T(notes.joinToString(" ").ifEmpty { if (tr.quality == Squeeze.ORIGINAL) say.allCopied else say.allCopiedAt(tr.quality) }, color = t.soft, modifier = Modifier.padding(top = 6.dp))
             }
         }
         Row(Modifier.padding(16.dp).padding(top = 8.dp), Arrangement.spacedBy(10.dp)) {
