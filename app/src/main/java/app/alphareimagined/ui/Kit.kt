@@ -1,5 +1,6 @@
 package app.alphareimagined.ui
 
+import app.alphareimagined.core.say
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -49,7 +50,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import java.util.Locale
 
 val LocalHaptics = staticCompositionLocalOf { true }
 
@@ -188,19 +188,11 @@ fun <E> Segments(options: List<Triple<E, String, ImageVector?>>, value: E, onPic
 }
 
 fun sizeText(b: Long): String = when {
-    b >= 1_000_000_000 -> String.format(Locale.forLanguageTag("es-ES"), "%.1f GB", b / 1e9)
+    b >= 1_000_000_000 -> String.format(say.locale, "%.1f GB", b / 1e9)
     b >= 1_000_000 -> "${Math.round(b / 1e6)} MB"
     else -> "${Math.round(b / 1e3)} kB"
 }
 
-fun speedText(v: Double): String? = if (v < 1000) null else String.format(Locale.forLanguageTag("es-ES"), if (v >= 1e7) "%.0f MB/s" else "%.1f MB/s", v / 1e6)
+fun speedText(v: Double): String? = if (v < 1000) null else String.format(say.locale, if (v >= 1e7) "%.0f MB/s" else "%.1f MB/s", v / 1e6)
 
-fun eta(s: Long): String = when {
-    s < 5 -> "casi está"
-    s < 60 -> "quedan $s s"
-    s < 3600 -> "quedan ${(s + 30) / 60} min"
-    else -> "quedan ${s / 3600} h ${s % 3600 / 60} min"
-}
-
-fun thousands(n: Int): String = String.format(Locale.forLanguageTag("es-ES"), "%,d", n)
-fun files(n: Int) = if (n == 1) "1 archivo" else "${thousands(n)} archivos"
+fun eta(s: Long): String = if (s < 5) say.almostDone else say.left(s)

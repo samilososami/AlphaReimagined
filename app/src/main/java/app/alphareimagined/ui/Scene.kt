@@ -55,7 +55,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Medidas de la escena que salen del propio render, en unidades de ancho. */
-private class Plan(a: AssetManager) {
+internal class Plan(a: AssetManager) {
     private val j = JSONObject(a.open("scene/plan.json").bufferedReader().use { it.readText() })
     private fun points(k: String) = j.getJSONArray(k).let { l -> List(l.length()) { (l.get(it) as JSONArray).let { p -> Offset(p.getDouble(0).toFloat(), p.getDouble(1).toFloat()) } } }
     val aspect = j.getDouble("aspect").toFloat()
@@ -65,8 +65,8 @@ private class Plan(a: AssetManager) {
     val screen = points("screen")
 }
 
-private val Ease = CubicBezierEasing(.45f, 0f, .15f, 1f)
-private fun part(t: Float, a: Float, b: Float) = ((t - a) / (b - a)).coerceIn(0f, 1f)
+internal val Ease = CubicBezierEasing(.45f, 0f, .15f, 1f)
+internal fun part(t: Float, a: Float, b: Float) = ((t - a) / (b - a)).coerceIn(0f, 1f)
 
 // Lienzo de la pantalla del móvil antes de tumbarla en perspectiva.
 private const val SW = 1500f
@@ -116,7 +116,7 @@ fun CableStage(connected: Boolean, modifier: Modifier = Modifier, link: Boolean 
 }
 
 /** Destellos que recorren la trenza de la cámara al móvil. */
-private fun DrawScope.light(plan: Plan, w: Float, energy: Float, heads: FloatArray) {
+internal fun DrawScope.light(plan: Plan, w: Float, energy: Float, heads: FloatArray) {
     val p = plan.cable
     val path = Path().apply {
         moveTo(p[0].x * w, p[0].y * w)
@@ -148,7 +148,7 @@ private fun DrawScope.waves(w: Float, pulse: Float, energy: Float, color: Color)
     }
 }
 
-private fun DrawScope.screen(plan: Plan, w: Float, lit: Float, photo: ImageBitmap?, reveal: Float, accent: Color) {
+internal fun DrawScope.screen(plan: Plan, w: Float, lit: Float, photo: ImageBitmap?, reveal: Float, accent: Color) {
     val q = plan.screen
     val to = FloatArray(8) { if (it % 2 == 0) q[it / 2].x * w else q[it / 2].y * w }
     val m = Matrix().apply { setPolyToPoly(floatArrayOf(0f, 0f, SW, 0f, SW, SH, 0f, SH), 0, to, 0, 4) }

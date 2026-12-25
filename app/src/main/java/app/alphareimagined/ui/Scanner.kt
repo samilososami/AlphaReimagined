@@ -1,5 +1,6 @@
 package app.alphareimagined.ui
 
+import app.alphareimagined.core.say
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -71,13 +72,13 @@ fun ScanScreen(back: () -> Unit, found: (CamCode) -> Unit) {
             }
             TopBar(null, back, Modifier.statusBarsPadding())
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = .62f)).navigationBarsPadding().padding(24.dp), Arrangement.spacedBy(8.dp)) {
-                T(if (hit != null) hit!!.model ?: hit!!.ssid else "Apunta a la pantalla de la cámara", Type.head)
+                T(if (hit != null) hit!!.model ?: hit!!.ssid else say.aim, Type.head)
                 T(when {
-                    hit != null -> "Entrando en su red"
-                    wrong -> "Ese código no es de una cámara Sony."
-                    else -> "Sale en Red, Conex. smartphone, Conexión."
+                    hit != null -> say.aimJoining
+                    wrong -> say.aimWrong
+                    else -> say.aimHint
                 }, Type.body, Color.White.copy(alpha = .75f))
-                if (!allowed && asked) Primary("Permitir la cámara", { ask.launch(Manifest.permission.CAMERA) }, Modifier.fillMaxWidth())
+                if (!allowed && asked) Primary(say.cameraPermission, { ask.launch(Manifest.permission.CAMERA) }, Modifier.fillMaxWidth())
             }
         }
     }

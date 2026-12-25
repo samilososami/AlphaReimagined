@@ -1,5 +1,6 @@
 package app.alphareimagined.ui
 
+import app.alphareimagined.core.say
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -74,7 +75,7 @@ fun ViewerScreen(hub: Hub, st: GalleryState, start: Int, back: () -> Unit, downl
             val shot = shots.getOrNull(pager.currentPage) ?: return@Box
             AnimatedVisibility(chrome, Modifier.align(Alignment.TopCenter), enter = fadeIn(), exit = fadeOut()) {
                 TopBar(null, back, Modifier.background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .7f), Color.Transparent))).statusBarsPadding()) {
-                    T("${pager.currentPage + 1} de ${thousands(shots.size)}", Type.num, modifier = Modifier.padding(end = 16.dp))
+                    T(say.of(pager.currentPage + 1, shots.size), Type.num, modifier = Modifier.padding(end = 16.dp))
                 }
             }
             AnimatedVisibility(chrome, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
@@ -83,8 +84,8 @@ fun ViewerScreen(hub: Hub, st: GalleryState, start: Int, back: () -> Unit, downl
                     val uri = saved[shot.key]
                     Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(10.dp)) {
                         val on = shot.key in st.picked
-                        Quiet(if (on) "Elegida" else "Elegir", { st.picked = if (on) st.picked - shot.key else st.picked + shot.key }, Modifier.weight(1f), if (on) Icons.Check else null)
-                        if (uri != null) Quiet("Ver en galería", { show(uri) }, Modifier.weight(1f)) else Primary("Descargar", { download(shot) }, Modifier.weight(1f), Icons.Download)
+                        Quiet(if (on) say.selected else say.selectOne, { st.picked = if (on) st.picked - shot.key else st.picked + shot.key }, Modifier.weight(1f), if (on) Icons.Check else null)
+                        if (uri != null) Quiet(say.viewInGallery, { show(uri) }, Modifier.weight(1f)) else Primary(say.download, { download(shot) }, Modifier.weight(1f), Icons.Download)
                     }
                 }
             }
@@ -100,7 +101,7 @@ private fun Info(s: Shot, m: Meta?) {
     val soft = Color.White.copy(alpha = .72f)
     T(s.name, Type.head)
     T(listOfNotNull(dayTitle(s.day) + ", " + hour.format(Instant.ofEpochMilli(s.takenAt).atZone(ZoneId.systemDefault())), s.size.takeIf { it > 0 }?.let(::sizeText), m?.place).joinToString("  "), Type.small, soft, Modifier.padding(top = 3.dp))
-    if (s.reduced) T("Tu cámara solo envía un JPG por Wi-Fi. Para el RAW original, usa el cable.", Type.small, soft)
+    if (s.reduced) T(say.reducedNote, Type.small, soft)
     val data = listOfNotNull(m?.exposureText, m?.aperture?.let { "F" + Meta.trim(it) }, m?.iso?.let { "ISO $it" }, m?.focal?.let { Meta.trim(it) + " mm" })
     if (data.isNotEmpty()) {
         Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(20.dp)) { for (d in data) T(d, Type.num.copy(fontSize = Type.label.fontSize)) }
@@ -118,13 +119,13 @@ private fun Page(hub: Hub, shot: Shot, active: Boolean, tap: () -> Unit, onZoom:
         try {
             if (small == null) small = hub.images.thumb(shot)
             if (!active || large != null) return@LaunchedEffect
-            if (shot.kind == Kind.VIDEO) { why = "Descárgalo para verlo"; return@LaunchedEffect }
+            if (shot.kind == Kind.VIDEO) { why = say.videoNote; return@LaunchedEffect }
             // Pasando rápido no pedimos nada: solo al quedarse en una foto.
             delay(if (hub.source?.canPeek == true) 90 else 450)
             large = hub.images.large(shot) { progress = it }
-            if (large == null) why = "Sin vista previa"
+            if (large == null) why = say.noPreview
         } catch (_: IOException) {
-            why = "No se ha podido cargar"
+            why = say.previewFailed
         }
     }
     var scale by remember { mutableFloatStateOf(1f) }

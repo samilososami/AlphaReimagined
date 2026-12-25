@@ -2,18 +2,10 @@ import sys,os; sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from rig import *
 out=sys.argv[1]; job=sys.argv[2]; os.makedirs(out,exist_ok=True); p=lambda n: os.path.join(out,n)
 s=reset(); M=materials()
-def catcher():
-    bpy.ops.mesh.primitive_plane_add(size=200,location=(0,0,0)); bpy.context.object.is_shadow_catcher=True
 def emis(name,img,k):
     m=bpy.data.materials.new(name); m.use_nodes=True; n=m.node_tree.nodes; l=m.node_tree.links; n.clear()
     t=n.new('ShaderNodeTexImage'); t.image=bpy.data.images.load(img); e=n.new('ShaderNodeEmission'); e.inputs[1].default_value=k; o=n.new('ShaderNodeOutputMaterial'); l.new(t.outputs[0],e.inputs[0]); l.new(e.outputs[0],o.inputs[0]); return m
-if job=='turn':
-    r=camera(M); studio(); catcher(); N=48; a,b=int(sys.argv[3]),int(sys.argv[4])
-    for i in range(a,b):
-        r.rotation_euler=(0,0,2*math.pi*i/N)
-        shoot((0,-44,17),(0,-.4,2.75),lens=92,res=(1080,760),samples=int(os.environ.get('AR_SAMPLES','40')),out=p(f't{i:02d}.png'))
 if job=='front': camera(M); studio(); shoot((0,-60,3.1),(0,0,3.1),ortho=13.4,res=(1500,1000),samples=96,out=p('cam_front.png'))
-if job=='back': camera(M); studio(True); shoot((0,60,3.1),(0,0,3.1),ortho=13.4,res=(1500,1000),samples=96,out=p('cam_back.png'))
 if job=='phone': r=phone(M); studio(); r.location=(0,0,3); shoot((0,-60,3),(0,0,3),ortho=16.6,res=(900,1800),samples=96,out=p('phone.png'))
 if job=='plug': r=plug(M); r.location=(0,0,3); studio(); shoot((0,-60,2),(0,0,2),ortho=4.2,res=(300,700),samples=128,out=p('plug.png'))
 if job=='tile_usb':

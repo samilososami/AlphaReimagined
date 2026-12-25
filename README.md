@@ -1,13 +1,13 @@
 # Alpha Reimagined
 
 App Android para pasar fotos y vídeos de una Sony Alpha al móvil, por cable o por Wi-Fi.
-Proyecto personal, sin relación con Sony.
+Proyecto personal, sin relación con Sony. La app sale en inglés y se puede cambiar a español en sus ajustes.
 
 ## Qué cámaras
 
 | Conexión | Cómo lo hace | Cámaras |
 | --- | --- | --- |
-| Cable, en Almac.masivo o Automático | Lee la tarjeta directamente (SCSI, exFAT y FAT32), solo lectura | Cualquier alpha |
+| Cable, en Almac.masivo o Automático | Lee la tarjeta directamente (SCSI, exFAT y FAT32), solo lectura. Si la cámara no se deja, a través de Android | Cualquier alpha |
 | Cable, en MTP | PTP/MTP propio, con archivos de más de 4 GB | Las que tengan ese modo |
 | Wi-Fi moderno | PTP/IP con la sesión de transferencia de Sony | ZV-E10 y su generación |
 | Wi-Fi antiguo | DLNA. Solo entrega JPG, no el RAW | a6000, a6300, a7 II... |
@@ -17,11 +17,15 @@ Proyecto personal, sin relación con Sony.
 
 - **Tiene dos modos Wi-Fi con código QR.** Para explorar la tarjeta: Red, Conex. smartphone, Conexión.
   «Enviar a smartphone» solo enseña lo que has marcado en la cámara. PC remoto no enseña nada.
-- **La sesión PTP normal no sirve.** Deja la cámara en control remoto y `GetStorageIDs` responde
-  `StoreNotAvailable`. Hay que abrir con `SDIO_OpenSession(1, 1)`, presentarse con `SDIO_Connect` 1, 2 y 3,
+- **La sesión PTP normal no basta.** Suele dejar la cámara en control remoto y `GetStorageIDs` responde
+  `StoreNotAvailable`. Se prueba después de la de Sony, porque hay cuerpos y menús en los que es la única
+  que funciona. La de Sony se abre con `SDIO_OpenSession(1, 1)`, presentarse con `SDIO_Connect` 1, 2 y 3,
   y pedir la tarjeta con `SDIO_SetContentsTransferMode(2, 1, 0)`.
 - `GetPartialObject` está anunciado pero responde `InvalidObjectHandle`; para leer trozos se usa
   `SDIO_GetPartialLargeObject`.
+- **Por cable contesta a lo pequeño y se corta con lecturas grandes.** Se ha visto en una ZV-E10 real con
+  órdenes de 128 KB. Se lee en órdenes de 64 KB troceadas en transferencias de 16 KB, y se baja si hace falta.
+  La segunda unidad (LUN 1, 64 MB) es memoria interna con programas de Sony: no se toca.
 - Sus fichas en el puerto 64321 contestan como las alphas antiguas, pero detrás no hay fotos.
 - No lleva NFC.
 
@@ -31,6 +35,8 @@ SonyPhotoTransfer y libgphoto2. Aquí no hay código suyo.
 ## Estructura
 
 - `core/` protocolos, EXIF, cola de prioridades, filtros. Kotlin puro, con tests.
+- `core/Words.kt` todos los textos, en inglés y en español. Tono neutro, nunca en primera persona.
+- `cpp/usbfs.c` lecturas USB con su código de error, desbloqueo de extremos y reinicio del puerto: la API de Java no llega.
 - `link/` USB, Wi-Fi, y lectura de los QR y etiquetas NFC de la cámara.
 - `data/` ajustes, registro anti-duplicados, guardado en galería, caché de imágenes.
 - `ui/` pantallas en Compose.
@@ -39,7 +45,7 @@ SonyPhotoTransfer y libgphoto2. Aquí no hay código suyo.
 
 ## Compilar
 
-JDK 17+ y el SDK 36 de Android.
+JDK 17+, el SDK 36 de Android y el NDK 29 (Gradle lo descarga solo si las licencias están aceptadas).
 
 ```bash
 ./gradlew :app:assembleRelease
@@ -52,13 +58,24 @@ Guárdalos: sin ellos no podrás actualizar la app instalada sin desinstalarla.
 ./gradlew :app:testDebugUnitTest
 ```
 
+## Cuando algo no conecta
+
+Ajustes, Aplicación, Share log (Enviar registro). Guarda las últimas conexiones aunque la app se cierre, con lo que
+contestó la cámara y el error exacto del puerto USB. No lleva contraseñas ni fotos.
+
 ## Renders
 
 ```bash
-pip install bpy && python art/render.py renders turn 0 48 && python art/pack.py renders app/src/main
+pip install bpy
+python art/render.py piezas front && python art/render.py piezas phone
 # escena del cable: fotogramas 0 a 12 y «nocable»
-python art/scene.py escena 12 && python art/pack.py renders app/src/main escena
+python art/scene.py escena 12
+# recorridos entre pantallas: 32 hacia la trasera, 24 hacia la mesa (el último ya es la escena del cable)
+python art/moves.py recorridos plan 32 && python art/moves.py recorridos wifi 0 32 1080 48 && python art/moves.py recorridos cable 1 24
+python art/pack.py piezas app/src/main escena recorridos
 ```
+
+Un proceso por fotograma: Blender se queda colgado a veces si hace varios seguidos.
 
 ## Tipografía
 

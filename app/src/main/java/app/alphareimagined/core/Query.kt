@@ -4,12 +4,11 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
-import java.util.Locale
 
-enum class Sort(val title: String) { DATE("Fecha"), NAME("Nombre"), SIZE("Tamaño"), LENS("Objetivo"), FOCAL("Focal"), ISO("ISO") }
-enum class Group(val title: String) { NONE("Sin carpetas"), DAY("Por día"), MONTH("Por mes"), LENS("Por objetivo"), PLACE("Por lugar"), KIND("Por tipo") }
-enum class IsoBand(val title: String, val range: IntRange) { LOW("Hasta 400", 1..400), MID("500 a 1600", 401..1600), HIGH("2000 a 6400", 1601..6400), EXTREME("Más de 6400", 6401..Int.MAX_VALUE) }
-enum class Shape(val title: String) { WIDE("Horizontales"), TALL("Verticales") }
+enum class Sort { DATE, NAME, SIZE, LENS, FOCAL, ISO }
+enum class Group { NONE, DAY, MONTH, LENS, PLACE, KIND }
+enum class IsoBand(val range: IntRange) { LOW(1..400), MID(401..1600), HIGH(1601..6400), EXTREME(6401..Int.MAX_VALUE) }
+enum class Shape { WIDE, TALL }
 
 data class Query(
     val kinds: Set<Kind> = emptySet(),
@@ -71,9 +70,9 @@ fun folders(shots: List<Shot>, metas: Map<String, Meta>, group: Group): List<Fol
         Group.NONE -> emptyList()
         Group.DAY -> by { it.day.toString() to dayTitle(it.day) }
         Group.MONTH -> by { YearMonth.from(it.day).let { m -> m.toString() to monthTitle(m) } }
-        Group.LENS -> by { (metas[it.key]?.lens ?: "").let { l -> l to l.ifEmpty { "Objetivo sin leer" } } }.sortedByDescending { it.shots.size }.sortedBy { it.id.isEmpty() }
-        Group.PLACE -> by { (metas[it.key]?.place ?: "").let { l -> l to l.ifEmpty { "Sin ubicación" } } }.sortedByDescending { it.shots.size }.sortedBy { it.id.isEmpty() }
-        Group.KIND -> by { it.kind.name to kindTitle(it.kind) }.sortedBy { it.id }
+        Group.LENS -> by { (metas[it.key]?.lens ?: "").let { l -> l to l.ifEmpty { say.lensUnknown } } }.sortedByDescending { it.shots.size }.sortedBy { it.id.isEmpty() }
+        Group.PLACE -> by { (metas[it.key]?.place ?: "").let { l -> l to l.ifEmpty { say.placeUnknown } } }.sortedByDescending { it.shots.size }.sortedBy { it.id.isEmpty() }
+        Group.KIND -> by { it.kind.name to say.title(it.kind) }.sortedBy { it.id }
     }
 }
 
@@ -84,19 +83,13 @@ fun pairing(shots: List<Shot>, keep: Kind?): List<Shot> {
     return shots.filter { it.kind == keep || it.kind == Kind.VIDEO || it.stem !in stems }
 }
 
-fun kindTitle(k: Kind) = when (k) { Kind.JPEG -> "JPG"; Kind.RAW -> "RAW"; Kind.VIDEO -> "Vídeo"; Kind.OTHER -> "Otros" }
-
-private val es: Locale = Locale.forLanguageTag("es-ES")
-private val thisYear = DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", es)
-private val otherYear = DateTimeFormatter.ofPattern("d 'de' MMMM 'de' yyyy", es)
-private val month = DateTimeFormatter.ofPattern("MMMM yyyy", es)
-private val brief = DateTimeFormatter.ofPattern("d MMM yyyy", es)
+private fun LocalDate.write(pattern: String) = format(DateTimeFormatter.ofPattern(pattern, say.locale)).replaceFirstChar { it.uppercase() }
 
 fun dayTitle(d: LocalDate, today: LocalDate = LocalDate.now()): String = when (ChronoUnit.DAYS.between(d, today)) {
-    0L -> "Hoy"
-    1L -> "Ayer"
-    else -> d.format(if (d.year == today.year) thisYear else otherYear).replaceFirstChar { it.uppercase() }
+    0L -> say.today
+    1L -> say.yesterday
+    else -> d.write(if (d.year == today.year) say.dayThisYear else say.dayOtherYear)
 }
 
-fun monthTitle(m: YearMonth): String = m.format(month).replaceFirstChar { it.uppercase() }
-fun shortDay(d: LocalDate): String = d.format(brief)
+fun monthTitle(m: YearMonth): String = m.atDay(1).write("MMMM yyyy")
+fun shortDay(d: LocalDate, year: Boolean = true): String = d.write(if (year) "d MMM yyyy" else "d MMM")

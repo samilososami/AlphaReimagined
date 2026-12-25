@@ -8,7 +8,10 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.wifi.WifiManager
 import android.net.wifi.WifiNetworkSpecifier
-import java.io.IOException
+import android.os.SystemClock
+import app.alphareimagined.core.Told
+import app.alphareimagined.core.Trace
+import app.alphareimagined.core.say
 import java.net.Inet4Address
 import kotlin.coroutines.resume
 import kotlinx.coroutines.channels.awaitClose
@@ -30,22 +33,28 @@ class WifiLink(context: Context) {
 
     /** Pide a Android que se una a la red de la cámara (el sistema muestra su diálogo la primera vez). */
     suspend fun join(code: CamCode, onLost: () -> Unit): Route {
-        current()?.let { return it }
+        current()?.let { Trace.add("Wi-Fi: already on a camera network, ${it.host}"); return it }
         release()
+        Trace.add("Wi-Fi: requesting ${code.ssid}, password of ${code.password.length} characters, Wi-Fi ${if (wifiOn) "on" else "off"}")
+        val start = SystemClock.elapsedRealtime()
+        fun after() = "after ${(SystemClock.elapsedRealtime() - start) / 1000} s"
         val spec = WifiNetworkSpecifier.Builder().setSsid(code.ssid).apply {
             if (code.password.isNotEmpty()) setWpa2Passphrase(code.password)
         }.build()
         val request = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
             .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).setNetworkSpecifier(spec).build()
-        return withTimeoutOrNull(60_000) {
+        return withTimeoutOrNull(75_000) {
             suspendCancellableCoroutine { c ->
                 val cb = object : ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: Network) = Trace.add("Wi-Fi: joined $network ${after()}")
                     override fun onLinkPropertiesChanged(network: Network, lp: LinkProperties) {
-                        val host = gateway(lp) ?: return
+                        val host = gateway(lp)
+                        Trace.add("Wi-Fi: address ${lp.linkAddresses.joinToString()}, camera at $host")
+                        if (host == null) return
                         if (c.isActive) c.resume(Route(network, host))
                     }
-                    override fun onUnavailable() { if (c.isActive) c.resume(null) }
-                    override fun onLost(network: Network) = onLost()
+                    override fun onUnavailable() { Trace.add("Wi-Fi: Android did not join the network ${after()}"); if (c.isActive) c.resume(null) }
+                    override fun onLost(network: Network) { Trace.add("Wi-Fi: network lost ${after()}"); onLost() }
                 }
                 held = cb
                 cm.requestNetwork(request, cb)
@@ -53,7 +62,8 @@ class WifiLink(context: Context) {
             }
         } ?: run {
             release()
-            throw IOException("No se ha podido entrar en ${code.ssid}")
+            Trace.add("Wi-Fi: not connected ${after()}")
+            throw Told(say.joinFailed(code.ssid))
         }
     }
 
@@ -77,7 +87,10 @@ class WifiLink(context: Context) {
     }
 
     /** Algunas capas de Android vetan enlazar socket a socket, así que enlazamos el proceso. */
-    fun bind(network: Network?) { cm.bindProcessToNetwork(network) }
+    fun bind(network: Network?) {
+        val ok = cm.bindProcessToNetwork(network)
+        if (network != null) Trace.add("Wi-Fi: using $network ${if (ok) "" else "(refused by Android)"}".trim())
+    }
 
     fun release() {
         bind(null)

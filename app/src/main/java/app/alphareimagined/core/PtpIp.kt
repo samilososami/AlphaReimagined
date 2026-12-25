@@ -11,7 +11,7 @@ import java.nio.ByteOrder
 import kotlin.concurrent.thread
 
 /** La cámara contesta pero exige emparejarse con la app oficial (cuerpos recientes con Creators' App). */
-class RefusedError : IOException("Esta cámara solo acepta la app oficial por Wi-Fi. Con el cable funciona igual.")
+class RefusedError : Told(say.refused)
 
 /** PTP/IP: así hablan por Wi-Fi la ZV-E10 y su generación (puerto 15740, sin emparejar). */
 class PtpIpTransport(host: String, port: Int = PORT, timeoutMs: Int = 6000) : PtpTransport {
@@ -26,14 +26,17 @@ class PtpIpTransport(host: String, port: Int = PORT, timeoutMs: Int = 6000) : Pt
             command.tcpNoDelay = true
             command.receiveBufferSize = 1 shl 20
             command.connect(InetSocketAddress(host, port), timeoutMs)
-            command.soTimeout = 15_000
+            // La primera vez hay cámaras que preguntan en su pantalla antes de contestar.
+            command.soTimeout = 30_000
             cin = BufferedInputStream(command.getInputStream(), 1 shl 16)
             val name = "Alpha Reimagined\u0000".toByteArray(Charsets.UTF_16LE)
             send(command, INIT_CMD, le(16 + name.size + 4).put(GUID).put(name).putInt(0x00010000))
             val ack = header(cin)
             if (ack.type != INIT_CMD_ACK) {
-                Trace.add("PTP/IP rechazado: paquete ${ack.type}, motivo ${runCatching { le32(body(cin, ack.len)) }.getOrNull()}")
-                throw RefusedError()
+                val why = runCatching { le32(body(cin, ack.len)) }.getOrNull()
+                Trace.add("PTP/IP refused: packet ${ack.type}, reason $why")
+                // Ocupada: todavía no ha soltado la conexión anterior. Basta con esperar.
+                throw if (why == BUSY) IOException("busy") else RefusedError()
             }
             val connection = le32(body(cin, ack.len))
             events.connect(InetSocketAddress(host, port), timeoutMs)
@@ -41,7 +44,7 @@ class PtpIpTransport(host: String, port: Int = PORT, timeoutMs: Int = 6000) : Pt
             val evIn = events.getInputStream()
             events.soTimeout = timeoutMs
             val eack = header(evIn)
-            if (eack.type != INIT_EVT_ACK) throw IOException("La cámara no abrió el canal de eventos")
+            if (eack.type != INIT_EVT_ACK) throw IOException("event channel refused, packet ${eack.type}")
             body(evIn, eack.len)
             events.soTimeout = 0
             thread(isDaemon = true, name = "ptpip-events") { listen(evIn) }
@@ -55,13 +58,15 @@ class PtpIpTransport(host: String, port: Int = PORT, timeoutMs: Int = 6000) : Pt
         while (!closed) {
             val h = header(input)
             val b = body(input, h.len)
-            if (h.type == EVENT && b.size >= 2) Trace.add("Evento ${hex((b[0].toInt() and 0xFF) or (b[1].toInt() and 0xFF shl 8))}")
+            if (h.type == EVENT && b.size >= 2) Trace.add("Event ${hex((b[0].toInt() and 0xFF) or (b[1].toInt() and 0xFF shl 8))}")
             if (h.type == PROBE) send(events, PROBE_ACK, le(0))
         }
     } catch (_: IOException) {
     }
 
     override fun transact(op: Int, tid: Int, params: IntArray, sink: Sink): Int {
+        // Con miles de fotos, a la cámara le cuesta hacer la lista.
+        command.soTimeout = if (op == Op.OBJECT_HANDLES) 120_000 else 20_000
         val p = le(10 + params.size * 4).putInt(1).putShort(op.toShort()).putInt(tid)
         params.forEach { p.putInt(it) }
         send(command, REQUEST, p)
@@ -79,7 +84,7 @@ class PtpIpTransport(host: String, port: Int = PORT, timeoutMs: Int = 6000) : Pt
                     exact(cin, buf, 4)
                     while (left > 0) {
                         val n = cin.read(buf, 0, minOf(left, buf.size.toLong()).toInt())
-                        if (n < 0) throw IOException("La cámara ha cortado la conexión")
+                        if (n < 0) throw IOException("closed by the camera")
                         sink.write(buf, 0, n)
                         left -= n
                     }
@@ -103,12 +108,12 @@ class PtpIpTransport(host: String, port: Int = PORT, timeoutMs: Int = 6000) : Pt
         exact(i, h, 8)
         val b = ByteBuffer.wrap(h).order(ByteOrder.LITTLE_ENDIAN)
         val len = (b.int.toLong() and 0xFFFFFFFFL) - 8
-        if (len < 0) throw IOException("Paquete PTP/IP inválido")
+        if (len < 0) throw IOException("invalid packet")
         return Header(b.int, len)
     }
 
     private fun body(i: InputStream, len: Long): ByteArray {
-        if (len > 1 shl 20) throw IOException("Paquete PTP/IP inesperado")
+        if (len > 1 shl 20) throw IOException("unexpected packet of $len bytes")
         return ByteArray(len.toInt()).also { exact(i, it, it.size) }
     }
 
@@ -122,6 +127,7 @@ class PtpIpTransport(host: String, port: Int = PORT, timeoutMs: Int = 6000) : Pt
 
     companion object {
         const val PORT = 15740
+        private const val BUSY = 2
         internal const val INIT_CMD = 1
         internal const val INIT_CMD_ACK = 2
         internal const val INIT_EVT = 3

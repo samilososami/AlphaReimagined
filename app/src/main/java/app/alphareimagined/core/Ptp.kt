@@ -38,10 +38,9 @@ private const val SONY_V3 = 300
 private const val STORE_PICKED = 0x00F10001
 
 /** Falla una petición, pero la conexión sigue sirviendo. */
-open class CameraError(message: String, cause: Throwable? = null) : IOException(message, cause)
+open class CameraError(message: String, cause: Throwable? = null) : Told(message, cause)
 
-class PtpError(val code: Int, op: Int) :
-    CameraError("La cámara respondió 0x%04X a la operación 0x%04X".format(code, op))
+class PtpError(val code: Int) : CameraError(say.code(code))
 
 /** Conectados, pero la cámara no enseña ninguna tarjeta. */
 class NoStoreError(message: String) : CameraError(message)
@@ -105,7 +104,7 @@ internal class Reader(bytes: ByteArray) {
     fun ints(): IntArray = IntArray(checked(u32(), 4)) { i32() }
     fun shorts(): IntArray = IntArray(checked(u32(), 2)) { u16() }
     private fun checked(n: Long, width: Int): Int {
-        if (n * width > left) throw IOException("Lista PTP truncada")
+        if (n * width > left) throw Told(say.badReply)
         return n.toInt()
     }
 }
@@ -113,10 +112,12 @@ internal class Reader(bytes: ByteArray) {
 /** Cliente PTP sobre cualquier transporte. No es concurrente: lo serializa [Lane]. */
 class PtpClient(private val transport: PtpTransport) : Closeable {
     private var tid = 0
-    var model = "Cámara Sony"; private set
+    private var name = ""
+    val model get() = name.ifEmpty { say.genericCamera }
     var operations: Set<Int> = emptySet(); private set
     private var sonyThumbs = true
     private var picking = 0
+    private var transfer = false
     private var stores: List<Int> = emptyList()
     private val sony get() = Op.SONY_CONNECT in operations || Op.SONY_OPEN_SESSION in operations
     private var partialOps: List<Int> = emptyList()
@@ -127,7 +128,7 @@ class PtpClient(private val transport: PtpTransport) : Closeable {
         val code = transport.transact(op, tid++, params, guard)
         if (op !in QUIET || (code != OK && !(op == Op.STORAGE_IDS && code == STORE_NOT_AVAILABLE))) Trace.add("${hex(op)} (${params.joinToString { if (it in 0..9999) "$it" else "0x%X".format(it) }}) -> ${hex(code)}")
         guard.failure?.let { throw it }
-        if (code != OK) throw PtpError(code, op)
+        if (code != OK) throw PtpError(code)
     }
 
     private fun read(op: Int, vararg params: Int): ByteArray =
@@ -143,10 +144,12 @@ class PtpClient(private val transport: PtpTransport) : Closeable {
     fun open(contents: Boolean) {
         tid = 0
         identify()
-        if (contents && sony) {
-            if (!session(Op.SONY_OPEN_SESSION, 1, 1)) if (!session(Op.OPEN_SESSION, 1)) throw NoStoreError("La cámara no ha querido abrir la sesión")
+        transfer = contents && sony
+        Trace.add(if (transfer) "Opening a Sony transfer session" else "Opening a standard session")
+        if (transfer) {
+            if (!session(Op.SONY_OPEN_SESSION, 1, 1)) if (!session(Op.OPEN_SESSION, 1)) throw NoStoreError(say.sessionRefused)
             handshake()
-        } else if (!session(Op.OPEN_SESSION, 1)) throw NoStoreError("La cámara no ha querido abrir la sesión")
+        } else if (!session(Op.OPEN_SESSION, 1)) throw NoStoreError(say.sessionRefused)
         partialOps = (Op.SONY_PARTIAL.toList() + Op.PARTIAL).filter { it in operations }
     }
 
@@ -156,9 +159,9 @@ class PtpClient(private val transport: PtpTransport) : Closeable {
         operations = r.shorts().toSet()
         repeat(4) { r.shorts() }
         r.str()
-        r.str().trim().takeIf { it.isNotEmpty() }?.let { model = it }
+        r.str().trim().takeIf { it.isNotEmpty() }?.let { name = it }
         val version = if (r.left > 0) r.str() else ""
-        Trace.add("Cámara $model, firmware $version, operaciones ${operations.sorted().joinToString(" ") { "%04X".format(it) }}")
+        Trace.add("Camera $model, firmware $version, operations ${operations.sorted().joinToString(" ") { "%04X".format(it) }}")
     }
 
     private fun session(op: Int, vararg params: Int): Boolean {
@@ -187,15 +190,15 @@ class PtpClient(private val transport: PtpTransport) : Closeable {
             }
             read(Op.SONY_CONNECT, 3, 0, 0)
         } catch (e: PtpError) {
-            Trace.add("Presentación de Sony incompleta: ${e.message}")
+            Trace.add("Sony handshake incomplete: ${hex(e.code)}")
         }
     }
 
     private fun storageIds(): List<Int> = try {
-        Reader(read(Op.STORAGE_IDS)).ints().toList().also { l -> Trace.add("Almacenes: ${l.joinToString { "0x%08X".format(it) }.ifEmpty { "ninguno" }}") }
+        Reader(read(Op.STORAGE_IDS)).ints().toList().also { l -> Trace.add("Storages: ${l.joinToString { "0x%08X".format(it) }.ifEmpty { "none" }}") }
     } catch (e: PtpError) {
         if (e.code != STORE_NOT_AVAILABLE && e.code != DEVICE_BUSY) throw e
-        Trace.add("La cámara todavía no enseña ningún almacén")
+        Trace.add("No storage available yet")
         emptyList()
     }
 
@@ -203,7 +206,7 @@ class PtpClient(private val transport: PtpTransport) : Closeable {
     fun reveal(waitMs: Long = 12_000): Shelf? {
         val ids = storageIds()
         if (STORE_PICKED in ids) {
-            if (sony && attempt(Op.SONY_TRANSFER_MODE, 1, 1, 0)) picking = 1
+            if (transfer && attempt(Op.SONY_TRANSFER_MODE, 1, 1, 0)) picking = 1
             stores = listOf(STORE_PICKED)
             return Shelf.PICKED
         }
@@ -213,7 +216,7 @@ class PtpClient(private val transport: PtpTransport) : Closeable {
 
     /** «Elige el smartphone»: la cámara tarda un poco en montar la tarjeta para nosotros. */
     fun wholeCard(waitMs: Long = 12_000): Boolean {
-        if (!sony) return false
+        if (!transfer) return false
         if (picking == 1) attempt(Op.SONY_TRANSFER_MODE, 1, 0, 1)
         picking = if (attempt(Op.SONY_TRANSFER_MODE, 2, 1, 0)) 2 else return false
         val until = System.nanoTime() + waitMs * 1_000_000
@@ -243,9 +246,10 @@ class PtpClient(private val transport: PtpTransport) : Closeable {
     fun roots(): List<Ref> = stores.flatMap { s ->
         // 0 = todo a cualquier profundidad; si la cámara no lo admite, empezamos por la raíz.
         val all = handles(s, 0).ifEmpty { handles(s, -1) }
-        Trace.add("Almacén 0x%08X: ${all.size} objetos".format(s))
+        Trace.add("Storage 0x%08X: ${all.size} objects".format(s))
         all.asReversed().map { Ref(s, it) }
-    }
+        // Último recurso: preguntar por todos los almacenes a la vez.
+    }.ifEmpty { handles(-1, 0).also { Trace.add("All storages: ${it.size} objects") }.asReversed().map { Ref(-1, it) } }
 
     fun children(folder: Ref): List<Ref> = handles(folder.store, folder.handle).asReversed().map { Ref(folder.store, it) }
 
@@ -309,7 +313,7 @@ class PtpClient(private val transport: PtpTransport) : Closeable {
             } catch (e: PtpError) {
                 if (got > 0) throw e
             }
-            Trace.add("La lectura por trozos ${hex(op)} no sirve en esta cámara")
+            Trace.add("Partial reads with ${hex(op)} do not work on this camera")
             partialOps = partialOps - op
         }
     }

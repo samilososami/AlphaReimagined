@@ -2,7 +2,11 @@ package app.alphareimagined
 
 import android.app.Application
 import android.hardware.usb.UsbDevice
+import android.content.Intent
 import android.location.Geocoder
+import android.net.Uri
+import android.os.Build
+import android.os.storage.StorageVolume
 import app.alphareimagined.core.CameraSource
 import app.alphareimagined.core.DiskSource
 import app.alphareimagined.core.DlnaSource
@@ -18,16 +22,25 @@ import app.alphareimagined.core.PtpSource
 import app.alphareimagined.core.PtpUsbTransport
 import app.alphareimagined.core.RefusedError
 import app.alphareimagined.core.Shot
+import app.alphareimagined.core.Told
 import app.alphareimagined.core.Trace
+import app.alphareimagined.core.explain
+import app.alphareimagined.core.recover
+import app.alphareimagined.core.say
 import app.alphareimagined.data.Images
 import app.alphareimagined.data.Ledger
 import app.alphareimagined.data.Prefs
 import app.alphareimagined.data.SavedCamera
 import app.alphareimagined.data.Saver
+import app.alphareimagined.data.TreeStore
+import app.alphareimagined.data.UsbAccess
 import app.alphareimagined.link.CamCode
+import app.alphareimagined.link.Mounts
 import app.alphareimagined.link.UsbLink
 import app.alphareimagined.link.WifiLink
+import java.io.File
 import java.io.IOException
+import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -37,6 +50,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -44,14 +58,23 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 class App : Application() {
     val hub by lazy { Hub(this) }
+
+    override fun onCreate() {
+        super.onCreate()
+        Trace.keep(File(filesDir, "connection.log"), "Alpha Reimagined ${BuildConfig.VERSION_NAME}, ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}, ${LocalDate.now()}")
+        val next = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e -> Trace.add("The app closed unexpectedly: ${e.stackTraceToString().take(3000)}"); next?.uncaughtException(t, e) }
+    }
 }
 
 sealed interface Phase {
     data object Offline : Phase
-    data class Connecting(val link: Link, val what: String) : Phase
+    data class Connecting(val link: Link, val what: String, val note: String? = null) : Phase
     data class Online(val link: Link, val model: String) : Phase
     data class Lost(val link: Link, val model: String) : Phase
     data class Failed(val link: Link, val why: String) : Phase
+    /** Android ha montado la tarjeta y falta que el usuario autorice su carpeta con [intent]. */
+    data class Grant(val intent: Intent, val wrong: Boolean = false) : Phase
 }
 
 data class Count(val done: Int, val total: Int)
@@ -98,7 +121,16 @@ class Hub(val app: Application) {
             _total.value = ledger.saved().size
         }
         // Al tirar del cable lo sabemos al momento, sin esperar a que falle una lectura.
-        scope.launch { usb.flow.collect { if (it !is UsbLink.State.Ready) source?.takeIf { s -> s.link == Link.USB }?.close() } }
+        scope.launch {
+            usb.flow.collect {
+                if (it !is UsbLink.State.Ready) {
+                    source?.takeIf { s -> s.link == Link.USB }?.close()
+                    if (_phase.value is Phase.Grant) _phase.value = Phase.Offline
+                }
+            }
+        }
+        // Al desenchufar, Android tarda un poco en retirar la tarjeta de la cámara: hasta entonces no cuenta.
+        scope.launch { usb.flow.collectLatest { if (it is UsbLink.State.Empty) { delay(4000); own = mounts.now().mapTo(HashSet()) { v -> v.uuid } } } }
         scope.launch {
             // Vuelca lo aprendido en tandas para no recomponer la rejilla con cada foto.
             while (true) {
@@ -124,7 +156,7 @@ class Hub(val app: Application) {
 
     fun connectUsb(device: UsbDevice) = connect(Link.USB) {
         wifi.release()
-        _phase.value = Phase.Connecting(Link.USB, "Abriendo la tarjeta")
+        _phase.value = Phase.Connecting(Link.USB, say.cardOpening)
         openUsb(device)
     }
 
@@ -142,64 +174,146 @@ class Hub(val app: Application) {
                 begin(open())
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: NeedsGrant) {
+                Trace.add("Waiting for access to the card's folder")
+                _phase.value = Phase.Grant(e.volume.createOpenDocumentTreeIntent())
+            } catch (e: WrongFolder) {
+                _phase.value = Phase.Grant(e.intent, wrong = true)
             } catch (e: Exception) {
+                Trace.add("Not connected: ${e.javaClass.simpleName} ${e.message}")
                 if (link == Link.WIFI) wifi.release()
-                _phase.value = Phase.Failed(link, e.message ?: "No se ha podido conectar")
+                _phase.value = Phase.Failed(link, e.explain())
             }
         }
     }
 
-    private suspend fun openUsb(device: UsbDevice): CameraSource = withContext(Dispatchers.IO) {
-        var last: Exception? = null
-        repeat(3) { n ->
-            try {
-                if (usb.isDisk(device)) return@withContext DiskSource.open(usb.open(device).also { if (n > 0) it.reset() })
-                return@withContext PtpSource.open(Link.USB, PtpUsbTransport(usb.open(device).also { if (n > 0) it.reset() }))
-            } catch (e: NoStoreError) {
-                throw e
-            } catch (e: IOException) {
-                Trace.add("Intento ${n + 1} por cable: ${e.message}")
-                last = e
-                delay(900)
+    private val mounts = Mounts(app)
+
+    /** Hace falta que el usuario autorice la carpeta de la tarjeta. */
+    private class NeedsGrant(val volume: StorageVolume) : Told(say.grantTitle)
+
+    private suspend fun openUsb(device: UsbDevice): CameraSource {
+        usb.settle()
+        if (!usb.isDisk(device)) return insist { PtpSource.open(Link.USB, PtpUsbTransport(usb.open(device).also { p -> if (it > 0) p.recover() })) }
+        val s = prefs.now
+        val first = if (s.usb == UsbAccess.SYSTEM || (s.usb == UsbAccess.AUTO && s.viaAndroid)) ::openMounted else ::openDirect
+        if (s.usb != UsbAccess.AUTO) return first(device)
+        val second = if (s.viaAndroid) ::openDirect else ::openMounted
+        return try {
+            first(device)
+        } catch (e: NeedsGrant) {
+            throw e
+        } catch (e: IOException) {
+            if (usb.flow.value !is UsbLink.State.Ready) throw e
+            try { second(device) } catch (e2: IOException) { throw if (e2 !is NeedsGrant && !s.viaAndroid) Told(say.notMounted, e) else e2 }
+        }
+    }
+
+    private suspend fun insist(open: suspend (Int) -> CameraSource): CameraSource = withContext(Dispatchers.IO) {
+        for (n in 0..1) try {
+            return@withContext open(n)
+        } catch (e: NoStoreError) {
+            throw e
+        } catch (e: IOException) {
+            Trace.add("Cable, attempt ${n + 1}: ${e.message}")
+            if (n == 1) throw e
+            delay(900)
+        }
+        error("")
+    }
+
+    /** La app habla con la tarjeta sin intermediarios. */
+    private suspend fun openDirect(device: UsbDevice): CameraSource {
+        val source = insist { DiskSource.open(usb.open(device)) }
+        if (prefs.now.viaAndroid) prefs.update { it.copy(viaAndroid = false) }
+        return source
+    }
+
+    /** Lo que ya tenía montado el móvil antes de enchufar la cámara: su propia microSD, por ejemplo. */
+    private var own: Set<String?> = emptySet()
+
+    /** Android monta la tarjeta y nosotros la leemos a través de la carpeta autorizada. */
+    private suspend fun openMounted(device: UsbDevice): CameraSource {
+        _phase.value = Phase.Connecting(Link.USB, say.mounting, say.mountingNote)
+        Trace.add("Reading the card through Android")
+        val volumes = mounts.await(own, 25_000)
+        if (volumes.isEmpty()) throw Told(say.notMounted)
+        for (v in volumes) mounts.granted(v)?.let { uri -> openTree(uri)?.let { return it } }
+        throw NeedsGrant(volumes.first())
+    }
+
+    /** null si en esa carpeta no hay fotos. */
+    private suspend fun openTree(uri: Uri): CameraSource? = withContext(Dispatchers.IO) {
+        val store = TreeStore(app.contentResolver, uri)
+        try {
+            if (!DiskSource.hasPhotos(store)) { Trace.add("No photos in the authorized folder"); return@withContext null }
+            Trace.add("Card open through Android")
+            if (!prefs.now.viaAndroid) prefs.update { it.copy(viaAndroid = true) }
+            DiskSource.of(store, store)
+        } catch (e: IOException) {
+            store.close(); null
+        }
+    }
+
+    /** El usuario ha elegido carpeta en el selector de Android. */
+    fun useFolder(uri: Uri?) {
+        val ask = _phase.value as? Phase.Grant ?: return
+        if (uri == null) return
+        runCatching { app.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        connect(Link.USB) {
+            _phase.value = Phase.Connecting(Link.USB, say.cardOpening)
+            openTree(uri) ?: run {
+                runCatching { app.contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                throw WrongFolder(ask.intent)
             }
         }
-        throw last!!
     }
+
+    private class WrongFolder(val intent: Intent) : Told(say.grantWrong)
 
     private suspend fun openWifi(code: CamCode?): CameraSource {
-        _phase.value = Phase.Connecting(Link.WIFI, if (code == null) "Buscando la cámara" else "Entrando en ${code.ssid}")
+        _phase.value = Phase.Connecting(Link.WIFI, if (code == null) say.searching else say.joining(code.ssid))
         val route = if (code != null) wifi.join(code) { source?.takeIf { it.link == Link.WIFI }?.close() }
-        else wifi.current() ?: throw IOException("El móvil no está en el Wi-Fi de la cámara")
+        else wifi.current() ?: throw Told(say.notOnCameraWifi)
         wifi.bind(route.network)
-        _phase.value = Phase.Connecting(Link.WIFI, "Abriendo la tarjeta")
+        _phase.value = Phase.Connecting(Link.WIFI, say.cardOpening)
         return openHost(route.host).also { s -> if (code != null) keep(code, s.model) }
     }
 
-    /** Prueba el protocolo moderno y el antiguo: el Wi-Fi suele estar listo antes que el servicio. */
+    /**
+     * Prueba los tres caminos que se conocen: la sesión de transferencia de Sony, una sesión PTP corriente
+     * y el DLNA de las antiguas. El Wi-Fi suele estar listo antes que el servicio, así que insiste.
+     */
     internal suspend fun openHost(host: String): CameraSource = withContext(Dispatchers.IO) {
-        val until = System.currentTimeMillis() + 30_000
+        val until = System.currentTimeMillis() + 40_000
         var refused: RefusedError? = null
+        var closed: NoStoreError? = null
         var modern = false
         while (System.currentTimeMillis() < until) {
-            try {
-                return@withContext PtpSource.open(Link.WIFI, PtpIpTransport(host, timeoutMs = 2500))
+            for (contents in if (closed == null) listOf(true, false) else listOf(false)) try {
+                return@withContext PtpSource.open(Link.WIFI, PtpIpTransport(host, timeoutMs = 2500), contents)
             } catch (e: NoStoreError) {
-                throw e
+                // Ha hablado con nosotros sin enseñar la tarjeta: queda probar la otra forma de entrar.
+                if (closed == null) closed = e
+                if (!contents) throw closed
+                delay(700)
             } catch (e: RefusedError) {
-                refused = e
+                refused = e; break
             } catch (e: IOException) {
-                Trace.add("PTP/IP en $host: ${e.javaClass.simpleName} ${e.message}")
+                Trace.add("PTP/IP at $host: ${e.javaClass.simpleName} ${e.message}")
+                break
             }
             // El servicio de fotos arranca más tarde que el Wi-Fi: si la cámara dice que habla PTP, insistimos con él.
             modern = modern || DlnaSource.saysPtp(host)
             if (!modern) try {
                 return@withContext DlnaSource.open(host)
-            } catch (_: IOException) {
+            } catch (e: IOException) {
+                Trace.add("DLNA at $host: ${e.javaClass.simpleName} ${e.message}")
             }
             refused?.let { throw it }
             delay(800)
         }
-        throw IOException("La cámara no contesta. Deja abierta en ella la pantalla del código QR.")
+        throw closed ?: Told(say.noAnswer)
     }
 
     private fun keep(code: CamCode, model: String) = prefs.update { s ->
@@ -236,7 +350,7 @@ class Hub(val app: Application) {
 
     private fun usbReady() = (usb.flow.value as? UsbLink.State.Ready)?.device
 
-    fun clearFailure() { if (_phase.value is Phase.Failed) _phase.value = Phase.Offline }
+    fun clearFailure() { if (_phase.value is Phase.Failed || _phase.value is Phase.Grant) _phase.value = Phase.Offline }
 
     fun cancelConnecting() {
         connecting?.cancel()
@@ -284,8 +398,8 @@ class Hub(val app: Application) {
                 index(s)
                 while (true) { delay(15_000); s.ping() }
             } catch (e: IOException) {
-                Trace.add("Sesión interrumpida: ${e.message}")
-                _trouble.value = e.message
+                Trace.add("Session interrupted: ${e.javaClass.simpleName} ${e.message}")
+                _trouble.value = e.explain(say.lostCamera)
                 _reading.value = null
                 _indexing.value = null
             }
@@ -350,7 +464,7 @@ class Hub(val app: Application) {
         if (!Geocoder.isPresent()) return@withContext
         val pending = _metas.value.filter { it.value.lat != null && it.value.place == null }
         val groups = pending.entries.groupBy { (_, m) -> Math.round(m.lat!! * 25) to Math.round(m.lon!! * 25) }
-        val geo = Geocoder(app, java.util.Locale.forLanguageTag("es-ES"))
+        val geo = Geocoder(app, say.locale)
         for (g in groups.values) {
             val m = g.first().value
             @Suppress("DEPRECATION")
@@ -380,7 +494,7 @@ class Hub(val app: Application) {
         scope.launch {
             _reading.value = Count(0, 0)
             val ok = try { withContext(Dispatchers.IO) { s.wholeCard() } } catch (_: IOException) { false }
-            if (ok) begin(s) else { _reading.value = null; _notice.value = "La cámara no me deja ver el resto. En ella, sal y entra en Conex. smartphone, Conexión." }
+            if (ok) begin(s) else { _reading.value = null; _notice.value = say.cameraKeepsRest }
         }
     }
 

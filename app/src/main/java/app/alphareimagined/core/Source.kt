@@ -55,7 +55,7 @@ class PtpSource private constructor(
         } catch (e: SinkError) {
             throw e
         } catch (e: IOException) {
-            Trace.add("Conexión perdida: ${e.javaClass.simpleName} ${e.message}")
+            Trace.add("Connection lost: ${e.javaClass.simpleName} ${e.message}")
             state.value = false
             throw e
         } catch (e: RuntimeException) {
@@ -84,7 +84,7 @@ class PtpSource private constructor(
                 } catch (_: PtpError) {
                     bad++
                 } catch (e: RuntimeException) {
-                    if (bad++ == 0) Trace.add("Ficha ilegible: $e")
+                    if (bad++ == 0) Trace.add("Unreadable entry: $e")
                 }
             }
             // Si la cámara solo lista un nivel, bajamos nosotros; la carpeta más reciente, primero.
@@ -95,7 +95,7 @@ class PtpSource private constructor(
             done += chunk.size
             emit(Batch(shots, done, total))
         }
-        Trace.add("Listado: $done objetos, $bad ilegibles")
+        Trace.add("Listed $done objects, $bad unreadable")
     }
 
     override suspend fun wholeCard(): Boolean = on(Priority.OPEN) { client.wholeCard() }.also { if (it) shelf = Shelf.CARD }
@@ -130,7 +130,7 @@ class PtpSource private constructor(
                     })
                 }
                 if (!ok && at == 0L) break
-                if (got <= 0) throw IOException("La cámara ha dejado de enviar datos")
+                if (got <= 0) throw IOException("the camera sent no data")
                 at += got
             }
             if (at > 0) return
@@ -154,17 +154,20 @@ class PtpSource private constructor(
         private const val SLICED = 48L * 1024 * 1024
         private const val UINT_MAX = 0xFFFFFFFFL
 
-        /** Bloqueante: abre sesión, averigua qué cámara es y consigue que enseñe la tarjeta. */
-        fun open(link: Link, transport: PtpTransport): PtpSource {
+        /**
+         * Bloqueante: abre sesión, averigua qué cámara es y consigue que enseñe la tarjeta.
+         * Con [contents] se pide la sesión de transferencia de Sony; sin él, una PTP corriente.
+         */
+        fun open(link: Link, transport: PtpTransport, contents: Boolean = link == Link.WIFI): PtpSource {
             val client = PtpClient(transport)
             try {
-                client.open(contents = link == Link.WIFI)
-                val shelf = client.reveal() ?: throw NoStoreError(
-                    if (link == Link.WIFI) "La cámara ha contestado, pero no enseña la tarjeta. Apaga PC remoto y entra en Conex. smartphone, Conexión."
-                    else "La cámara está en PC remoto y así no enseña la tarjeta. Apágalo en Red, Función PC remoto.")
+                client.open(contents)
+                val shelf = client.reveal() ?: throw NoStoreError(if (link == Link.WIFI) say.noStoreWifi else say.noStoreUsb)
                 return PtpSource(client, Lane("ptp"), link, shelf)
             } catch (e: Throwable) {
-                Trace.add("No se ha podido abrir: ${e.message}")
+                Trace.add("Session not usable: ${e.message ?: e}")
+                // Se despide para que la cámara quede libre y se pueda volver a entrar enseguida.
+                if (e is NoStoreError) runCatching { client.leave() }
                 transport.close()
                 throw if (e is RuntimeException) BadReply(e) else e
             }
@@ -172,6 +175,6 @@ class PtpSource private constructor(
     }
 }
 
-class BadReply(cause: Throwable) : CameraError("La cámara ha respondido algo que no entiendo", cause)
+class BadReply(cause: Throwable) : CameraError(say.badReply, cause)
 
-class MovedError : CameraError("La tarjeta ha cambiado. Vuelve a conectar la cámara.")
+class MovedError : CameraError(say.cardChanged)

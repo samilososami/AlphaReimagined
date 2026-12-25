@@ -29,8 +29,13 @@ class Known<T>(rows: Iterable<Pair<String, T>>) {
         val rows = (if (sized) bySize["$name|${shot.size}"] else byName[name]) ?: return null
         // Un clip con el mismo nombre y los mismos bytes es el mismo clip.
         if (sized && shot.kind == Kind.VIDEO) return rows.first().value
-        return rows.minBy { abs(it.second - sec) }.takeIf { abs(it.second - sec) <= SLACK }?.value
+        val near = rows.minBy { abs(it.second - sec) }
+        if (abs(near.second - sec) <= SLACK) return near.value
+        // Leída por Android, la hora puede venir corrida justo lo que dice la zona horaria.
+        return rows.firstOrNull { sized && shifted(abs(it.second - sec)) }?.value
     }
 
-    private companion object { const val SLACK = 180L }
+    private fun shifted(d: Long) = d <= 14 * 3600 + 2 && (d + 2) % QUARTER <= 4
+
+    private companion object { const val SLACK = 180L; const val QUARTER = 900L }
 }

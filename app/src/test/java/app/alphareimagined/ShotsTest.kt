@@ -18,6 +18,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import java.io.File
 import java.time.LocalDate
 import org.junit.Assume.assumeTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,17 +48,34 @@ class ShotsTest {
     private fun tr(i: Int, f: Float, link: Link = Link.USB, state: Transfer.State = Transfer.State.RUNNING) = Transfer(
         List(48) { item }, link, i, List(i) { "" }, 6, bytes = i * item.size, itemBytes = (item.size * f).toLong(), itemTotal = item.size, total = 48 * item.size, speed = if (link == Link.USB) 38.4e6 else 4.1e6, state = state)
 
-    @Test fun usbEspera() = shoot("usb_a", 100) { UsbView(UsbLink.State.Empty, Phase.Offline, {}, {}, {}) }
-    @Test fun usbPulso() = shoot("usb_b", 2000, true) { UsbView(UsbLink.State.Empty, Phase.Offline, {}, {}, {}) }
-    @Test fun wifiQr() = shoot("wifi_qr", 2500) { WifiView(Phase.Offline, listOf(SavedCamera("DIRECT-AB12:ZV-E10", "", "ZV-E10")), NfcState.READY, {}, {}, {}, {}, {}, {}, {}) }
-    @Test fun wifiNfc() = shoot("wifi_nfc", 2300, true) { WifiView(Phase.Offline, emptyList(), NfcState.READY, {}, {}, {}, {}, {}, {}, {}, WifiWay.NFC) }
-    @Test fun wifiAjustes() = shoot("wifi_set", 2900) { WifiView(Phase.Offline, emptyList(), NfcState.READY, {}, {}, {}, {}, {}, {}, {}, WifiWay.SETTINGS) }
+    /** Una pantalla de conexión con la cámara ya colocada en su sitio. */
+    private fun stage(name: String, at: Long, pose: Pose, dark: Boolean = false, connected: Boolean = false, visible: Boolean = true, ui: @Composable (HeroState) -> Unit) {
+        val hero = HeroState(pose)
+        shoot(name, at, dark) { StageFrame(hero, pose, connected, visible) { ui(hero) } }
+    }
+    private fun usb(name: String, at: Long, s: UsbLink.State = UsbLink.State.Empty, p: Phase = Phase.Offline, dark: Boolean = false, connected: Boolean = false) =
+        stage(name, at, Pose.CABLE, dark, connected) { UsbView(s, p, it, {}, {}, {}, {}) }
+    private fun wifi(name: String, at: Long, way: WifiWay = WifiWay.QR, p: Phase = Phase.Offline, dark: Boolean = false, cameras: List<SavedCamera> = emptyList()) =
+        stage(name, at, Pose.WIFI, dark, visible = way == WifiWay.QR && wifiBusy(p) == null) { WifiView(p, cameras, it, way, {}, NfcState.READY, {}, {}, {}, {}, {}, {}, {}) }
+
+    @Before fun ingles() = speak(Tongue.ENGLISH)
+
+    @Test fun inicioClaro() = stage("home", 600, Pose.HOME) { HomeView(null, 318, it, {}, {}) }
+    @Test fun inicioOscuro() { speak(Tongue.SPANISH); stage("home_es_d", 600, Pose.HOME, true) { HomeView(Phase.Online(Link.USB, "ZV-E10"), 0, it, {}, {}) } }
+    @Test fun usbEspera() = usb("usb_a", 100)
+    @Test fun usbPulso() { speak(Tongue.SPANISH); usb("usb_b_es_d", 1500, dark = true) }
+    @Test fun usbPermisoDeCarpeta() = usb("usb_grant", 1800, p = Phase.Grant(android.content.Intent()), connected = true)
+    @Test fun wifiQr() = wifi("wifi_qr", 2500, cameras = listOf(SavedCamera("DIRECT-AB12:ZV-E10", "", "ZV-E10")))
+    @Test fun wifiQrEspanol() { speak(Tongue.SPANISH); wifi("wifi_qr_es_d", 2500, dark = true) }
+    @Test fun wifiFallo() = wifi("wifi_fail", 1500, p = Phase.Failed(Link.WIFI, English.noStoreWifi))
+    @Test fun wifiEntrando() = wifi("wifi_busy", 1500, p = Phase.Connecting(Link.WIFI, English.joining("DIRECT-AB12:ZV-E10")))
+    @Test fun wifiNfc() = wifi("wifi_nfc", 2300, WifiWay.NFC, dark = true)
+    @Test fun wifiAjustes() = wifi("wifi_set", 2900, WifiWay.SETTINGS)
     @Test fun bajando() = shoot("tr_usb", 3300) { TransferView(tr(17, .62f), sample, {}, {}, {}, {}) }
     @Test fun bajandoWifi() = shoot("tr_wifi", 3000, true) { TransferView(tr(3, .35f, Link.WIFI), sample, {}, {}, {}, {}) }
     @Test fun hecho() = shoot("tr_done", 3000, true) { TransferView(tr(42, 0f, state = Transfer.State.DONE), sample, {}, {}, {}, {}) }
-    @Test fun usbDesconocida() = shoot("usb_fail", 900) { UsbView(UsbLink.State.Empty, Phase.Failed(app.alphareimagined.core.Link.USB, "x"), {}, {}, {}) }
     @Test fun ajustes() = shoot("settings", 500) { SettingsView(Settings(), 318, 84_000_000, {}, {}, {}, {}, {}) }
-    @Test fun ajustesOscuro() = shoot("settings_d", 500, true) { SettingsView(Settings(), 318, 84_000_000, {}, {}, {}, {}, {}) }
+    @Test fun ajustesEspanol() { speak(Tongue.SPANISH); shoot("settings_es_d", 500, true) { SettingsView(Settings(language = Tongue.SPANISH), 318, 84_000_000, {}, {}, {}, {}, {}) } }
 
     private fun month(): List<Shot> = (1..23).flatMap { d ->
         List(if (d % 4 == 0) 0 else (d * 7) % 23) { i -> item.copy(handle = d * 100 + i, name = "D$d$i.JPG", takenAt = LocalDate.of(2026, 12, d).atTime(12, i).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()) }

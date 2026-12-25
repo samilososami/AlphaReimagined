@@ -14,12 +14,14 @@ val keys = Properties().apply {
 android {
     namespace = "app.alphareimagined"
     compileSdk = 36
+    ndkVersion = "29.0.14206865"
+    externalNativeBuild { ndkBuild { path = file("src/main/cpp/Android.mk") } }
     defaultConfig {
         applicationId = "app.alphareimagined"
         minSdk = 29
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
     }
     signingConfigs {
         create("release") {

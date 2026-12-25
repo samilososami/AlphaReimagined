@@ -1,5 +1,6 @@
 package app.alphareimagined.ui
 
+import app.alphareimagined.core.say
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -65,9 +66,9 @@ fun GallerySheet(sheet: Sheet, st: GalleryState, shots: List<Shot>, metas: Map<S
 fun GroupSheet(value: Group, pick: (Group) -> Unit) {
     val t = tones
     Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
-        T("Ver en carpetas", Type.title, modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 10.dp))
+        T(say.groupTitle, Type.title, modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 10.dp))
         for (g in Group.entries) Row(Modifier.fillMaxWidth().clickable { pick(g) }.heightIn(min = 54.dp).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-            T(g.title, Type.label, if (g == value) t.accentInk else t.ink, Modifier.weight(1f))
+            T(say.title(g), Type.label, if (g == value) t.accentInk else t.ink, Modifier.weight(1f))
             if (g == value) Icon(Icons.Check, null, tint = t.accentInk)
         }
     }
@@ -91,26 +92,26 @@ fun FilterSheet(q: Query, shots: List<Shot>, metas: Map<String, Meta>, indexing:
     val iso = remember(mine) { IsoBand.entries.filter { b -> mine.any { it.iso != null && it.iso in b.range } } }
     Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            T("Ordenar y filtrar", Type.title, modifier = Modifier.weight(1f))
+            T(say.sortFilter, Type.title, modifier = Modifier.weight(1f))
         }
-        Block("Ordenar por") {
-            for (s in Sort.entries) if (s.ordinal < 3 || mine.any { it.lens != null || it.iso != null }) Chip(s.title, q.sort == s, { set(q.copy(sort = s)) })
+        Block(say.sortBy) {
+            for (s in Sort.entries) if (s.ordinal < 3 || mine.any { it.lens != null || it.iso != null }) Chip(say.title(s), q.sort == s, { set(q.copy(sort = s)) })
         }
-        Segments(listOf(Triple(false, if (q.sort == Sort.DATE) "Nuevas primero" else "Descendente", null), Triple(true, if (q.sort == Sort.DATE) "Antiguas primero" else "Ascendente", null)),
+        Segments(listOf(Triple(false, if (q.sort == Sort.DATE) say.newest else say.descending, null), Triple(true, if (q.sort == Sort.DATE) say.oldest else say.ascending, null)),
             q.ascending, { set(q.copy(ascending = it)) }, Modifier.padding(top = 12.dp))
-        Block("Orientación") { for (s in Shape.entries) Chip(s.title, q.shape == s, { set(q.copy(shape = if (q.shape == s) null else s)) }) }
-        if (lenses.isNotEmpty()) Block("Objetivo") { for ((l, n) in lenses) Chip("$l  $n", l in q.lenses, { set(q.copy(lenses = q.lenses.flip(l))) }) }
-        if (iso.isNotEmpty()) Block("ISO") { for (b in iso) Chip(b.title, b in q.iso, { set(q.copy(iso = q.iso.flip(b))) }) }
-        if (places.isNotEmpty()) Block("Lugar") { for ((l, n) in places) Chip("$l  $n", l in q.places, { set(q.copy(places = q.places.flip(l))) }) }
+        Block(say.orientation) { for (s in Shape.entries) Chip(say.title(s), q.shape == s, { set(q.copy(shape = if (q.shape == s) null else s)) }) }
+        if (lenses.isNotEmpty()) Block(say.lens) { for ((l, n) in lenses) Chip("$l  $n", l in q.lenses, { set(q.copy(lenses = q.lenses.flip(l))) }) }
+        if (iso.isNotEmpty()) Block("ISO") { for (b in iso) Chip(say.title(b), b in q.iso, { set(q.copy(iso = q.iso.flip(b))) }) }
+        if (places.isNotEmpty()) Block(say.place) { for ((l, n) in places) Chip("$l  $n", l in q.places, { set(q.copy(places = q.places.flip(l))) }) }
         val note = when {
-            indexing != null -> "Leyendo los datos de cada foto: ${indexing.done} de ${indexing.total}. Irán saliendo más filtros."
-            !peek && lenses.isEmpty() -> "Por Wi-Fi esta cámara no deja leer el objetivo ni la ISO sin bajar la foto entera. Conéctala una vez por cable y los recordaré."
-            !peek -> "Objetivo, ISO y lugar salen de las fotos que ya he leído por cable o abierto a pantalla completa."
-            places.isEmpty() -> "No hay fotos con ubicación. La cámara solo la guarda si la enlazas por Bluetooth con el móvil al disparar."
+            indexing != null -> say.indexingNote(indexing.done, indexing.total)
+            !peek && lenses.isEmpty() -> say.noPeekNote
+            !peek -> say.somePeekNote
+            places.isEmpty() -> say.noPlaceNote
             else -> null
         }
         if (note != null) T(note, Type.small, t.soft, Modifier.padding(top = 20.dp))
-        if (q.narrowed) Quiet("Quitar filtros", { set(Query(sort = q.sort, ascending = q.ascending, group = q.group)) }, Modifier.fillMaxWidth().padding(top = 20.dp))
+        if (q.narrowed) Quiet(say.clearFilters, { set(Query(sort = q.sort, ascending = q.ascending, group = q.group)) }, Modifier.fillMaxWidth().padding(top = 20.dp))
     }
 }
 
@@ -129,8 +130,8 @@ fun DateSheet(q: Query, shots: List<Shot>, set: (LocalDate?, LocalDate?) -> Unit
     }
     Column(Modifier.navigationBarsPadding()) {
         Column(Modifier.padding(horizontal = 24.dp)) {
-            T(if (q.from == null) "Elige los días" else rangeText(q), Type.title)
-            T("Toca un día, o el primero y el último de un tramo.", Type.small, t.soft, Modifier.padding(top = 4.dp, bottom = 12.dp))
+            T(if (q.from == null) say.pickDays else rangeText(q), Type.title)
+            T(say.pickDaysNote, Type.small, t.soft, Modifier.padding(top = 4.dp, bottom = 12.dp))
         }
         LazyColumn(Modifier.weight(1f, fill = false).padding(horizontal = 18.dp)) {
             items(months, { it.toString() }) { m ->
@@ -149,7 +150,7 @@ fun DateSheet(q: Query, shots: List<Shot>, set: (LocalDate?, LocalDate?) -> Unit
                                     val heat = if (c == 0) 0f else if (r < .6f) .07f + .3f * r else .58f + .3f * (r - .6f)
                                     Box(
                                         Modifier.fillMaxWidth().aspectRatio(1.12f).clip(RoundedCornerShape(11.dp)).background(if (on) t.accent else t.ink.copy(alpha = heat))
-                                            .then(if (c > 0) Modifier.clickable { tap(d) } else Modifier).semantics { contentDescription = "$n, ${files(c)}" }, Alignment.Center,
+                                            .then(if (c > 0) Modifier.clickable { tap(d) } else Modifier).semantics { contentDescription = "$n, ${say.files(c)}" }, Alignment.Center,
                                     ) { T("$n", Type.num.copy(textAlign = TextAlign.Center), if (on) t.onAccent else if (heat > .42f) t.bg else if (c > 0) t.ink else t.soft.copy(alpha = .6f)) }
                                 }
                             }
@@ -159,8 +160,8 @@ fun DateSheet(q: Query, shots: List<Shot>, set: (LocalDate?, LocalDate?) -> Unit
             }
         }
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(10.dp)) {
-            if (q.from != null) Quiet("Todos los días", { set(null, null); close() }, Modifier.weight(1f))
-            Primary(if (q.from == null) "Cerrar" else "Ver ${files(per.filterKeys { !it.isBefore(q.from) && !it.isAfter(q.to) }.values.sum())}", close, Modifier.weight(1f))
+            if (q.from != null) Quiet(say.allDays, { set(null, null); close() }, Modifier.weight(1f))
+            Primary(if (q.from == null) say.close else say.view(say.files(per.filterKeys { !it.isBefore(q.from) && !it.isAfter(q.to) }.values.sum())), close, Modifier.weight(1f))
         }
         Spacer(Modifier.size(4.dp))
     }

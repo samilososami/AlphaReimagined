@@ -46,14 +46,13 @@ fun Modifier.fadeBottom(part: Float = .16f): Modifier = graphicsLayer(compositin
 }
 
 /** Todas las piezas se dibujan a la misma escala real: u = 1 cm. */
-class Props(val front: ImageBitmap, val back: ImageBitmap, val phone: ImageBitmap)
+class Props(val front: ImageBitmap, val phone: ImageBitmap)
 
 @Composable
 fun rememberProps(): Props {
     val f = ImageBitmap.imageResource(R.drawable.cam_front)
-    val b = ImageBitmap.imageResource(R.drawable.cam_back)
     val p = ImageBitmap.imageResource(R.drawable.phone)
-    return remember { Props(f, b, p) }
+    return remember { Props(f, p) }
 }
 
 internal fun DrawScope.sprite(img: ImageBitmap, center: Offset, w: Float, h: Float, alpha: Float = 1f) = drawImage(
