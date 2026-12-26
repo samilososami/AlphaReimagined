@@ -52,6 +52,10 @@ freemote, alpha-fairy, sony-camera-android y sony-alpha-webcam. Aquí no hay có
 La imagen en directo, los ajustes en el mismo anillo que el resto de la app y el disparador de la ZV-E10, con su palanca
 W/T. Se enfoca tocando, hay temporizador e intervalómetro, graba vídeo y cada foto puede copiarse al móvil al momento.
 
+El disparador tiene dos tiempos. Un toque hace la foto; mantenerlo enfoca y se queda así, y deslizar hacia arriba aprieta
+del todo. Sobre la imagen se ve dónde enfoca: son los recuadros que la propia cámara manda junto a cada fotograma y, si no
+los manda, los de la zona que tenga puesta. En el mando Bluetooth, sin imagen, lo dice el botón.
+
 El resto de ajustes van en un dial de dos coronas, como el de encima de la cámara: la de dentro elige el ajuste y la de
 fuera, su valor. Deja la imagen a la vista, para ver el efecto mientras se gira. También está en la webcam por Wi-Fi.
 
@@ -162,7 +166,7 @@ la cámara se acerca con el zoom y busca sola la exposición: una pantalla quema
 ## Estructura
 
 - `core/` protocolos, EXIF, cola de prioridades, filtros. Kotlin puro, con tests.
-- `core/Remote.kt` manejar la cámara, `core/Panel.kt` sus ajustes, `core/Uvc.kt` el vídeo por USB, `core/Broadcast.kt` la
+- `core/Remote.kt` manejar la cámara, `core/Panel.kt` sus ajustes, `core/Sights.kt` los recuadros de enfoque, `core/Uvc.kt` el vídeo por USB, `core/Broadcast.kt` la
   emisión, `core/Blue.kt` los mensajes de Bluetooth, `core/Pump.kt` leer y escribir a la vez.
 - `Studio.kt`, `Webcam.kt`, `Bond.kt`, `Sweeper.kt` y `Gatherer.kt`: disparar, webcam, Bluetooth, liberar y reunir.
 - `core/Albums.kt` álbumes, recuento por días y rachas.

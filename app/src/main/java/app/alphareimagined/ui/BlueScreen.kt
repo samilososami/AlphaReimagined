@@ -51,6 +51,7 @@ import app.alphareimagined.Commander
 import app.alphareimagined.Hub
 import app.alphareimagined.Purpose
 import app.alphareimagined.Tie
+import app.alphareimagined.core.Focus
 import app.alphareimagined.core.explain
 import app.alphareimagined.core.say
 import app.alphareimagined.data.SavedBlue
@@ -87,6 +88,7 @@ fun BlueScreen(hub: Hub, back: () -> Unit, open: (Screen) -> Unit) {
     var finger by remember { mutableStateOf<CompletableDeferred<Unit>?>(null) }
     fun release() { finger?.complete(Unit); finger = null }
     fun hold(): suspend () -> Unit { release(); val f = CompletableDeferred<Unit>(); finger = f; return { f.await() } }
+    var grip by remember { mutableStateOf<Grip?>(null) }
     BlueView(
         hub.bond.link.exists, allowed, on, s.blue, tie, s.geotag, near, pairing, trouble ?: why, back,
         Ties(
@@ -94,14 +96,14 @@ fun BlueScreen(hub: Hub, back: () -> Unit, open: (Screen) -> Unit) {
             pair = { n -> pairing = n.address; scope.launch { hub.bond.pair(n); pairing = null } }, again = { round++ }, seen = { why = null; hub.bond.troubleSeen() },
             geotag = { v -> if (!v) hub.bond.geotag(false) else if (hub.bond.canLocate()) hub.bond.geotag(true) else locate.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) },
             card = { hub.wake(Purpose.CARD); open(Screen.Wifi) }, steer = { hub.wake(Purpose.REMOTE); open(Screen.Shoot) }, sleep = hub.bond::sleep, forget = hub.bond::forget, renew = hub.bond::forget,
-            down = { movie -> if (movie) hub.bond.roll() else hub.bond.shoot(hold()) }, up = ::release, zoom = { way -> release(); if (way != 0) hub.bond.zoom(way > 0, hold()) },
+            trigger = Trigger(press = { val g = Grip(); grip = g; hub.bond.shoot(g::full, g::held) }, fire = { grip?.fire() }, lift = { grip?.lift(); grip = null }), roll = hub.bond::roll, zoom = { way -> release(); if (way != 0) hub.bond.zoom(way > 0, hold()) },
         ),
     )
 }
 
 class Ties(
     val allow: () -> Unit = {}, val turnOn: () -> Unit = {}, val pair: (Nearby) -> Unit = {}, val again: () -> Unit = {}, val seen: () -> Unit = {}, val geotag: (Boolean) -> Unit = {},
-    val card: () -> Unit = {}, val steer: () -> Unit = {}, val sleep: () -> Unit = {}, val forget: () -> Unit = {}, val renew: () -> Unit = {}, val down: (movie: Boolean) -> Unit = {}, val up: () -> Unit = {}, val zoom: (Int) -> Unit = {},
+    val card: () -> Unit = {}, val steer: () -> Unit = {}, val sleep: () -> Unit = {}, val forget: () -> Unit = {}, val renew: () -> Unit = {}, val trigger: Trigger = Trigger(), val roll: () -> Unit = {}, val zoom: (Int) -> Unit = {},
 )
 
 @Composable
@@ -154,8 +156,7 @@ private fun Finding(near: List<Nearby>?, pairing: String?, d: Ties) {
         Column(Modifier.weight(1f)) { T(n.name, Type.label); T(if (n.advert.pairing) say.readyToPair else say.notReadyToPair, Type.small, if (n.advert.pairing) t.accentInk else t.soft, Modifier.padding(top = 2.dp)) }
         Icon(Icons.Next, null, Modifier.size(20.dp), tint = t.soft)
     }
-    if (pairing == null) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(t.surface).padding(18.dp), Arrangement.spacedBy(12.dp)) {
-        T(say.bluePrepare, Type.label)
+    if (pairing == null) Help(say.bluePrepare) {
         MenuPath(say.menuBlueOn); MenuPath(say.menuBlueRemote); MenuPath(say.menuBluePair)
         T(say.blueChoose, Type.small, t.soft)
     }
@@ -175,9 +176,8 @@ private fun Tied(c: SavedBlue, tie: Tie, geotag: Boolean, d: Ties, forget: () ->
     if (handset) Handset(tie, d)
     // Lo mejor del Bluetooth: entrar en la cámara sin sacarla de la mochila. Con el mando activado, ella no lo permite.
     if (tie.on && !tie.wifi) Card(Icons.Wifi, say.wakeTitle, say.wakeBlocked)
-    else Card(Icons.Wifi, say.wakeTitle, say.wakeNote) {
+    else Card(Icons.Wifi, say.wakeTitle, say.wakeNote, say.menuBlueSleep.takeIf { !tie.on }) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Quiet(say.wakeShoot, d.steer, Modifier.weight(1f)); Primary(say.wakeCard, d.card, Modifier.weight(1f)) }
-        if (!tie.on) { Spacer(Modifier.height(16.dp)); MenuPath(say.menuBlueSleep) }
     }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(t.surface).padding(vertical = 4.dp)) {
         SwitchRow(say.geotag, say.geotagNote, geotag, Icons.Place, d.geotag)
@@ -198,10 +198,10 @@ private fun Sent(tie: Tie) {
     LaunchedEffect(Unit) { while (true) { now = SystemClock.elapsedRealtime(); delay(1000) } }
     Column(Modifier.padding(start = 58.dp, end = 18.dp, bottom = 14.dp)) {
         when {
-            tie.refusal != null -> { T(tie.refusal, Type.small, t.accentInk); Spacer(Modifier.height(10.dp)); MenuPath(say.menuLocation) }
+            tie.refusal != null -> { T(tie.refusal, Type.small, t.accentInk); Guide(say.menuLocation) }
             tie.sent > 0 -> T(say.locationSent(((now - tie.sent) / 1000).toInt().coerceAtLeast(0), tie.within), Type.small, t.accentInk)
             !tie.on -> T(say.locationLater, Type.small, t.soft)
-            !tie.location -> { T(say.locationUnable, Type.small, t.soft); Spacer(Modifier.height(10.dp)); MenuPath(say.menuLocation) }
+            !tie.location -> { T(say.locationUnable, Type.small, t.soft); Guide(say.menuLocation) }
             else -> T(say.locating, Type.small, t.soft)
         }
     }
@@ -225,13 +225,19 @@ private fun Handset(tie: Tie, d: Ties) = Column(Modifier.fillMaxWidth().clip(Rou
         Commander.CHECKING -> {}
         Commander.READY -> {
             Box(Modifier.padding(top = 14.dp).clip(RoundedCornerShape(18.dp)).background(t.bg)) { Segments(listOf(Triple(false, say.photoMode, Icons.Image), Triple(true, say.videoMode, Icons.Film)), movie, { movie = it }) }
-            Release(movie, tie.rolling, true, Modifier.padding(top = 14.dp), width = 190.dp, down = { d.down(movie) }, up = d.up, pull = d.zoom)
-            if (tie.taken > 0) T(say.shotsDone(tie.taken), Type.num, if (tie.focused) t.accentInk else t.soft, Modifier.padding(top = 10.dp))
+            var half by remember { mutableStateOf(false) }
+            Release(
+                movie, tie.rolling, true, Modifier.padding(top = 14.dp), width = 190.dp, stages = !movie, focus = if (tie.focused) Focus.LOCKED else Focus.NONE, half = { half = it },
+                trigger = if (movie) Trigger(fire = d.roll) else d.trigger, pull = d.zoom,
+            )
+            // Sin imagen, esto es lo que dice si ha enfocado.
+            val words = when { movie -> null; half && tie.focused -> say.focusedSlide; half -> say.focusing; tie.taken > 0 -> say.shotsDone(tie.taken); else -> say.holdToFocus }
+            T(words.orEmpty(), Type.num, if (half && tie.focused) t.accentInk else t.soft, Modifier.padding(top = 10.dp))
         }
-        Commander.OFF -> Box(Modifier.fillMaxWidth().padding(top = 14.dp)) { MenuPath(say.menuBlueRemote) }
+        Commander.OFF -> Guide(say.menuBlueRemote, modifier = Modifier.padding(top = 4.dp))
         Commander.REFUSED -> {
-            Box(Modifier.fillMaxWidth().padding(top = 14.dp)) { MenuPath(say.menuBlueRemote) }
-            Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(8.dp)) { Quiet(say.shareLog, rememberReport(), Modifier.weight(1f)); Primary(say.pairAgain, d.renew, Modifier.weight(1f)) }
+            Guide(say.menuBlueRemote, modifier = Modifier.padding(top = 4.dp))
+            Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) { Quiet(say.shareLog, rememberReport(), Modifier.weight(1f)); Primary(say.pairAgain, d.renew, Modifier.weight(1f)) }
         }
     }
 }

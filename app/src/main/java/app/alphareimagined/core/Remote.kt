@@ -8,6 +8,7 @@ import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -15,6 +16,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -40,6 +43,10 @@ class Remote private constructor(private val client: PtpClient, private val lane
     val panel: StateFlow<Panel> = _panel
     /** Lo que ve la cámara, fotograma a fotograma en JPEG. Quien no llega a tiempo se salta los que haga falta. */
     val live: SharedFlow<ByteArray> = _live
+    private val _marks = MutableStateFlow<List<Mark>>(emptyList())
+    /** Los recuadros de enfoque que manda la cámara con cada fotograma. Vacío si no los manda. */
+    val marks: StateFlow<List<Mark>> = _marks
+    private var told = false
     private val eyes = java.util.concurrent.atomic.AtomicInteger()
     /** Alguien está mirando. Sin nadie delante no se pide imagen y la batería lo agradece. */
     val watching get() = eyes.get() > 0
@@ -77,9 +84,20 @@ class Remote private constructor(private val client: PtpClient, private val lane
             if (now >= due) { refresh(); due = now + if (watching) 450 else 1200 }
             if (_panel.value.waiting) gather(catcher)
             if (!watching) { delay(200); continue }
-            val f = on(Priority.BROWSE) { try { frame(client.raw(LIVE)) } catch (_: PtpError) { null } }
-            if (f != null) { blank = 0; _live.emit(f) } else { if (blank++ == 40) Trace.add("The camera sends no live view"); delay(if (blank < 40) 40 else 300) }
+            val whole = on(Priority.BROWSE) { try { client.raw(LIVE) } catch (_: PtpError) { null } }
+            val f = whole?.let(::frame)
+            if (f != null) { blank = 0; _marks.value = Sights.read(whole); tell(whole); _live.emit(f) } else { if (blank++ == 40) Trace.add("The camera sends no live view"); delay(if (blank < 40) 40 else 300) }
         }
+    }
+
+    /** Una vez por sesión se apunta qué acompaña a la imagen: cada cuerpo manda una cosa. */
+    private fun tell(b: ByteArray) {
+        if (told || b.size < 16) return
+        told = true
+        val h = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN)
+        val at = h.getInt(0); val more = h.getInt(8); val n = h.getInt(12)
+        val seen = if (at in 16 until b.size && more in 16 until b.size && n in 1..4096 && more + n <= b.size) b.copyOfRange(more, more + minOf(n, 120)).joinToString("") { "%02x".format(it) } else "none"
+        Trace.add("Live view: image at $at, ${_marks.value.size} focus frames, data $seen")
     }
 
     /** La cámara guarda en memoria una copia de cada disparo hasta que se recoge: si se deja, se llena y deja de disparar. */
@@ -105,17 +123,24 @@ class Remote private constructor(private val client: PtpClient, private val lane
     private suspend fun settled() { delay((SETTLE - (System.nanoTime() - opened) / 1_000_000).coerceAtLeast(0)) }
 
     /**
-     * Enfoca y dispara. Con [hold] el disparador sigue apretado mientras dure, para las ráfagas. Devuelve false si la
-     * cámara se ha negado.
+     * El disparador, en sus dos tiempos. A medias enfoca, y así se queda mientras [full] no conteste: con true aprieta del
+     * todo, con false suelta sin hacer la foto. Con [hold] sigue apretado mientras dure, para las ráfagas. Devuelve false si
+     * la cámara se ha negado.
      */
-    suspend fun shoot(hold: suspend () -> Unit = {}): Boolean = hand.withLock {
+    suspend fun shoot(full: suspend () -> Boolean = { true }, hold: suspend () -> Unit = {}): Boolean = hand.withLock {
         settled()
         try {
             if (!quietly(HALF, DOWN)) return@withLock false
-            if (!_panel.value.manualFocus) withTimeoutOrNull(AIMING) {
-                delay(120)
-                while (true) { refresh(Priority.OPEN); if (_panel.value.focus == Focus.LOCKED || _panel.value.focus == Focus.FAILED) break; delay(60) }
+            val go = coroutineScope {
+                val aimed = MutableStateFlow(_panel.value.manualFocus)
+                // Lo que diga de antes de apretar no cuenta: se mira de nuevo, y se sigue mirando mientras dure.
+                val watch = launch { delay(120); while (true) { refresh(Priority.OPEN); if (_panel.value.focus == Focus.LOCKED || _panel.value.focus == Focus.FAILED) aimed.value = true; delay(60) } }
+                val go = full()
+                if (go) withTimeoutOrNull(AIMING) { aimed.first { it } }
+                watch.cancel()
+                go
             }
+            if (!go) return@withLock true
             val ok = quietly(FULL, DOWN)
             delay(60)
             if (ok) hold()

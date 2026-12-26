@@ -87,6 +87,7 @@ import app.alphareimagined.Taken
 import app.alphareimagined.core.Focus
 import app.alphareimagined.core.Knob
 import app.alphareimagined.core.Link
+import app.alphareimagined.core.Mark
 import app.alphareimagined.core.Panel
 import app.alphareimagined.core.Value
 import app.alphareimagined.core.say
@@ -97,12 +98,17 @@ import kotlinx.coroutines.delay
 class Desk(
     val model: String, val link: Link, val panel: Panel, val still: State<Still?>, val rolling: Boolean = false,
     val last: Taken? = null, val pace: Pace? = null, val rhythm: Rhythm = Rhythm(), val grid: Boolean = false, val copy: Boolean = true,
-)
+    /** Los recuadros de enfoque que manda la cámara, si los manda. */
+    val marks: List<Mark> = emptyList(),
+) {
+    /** El disparador tiene dos tiempos cuando un toque es una foto: ni grabando ni con el temporizador puesto. */
+    val stages get() = !panel.movie && pace == null && rhythm.plain
+}
 
 /** Lo que se le puede pedir. */
 class Hands(
-    val down: () -> Unit = {}, val up: () -> Unit = {}, val zoom: (Int) -> Unit = {}, val turn: (Knob, Long) -> Unit = { _, _ -> },
-    val aim: (Offset) -> Unit = {}, val options: () -> Unit = {}, val last: () -> Unit = {}, val webcam: () -> Unit = {},
+    val trigger: Trigger = Trigger(), val stop: () -> Unit = {}, val zoom: (Int) -> Unit = {}, val turn: (Knob, Long) -> Unit = { _, _ -> },
+    val aim: (Offset) -> Unit = {}, val options: () -> Unit = {}, val tune: (Knob) -> Unit = {}, val last: () -> Unit = {}, val webcam: () -> Unit = {},
 )
 
 @Composable
@@ -115,6 +121,8 @@ fun ShootScreen(hub: Hub, back: () -> Unit, open: (Screen) -> Unit, show: (Strin
     val notice by hub.studio.notice.collectAsStateWithLifecycle()
     var rhythm by remember { mutableStateOf(Rhythm()) }
     var options by rememberSaveable { mutableStateOf(false) }
+    /** Por qué ajuste se abre el dial, si se ha llegado tocando uno. */
+    var first by remember { mutableStateOf<Knob?>(null) }
     val blue = s.blue != null
     val leave = { if (hub.phase.value.let { it is Phase.Offline || it is Phase.Failed }) { hub.clearFailure(); hub.want(Purpose.CARD) }; back() }
     BackHandler { if (options) options = false else leave() }
@@ -130,22 +138,29 @@ fun ShootScreen(hub: Hub, back: () -> Unit, open: (Screen) -> Unit, show: (Strin
             val still = rememberLive(r.live)
             var finger by remember { mutableStateOf<CompletableDeferred<Unit>?>(null) }
             fun release() { finger?.complete(Unit); finger = null }
-            val desk = Desk(r.model, r.link, panel, still, r.recording, last, pace, rhythm, s.grid, s.remoteCopy)
+            var grip by remember { mutableStateOf<Grip?>(null) }
+            val marks by r.marks.collectAsState()
+            val desk = Desk(r.model, r.link, panel, still, r.recording, last, pace, rhythm, s.grid, s.remoteCopy, marks)
             ShootView(desk, leave, Hands(
-                down = {
-                    when {
-                        pace != null -> hub.studio.stopPace()
-                        panel.movie -> hub.studio.record(!r.recording)
-                        !rhythm.plain -> hub.studio.start(rhythm)
-                        else -> { val f = CompletableDeferred<Unit>(); finger = f; hub.studio.shoot { f.await() } }
-                    }
-                },
-                up = ::release,
+                Trigger(
+                    press = { if (desk.stages) { val g = Grip(); grip = g; hub.studio.shoot(g::full, g::held) } },
+                    fire = {
+                        val g = grip
+                        when {
+                            g != null -> g.fire()
+                            pace != null -> hub.studio.stopPace()
+                            panel.movie -> hub.studio.record(!r.recording)
+                            else -> hub.studio.start(rhythm)
+                        }
+                    },
+                    lift = { grip?.lift(); grip = null },
+                ),
+                stop = hub.studio::stopPace,
                 zoom = { way -> release(); if (way != 0) { val f = CompletableDeferred<Unit>(); finger = f; hub.studio.ask { it.zoom(way > 0) { f.await() }; true } } },
                 turn = hub.studio::turn,
                 aim = { p -> hub.studio.ask(say.aimRefused) { it.aim(p.x, p.y) } },
-                options = { options = !options }, last = { last?.uri?.let(show) }, webcam = { open(Screen.Webcam) },
-            ), dial = if (options) notches(panel, rhythm, s.grid, s.remoteCopy, { rhythm = it }, { v -> hub.prefs.update { it.copy(grid = v) } }, { v -> hub.prefs.update { it.copy(remoteCopy = v) } }, hub.studio::turn) else null)
+                options = { first = null; options = !options }, tune = { k -> first = k; options = true }, last = { last?.uri?.let(show) }, webcam = { open(Screen.Webcam) },
+            ), dial = if (options) notches(panel, rhythm, s.grid, s.remoteCopy, { rhythm = it }, { v -> hub.prefs.update { it.copy(grid = v) } }, { v -> hub.prefs.update { it.copy(remoteCopy = v) } }, hub.studio::turn) else null, from = first)
             if (phase is Phase.Lost || phase is Phase.Connecting) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .72f))) { Waiting(phase, leave, hub::retry) }
         }
         notice?.let { n ->
@@ -165,7 +180,7 @@ fun ShootGuide(why: String?, busy: Boolean, blue: Boolean, back: () -> Unit, wif
         else {
             if (blue) Card(Icons.Bluetooth, say.shootBlue, say.shootBlueNote) { Primary(say.wakeAndConnect, wake, Modifier.fillMaxWidth()) }
             Card(Icons.Wifi, say.shootWifi, say.shootWifiNote) { if (blue) Quiet(say.connect, wifi, Modifier.fillMaxWidth()) else Primary(say.connect, wifi, Modifier.fillMaxWidth()) }
-            Card(Icons.Cable, say.shootCable, say.shootCableNote) { MenuPath(say.menuRemoteOn) }
+            Card(Icons.Cable, say.shootCable, say.shootCableNote, say.menuRemoteOn)
         }
     }
 }
@@ -191,30 +206,31 @@ internal fun Waiting(phase: Phase, back: () -> Unit, retry: () -> Unit) = Column
 }
 
 @Composable
-fun ShootView(d: Desk, back: () -> Unit, h: Hands, start: Knob? = null, dial: List<Notch>? = null) {
+fun ShootView(d: Desk, back: () -> Unit, h: Hands, start: Knob? = null, dial: List<Notch>? = null, from: Knob? = null) {
     val p = d.panel
     val free = remember(p) { Knob.DIALS.filter { k -> p[k]?.let { it.shown && Value.valid(k, it.now) } == true } }
     var knob by rememberSaveable { mutableStateOf(start ?: Knob.SHUTTER) }
     val on = if (knob in free) knob else free.firstOrNull { p[it]?.free == true } ?: free.firstOrNull()
+    var half by remember { mutableStateOf(false) }
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).systemBarsPadding()) {
             if (maxWidth > maxHeight) Row(Modifier.fillMaxSize()) {
-                Finder(d, h, Modifier.weight(1f).fillMaxHeight(), back, dial != null)
-                Under(dial, h.options, Modifier.width(340.dp).fillMaxHeight()) { m ->
+                Finder(d, h, Modifier.weight(1f).fillMaxHeight(), back, half, dial != null)
+                Under(dial, from, h.options, Modifier.width(340.dp).fillMaxHeight()) { m ->
                     Column(m.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.SpaceBetween) {
                         Readout(p, free, on) { knob = it }
                         Turner(p, on, h.turn)
-                        Deck(d, h, 132)
+                        Deck(d, h, 132) { half = it }
                     }
                 }
             } else Column(Modifier.fillMaxSize()) {
                 Status(d, back, h.options, dial != null)
-                Finder(d, h, Modifier.fillMaxWidth().weight(1f), null)
-                Under(dial, h.options, Modifier.fillMaxWidth()) { m ->
+                Finder(d, h, Modifier.fillMaxWidth().weight(1f), null, half)
+                Under(dial, from, h.options, Modifier.fillMaxWidth()) { m ->
                     Column(m.padding(horizontal = 14.dp).padding(bottom = 10.dp), Arrangement.spacedBy(12.dp)) {
                         Readout(p, free, on) { knob = it }
                         Turner(p, on, h.turn)
-                        Deck(d, h, 156)
+                        Deck(d, h, 156) { half = it }
                     }
                 }
             }
@@ -224,14 +240,14 @@ fun ShootView(d: Desk, back: () -> Unit, h: Hands, start: Knob? = null, dial: Li
 
 /** El dial sale desde abajo y tapa los mandos, que se quedan en su sitio: así la imagen no cambia de tamaño al abrirlo. */
 @Composable
-private fun Under(dial: List<Notch>?, close: () -> Unit, modifier: Modifier, content: @Composable (Modifier) -> Unit) = Box(modifier, Alignment.BottomCenter) {
+private fun Under(dial: List<Notch>?, from: Knob?, close: () -> Unit, modifier: Modifier, content: @Composable (Modifier) -> Unit) = Box(modifier, Alignment.BottomCenter) {
     val up by animateFloatAsState(if (dial != null) 1f else 0f, spring(.86f, 380f), label = "dial")
     // Mientras baja, se sigue viendo lo último que había en él.
     val last = remember { arrayOf(dial) }.apply { if (dial != null) this[0] = dial }
     content(if (up > .02f) Modifier.graphicsLayer { alpha = (1 - up * 1.6f).coerceIn(0f, 1f); val s = 1 - .05f * up; scaleX = s; scaleY = s }.then(if (dial != null) Modifier.clearAndSetSemantics {} else Modifier) else Modifier)
     if (up > .02f) last[0]?.let { l ->
         Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { close() } })
-        Crown(l, close, Modifier.graphicsLayer { translationY = (1 - up) * size.height; alpha = (up * 1.5f).coerceIn(0f, 1f) })
+        androidx.compose.runtime.key(from) { Crown(l, close, Modifier.graphicsLayer { translationY = (1 - up) * size.height; alpha = (up * 1.5f).coerceIn(0f, 1f) }, start = from?.name?.takeIf { n -> l.any { it.id == n } }) }
     }
 }
 
@@ -269,36 +285,24 @@ internal fun Cell(percent: Int) {
 
 /** La imagen en directo, y encima lo que hace falta ver al disparar: enfoque, tiempo y cuenta atrás. */
 @Composable
-private fun Finder(d: Desk, h: Hands, modifier: Modifier, back: (() -> Unit)?, open: Boolean = false) {
+private fun Finder(d: Desk, h: Hands, modifier: Modifier, back: (() -> Unit)?, half: Boolean, open: Boolean = false) {
     val t = tones
     var mark by remember { mutableStateOf<Offset?>(null) }
-    val pop = remember { Animatable(0f) }
     val aim by rememberUpdatedState(h.aim)
     val still = d.still
-    LaunchedEffect(mark) { if (mark != null) { pop.snapTo(1f); pop.animateTo(0f, spring(.55f, 380f)); delay(2600); mark = null } }
+    LaunchedEffect(mark) { if (mark != null) { delay(3000); mark = null } }
     Box(modifier, Alignment.Center) {
         LiveImage(still, Modifier.fillMaxSize().pointerInput(Unit) {
             detectTapGestures { p -> spot(p, Size(size.width.toFloat(), size.height.toFloat()), still.value?.ratio ?: return@detectTapGestures)?.let { mark = it; aim(it) } }
         }.semantics { contentDescription = say.liveView }, grid = d.grid)
         if (still.value == null) Column(horizontalAlignment = Alignment.CenterHorizontally) { AlphaLoader(Modifier.size(56.dp)); T(say.waitingPicture, Type.small, Color.White.copy(alpha = .66f), Modifier.padding(top = 14.dp)) }
-        // El recuadro: donde se ha tocado o, si no, en el centro mientras enfoca.
-        val spot = mark ?: Offset(.5f, .5f).takeIf { d.panel.focus != Focus.NONE }
-        val seen by animateFloatAsState(if (spot != null) 1f else 0f, tween(180), label = "focus")
-        val keep = remember { mutableStateOf(Offset(.5f, .5f)) }.apply { if (spot != null) value = spot }
-        val tint = when (d.panel.focus) { Focus.LOCKED -> t.accent; Focus.FAILED -> Color.White.copy(alpha = .45f); else -> Color.White }
-        if (seen > 0f) Canvas(Modifier.fillMaxSize()) {
-            val ratio = still.value?.ratio ?: 1.5f
-            val w = minOf(size.width, size.height * ratio); val hh = w / ratio
-            val c = Offset((size.width - w) / 2 + keep.value.x * w, (size.height - hh) / 2 + keep.value.y * hh)
-            val s = 34.dp.toPx() * (1 + .5f * pop.value); val k = s * .42f; val e = 2.2.dp.toPx()
-            val path = Path().apply { for (x in listOf(-1, 1)) for (y in listOf(-1, 1)) { moveTo(c.x + x * s, c.y + y * (s - k)); lineTo(c.x + x * s, c.y + y * s); lineTo(c.x + x * (s - k), c.y + y * s) } }
-            drawPath(path, Color.Black.copy(alpha = .35f * seen), style = androidx.compose.ui.graphics.drawscope.Stroke(e * 2, cap = StrokeCap.Round))
-            drawPath(path, tint.copy(alpha = tint.alpha * seen), style = androidx.compose.ui.graphics.drawscope.Stroke(e, cap = StrokeCap.Round))
-        }
+        still.value?.let { Reticle(d.panel, d.marks, it.ratio, mark, half, Modifier.fillMaxSize()) }
         if (back != null) Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             IconBtn(Icons.Back, say.back, back); Row(verticalAlignment = Alignment.CenterVertically) { Facts(d, Color.White.copy(alpha = .8f)); IconBtn(Icons.Settings, say.shootOptions, h.options, tint = if (open) tones.accentInk else LocalContentColor.current) }
         }
-        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            // A medias, lo que falta para la foto. En reposo, con qué enfoca.
+            if (half) Badge { T(say.slideToShoot, Type.num, Color.White) } else if (!d.rolling && d.pace == null) FocusTag(d.panel, open = h.tune)
             if (d.rolling) Badge { Box(Modifier.size(9.dp).clip(RoundedCornerShape(5.dp)).background(t.accent)); T(d.panel.recorded?.let(::clock) ?: say.recording, Type.num, Color.White) }
             if (d.panel.hot) Badge { T(say.cameraHot, Type.num, Color.White) }
             d.panel.zoomScale?.takeIf { it > 1.01f }?.let { z -> Badge { T(String.format(say.locale, "%.1f×", z), Type.num, Color.White) } }
@@ -364,11 +368,11 @@ private fun Turner(p: Panel, k: Knob?, turn: (Knob, Long) -> Unit) = Box(Modifie
 
 /** La última foto, el disparador y la webcam. */
 @Composable
-private fun Deck(d: Desk, h: Hands, size: Int) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+private fun Deck(d: Desk, h: Hands, size: Int, half: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
     Box(Modifier.weight(1f), Alignment.Center) { Last(d.last, h.last) }
-    Release(d.panel.movie, d.rolling, d.panel.zoom, width = size.dp, down = h.down, up = h.up, pull = h.zoom)
+    Release(d.panel.movie, d.rolling, d.panel.zoom, width = size.dp, stages = d.stages, focus = d.panel.focus, half = half, trigger = h.trigger, pull = h.zoom)
     Box(Modifier.weight(1f), Alignment.Center) {
-        IconBtn(if (d.pace != null) Icons.Close else Icons.Webcam, if (d.pace != null) say.stop else say.webcam, if (d.pace != null) h.down else h.webcam, bg = tones.surface)
+        IconBtn(if (d.pace != null) Icons.Close else Icons.Webcam, if (d.pace != null) say.stop else say.webcam, if (d.pace != null) h.stop else h.webcam, bg = tones.surface)
     }
 }
 

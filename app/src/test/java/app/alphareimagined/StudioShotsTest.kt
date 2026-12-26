@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -12,7 +13,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import app.alphareimagined.core.*
 import app.alphareimagined.data.SavedBlue
@@ -59,6 +63,17 @@ class StudioShotsTest {
 
     @Test fun disparar() = shoot("st_shoot") { ShootView(Desk("ZV-E10", Link.WIFI, panel(), still(), last = taken()), {}, Hands()) }
     @Test fun dispararEnfocada() { speak(Tongue.SPANISH); shoot("st_focus_es") { ShootView(Desk("ZV-E10", Link.USB, panel(extra = listOf(prop(0xD213, 2, state = 2))), still(), grid = true), {}, Hands(), Knob.APERTURE) } }
+    // El enfoque según el modo y la zona. Con los recuadros de la cámara y, donde no los manda, con los de la app.
+    private fun focus(name: String, area: Long, mode: Long = 2, state: Long = 1, held: Boolean = true, marks: List<Mark> = emptyList()) = shoot(name) {
+        val p = panel(extra = listOf(prop(0xD22C, area, listOf(1, 2, 3, 0x101, 0x102, 0x103, 0x104, 0x201, 0x205)), prop(0x500A, mode, listOf(1, 2, 0x8004, 0x8006)), prop(0xD213, state, state = 2)))
+        Box(Modifier.fillMaxSize()) { ShootView(Desk("ZV-E10", Link.WIFI, p, still(), marks = marks), {}, Hands()); if (held) Box(Modifier.fillMaxWidth().padding(top = 180.dp).background(androidx.compose.ui.graphics.Color.Black)) { val s = still(); LiveImage(s, Modifier.fillMaxWidth().aspectRatio(1.5f)); Reticle(p, marks, 1.5f, null, true, Modifier.fillMaxWidth().aspectRatio(1.5f)) } }
+    }
+    @Test fun enfoqueAncho() { speak(Tongue.SPANISH); focus("fo_wide_es", 1) }
+    @Test fun enfoqueZona() { speak(Tongue.SPANISH); focus("fo_zone_es", 2, 0x8004, 6) }
+    @Test fun enfoquePunto() { speak(Tongue.SPANISH); focus("fo_spot_es", 0x104, 2, 2) }
+    @Test fun enfoqueNo() { speak(Tongue.SPANISH); focus("fo_fail_es", 3, 2, 3) }
+    @Test fun enfoqueReposo() { speak(Tongue.SPANISH); focus("fo_rest_es", 2, 0x8004, 1, held = false) }
+    @Test fun enfoqueCamara() { speak(Tongue.SPANISH); focus("fo_camera_es", 1, 2, 2, marks = listOf(Mark(.42f, .52f, .07f, .1f, Focus.LOCKED), Mark(.5f, .52f, .07f, .1f, Focus.LOCKED), Mark(.58f, .63f, .07f, .1f), Mark(.3f, .4f, .07f, .1f))) }
     @Test fun grabando() { speak(Tongue.SPANISH); shoot("st_movie_es") { ShootView(Desk("ZV-E10", Link.USB, panel(0x8053, true), still(), rolling = true, last = taken()), {}, Hands(), Knob.EV) } }
     @Test fun cuentaAtras() = shoot("st_count") { ShootView(Desk("ZV-E10", Link.WIFI, panel(), still(), pace = Pace(7, 12, 60), rhythm = Rhythm(10, 10, 60)), {}, Hands(), Knob.WB) }
     @Test fun sinPoderTocarlo() = shoot("st_fixed") { ShootView(Desk("ZV-E10", Link.WIFI, panel(2, extra = listOf(prop(0x5007, 280, state = 2), prop(0xD25B, 0, state = 2))), still()), {}, Hands(), Knob.APERTURE) }
@@ -74,6 +89,14 @@ class StudioShotsTest {
     @Test fun webcam() = shoot("wc_live") { WebcamView(still(), "ZV-E10", android.os.SystemClock.elapsedRealtime() - 83_000, OnAir(listOf("http://192.168.1.34:8088/k3h7pq"), 1), false, false, true, {}, Booth(float = {})) }
     @Test @Config(qualifiers = "w915dp-h412dp-land-420dpi") fun webcamAjustes() { speak(Tongue.SPANISH); shoot("wc_dial_es", at = 2400) { WebcamView(still(), "ZV-E10", null, null, false, true, true, {}, Booth(float = {}, tune = {}), knobs(panel(), Knob.DIALS + Knob.LISTS) { _, _ -> }) } }
     @Test @Config(qualifiers = "w915dp-h412dp-land-420dpi") fun webcamApaisada() = shoot("wc_land") { WebcamView(still(), "ZV-E10", null, null, false, true, true, {}, Booth(float = {})) }
+    @Test fun guiasAbiertas() { speak(Tongue.SPANISH); shoot("wc_guide_open_es") { androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 14.dp, vertical = 60.dp), androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) { Guide(say.menuStreaming); Guide(say.menuUsb, say.menuRemoteOff) } } }
+    /** Plegadas al entrar. Al tocarlas salen los pasos, y otro toque las recoge. */
+    @Test fun guiasPlegadas() {
+        rule.setContent { AlphaTheme(true) { WebcamGuide(false, null, {}, {}) {} } }
+        fun steps() = rule.onAllNodesWithText("USB Streaming").fetchSemanticsNodes().size
+        org.junit.Assert.assertEquals(0, steps()); rule.onNodeWithText("In the camera menu").performClick(); rule.waitForIdle()
+        org.junit.Assert.assertEquals(1, steps()); rule.onNodeWithText("In the camera menu").performClick(); rule.waitForIdle(); org.junit.Assert.assertEquals(0, steps())
+    }
     @Test fun webcamGuia() { speak(Tongue.SPANISH); shoot("wc_guide_es") { WebcamGuide(false, null, {}, {}) {} } }
     @Test fun emitir() { speak(Tongue.SPANISH); shoot("wc_cast_es") { Box(Modifier.background(tones.surface).padding(vertical = 40.dp)) { CastCard(OnAir(listOf("http://192.168.1.34:8088/k3h7pq", "http://10.42.0.1:8088/k3h7pq"), 1), {}) {} } } }
 

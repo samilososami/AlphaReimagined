@@ -58,7 +58,11 @@ class Steer:
         from PIL import ImageEnhance
         s.n+=1; im=s.reel[int(time.time()/8)%len(s.reel)]; k=(s.n%120)/120; d=int(38*(1-abs(2*k-1))); z=s.p[0xD25C][1]/1000; w,h=int(1024/z),int(682/z)
         im=im.crop((d+(1024-w)//2,24+(682-h)//2,d+(1024+w)//2,24+(682+h)//2)).resize((1024,682)); im=ImageEnhance.Brightness(im).enhance(max(.25,min(2,1+s.p[0x5010][1]/4000))); b=io.BytesIO(); im.save(b,'JPEG',quality=70); j=b.getvalue()
-        return struct.pack('<II',136,len(j))+bytes(128)+j
+        # Los recuadros de enfoque van detrás de la imagen: escala, cuántos son y 24 bytes por cada uno.
+        area=s.p[0xD22C][1]; lit=2 if s.p[0xD213][1]==2 or (s.half and time.time()-s.t>.25) else 1; W,H=640,480
+        at=[(3,320,240,540,380)] if area==1 and lit==1 else [(2,210+k*58,200,44,48) for k in range(3)] if area==1 else [(4,320,240,270,220)] if area==2 else [(6,400,180,54,60)]
+        f=struct.pack('<H6x40xH6xIIH6x',300,0,W,H,len(at))+b''.join(struct.pack('<HHB3xIIII',k,lit,1,x,y,hh,ww) for k,x,y,ww,hh in at)
+        return struct.pack('<IIII',136,len(j),136+len(j),len(f))+bytes(120)+j+f
     def set(s,code,d):
         if code not in s.p or s.p[code][2]!=1: return 0x200A
         v=struct.unpack(s.fmt[s.p[code][0]],d)[0]

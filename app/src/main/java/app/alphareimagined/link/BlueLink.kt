@@ -99,21 +99,24 @@ suspend fun Cord.hold(button: Pair<ByteArray, ByteArray>, during: suspend () -> 
 }
 
 /**
- * Una foto con el mando: medio disparo, esperar a que la cámara diga que ha enfocado y apretar del todo. Lo sigue apretando
- * mientras dure [hold]. [focusing] es cuánto se le espera; en manual no dice nada, y se dispara igual.
+ * El disparador del mando, en sus dos tiempos. A medias enfoca, y así se queda mientras [full] no conteste: con true aprieta
+ * del todo y lo mantiene mientras dure [hold]; con false suelta sin hacer la foto. [focusing] es cuánto se espera a que la
+ * cámara diga que ha enfocado; en manual no dice nada, y se dispara igual.
  */
-suspend fun Cord.shutter(focusing: Long, focused: (Boolean) -> Unit = {}, hold: suspend () -> Unit): Int = coroutineScope {
-    fun heard(e: Blue.Event, limit: Long) = async(start = CoroutineStart.UNDISPATCHED) { withTimeoutOrNull(limit) { news.first { (c, b) -> c == Blue.ECHO && Blue.event(b) == e to true } } != null }
-    val sharp = heard(Blue.Event.FOCUS, focusing)
-    var full = 0
-    val half = hold(Blue.HALF) {
-        focused(sharp.await())
-        val shot = heard(Blue.Event.SHUTTER, 1500)
-        full = hold(Blue.FULL) { shot.await(); hold() }
-        shot.cancel()
+suspend fun Cord.shutter(focusing: Long, focused: (Boolean) -> Unit = {}, full: suspend () -> Boolean = { true }, hold: suspend () -> Unit): Int = coroutineScope {
+    fun heard(e: Blue.Event) = async(start = CoroutineStart.UNDISPATCHED) { news.first { (c, b) -> c == Blue.ECHO && Blue.event(b) == e to true }; true }
+    val sharp = heard(Blue.Event.FOCUS)
+    var second = 0
+    val first = hold(Blue.HALF) {
+        if (full()) {
+            focused(withTimeoutOrNull(focusing) { sharp.await() } == true)
+            val shot = heard(Blue.Event.SHUTTER)
+            second = hold(Blue.FULL) { withTimeoutOrNull(1500) { shot.await() }; hold() }
+            shot.cancel()
+        }
     }
     sharp.cancel()
-    if (half != 0) half else full
+    if (first != 0) first else second
 }
 
 /**

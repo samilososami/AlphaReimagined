@@ -194,17 +194,18 @@ fun WebcamGuide(opening: Boolean, trouble: String?, back: () -> Unit, viaWifi: (
     if (opening) return@Column Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) { AlphaLoader(Modifier.size(84.dp)); T(say.webcamOpening, Type.head, modifier = Modifier.padding(top = 20.dp)) }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 24.dp), Arrangement.spacedBy(12.dp)) {
         if (trouble != null) Card(null, say.webcamFailed, trouble) { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Quiet(say.shareLog, rememberReport(), Modifier.weight(1f)); Primary(say.retry, again, Modifier.weight(1f)) } }
-        Card(Icons.Cable, say.webcamCable, say.webcamCableNote) { MenuPath(say.menuStreaming) }
+        Card(Icons.Cable, say.webcamCable, say.webcamCableNote, say.menuStreaming)
         Card(Icons.Wifi, say.webcamWifi, say.webcamWifiNote) { Primary(say.connect, viaWifi, Modifier.fillMaxWidth()) }
         T(say.webcamLimit, Type.small, t.soft, Modifier.padding(horizontal = 8.dp, vertical = 6.dp))
     }
 }
 
 @Composable
-internal fun Card(icon: androidx.compose.ui.graphics.vector.ImageVector?, title: String, note: String?, content: (@Composable () -> Unit)? = null) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(tones.surface).padding(18.dp)) {
+internal fun Card(icon: androidx.compose.ui.graphics.vector.ImageVector?, title: String, note: String?, menu: List<String>? = null, content: (@Composable () -> Unit)? = null) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(tones.surface).padding(18.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) { if (icon != null) Icon(icon, null, Modifier.padding(end = 14.dp).size(24.dp), tint = tones.soft); T(title, Type.head) }
     if (note != null) T(note, Type.body, tones.soft, Modifier.padding(top = 8.dp))
     if (content != null) { Spacer(Modifier.height(16.dp)); content() }
+    if (menu != null) Guide(menu, modifier = Modifier.padding(top = 4.dp))
 }
 
 /** Las direcciones para abrir la imagen en otro equipo. */

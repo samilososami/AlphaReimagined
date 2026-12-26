@@ -78,7 +78,7 @@ class Studio(private val hub: Hub) {
         try { if (!f(r)) _notice.value = refused } catch (e: CancellationException) { throw e } catch (e: IOException) { if (r.alive.value) _notice.value = e.explain() }
     }
 
-    fun shoot(hold: suspend () -> Unit = {}): Job = ask(say.shotRefused) { r -> _shooting.value = true; try { r.shoot(hold) } finally { _shooting.value = false } }
+    fun shoot(full: suspend () -> Boolean = { true }, hold: suspend () -> Unit = {}): Job = ask(say.shotRefused) { r -> _shooting.value = true; try { r.shoot(full, hold) } finally { _shooting.value = false } }
 
     fun record(on: Boolean): Job = ask(say.recordRefused) { it.record(on) }
 
