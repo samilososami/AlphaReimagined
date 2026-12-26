@@ -7,6 +7,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.Build
+import android.system.Os
 import app.alphareimagined.core.Glance
 import app.alphareimagined.core.Trace
 import java.io.Closeable
@@ -50,6 +51,8 @@ class Eye private constructor(private val session: OrtSession) : Closeable {
 
         /** null si este móvil no puede con él. */
         fun open(context: Context): Eye? = try {
+            // El interruptor que documenta Microsoft; hay que ponerlo antes de tocar la librería.
+            Os.setenv("ORT_DISABLE_TELEMETRY", "1", true)
             // Se lee desde el propio APK, sin copiarlo antes a ningún sitio.
             val model = context.assets.openFd("vision/eye.onnx").use { f -> f.createInputStream().channel.use { it.map(FileChannel.MapMode.READ_ONLY, f.startOffset, f.length) } }
             open(model)
