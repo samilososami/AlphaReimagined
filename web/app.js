@@ -535,7 +535,7 @@ function ring(c, p, { marks, major, mid, turn, text, tall, size }) {
   }
   const left = l => l.reduce((s, d) => s + d.n - d.got, 0)
   function paint(some = cell.keys()) {
-    for (const k of some) { const c = cell.get(k), v = days.get(k); c.className = v.fill ? v.tone : v.tone = kind(v); c.style.setProperty('--p', v.fill || 0); c.ariaPressed = picked.has(k); c.ariaLabel = `${new Date(k).toLocaleDateString(root.lang, { day: 'numeric', month: 'long' })}, ${say('of', v.got, v.n)}` }
+    for (const k of some) { const c = cell.get(k), v = days.get(k); c.className = kind(v); c.ariaPressed = picked.has(k); c.ariaLabel = `${new Date(k).toLocaleDateString(root.lang, { day: 'numeric', month: 'long' })}, ${say('of', v.got, v.n)}` }
     const all = [...days.values()], n = Object.groupBy ? Object.groupBy(all, kind) : all.reduce((o, d) => ((o[kind(d)] ??= []).push(d), o), {})
     $('#legend').replaceChildren(...['all', 'some', 'none'].map(s => { const e = document.createElement('span'); e.className = s; e.textContent = `${say(s)} ${n[s]?.length ?? 0}`; return e }))
     const mine = picked.size ? [...picked].map(k => days.get(k)) : all, miss = left(mine)
@@ -551,7 +551,7 @@ function ring(c, p, { marks, major, mid, turn, text, tall, size }) {
   addEventListener('pointermove', e => { if (!base) return; const k = over(e); if (k && (k != start || dragged)) { dragged = true; sweep(k) } })
   addEventListener('pointerup', () => setTimeout(() => base = null)); addEventListener('pointercancel', () => base = null)
   box.onclick = e => { const k = +e.target.closest('[data-k]')?.dataset.k; if (!k || busy) return; if (dragged) { dragged = false; return } picked.has(k) ? picked.delete(k) : picked.add(k); paint() }
-  // Los días van de uno en uno y cada uno se llena de abajo arriba. Con pocos, más despacio, para que se vea.
+  // Los días van de uno en uno y cada uno se funde a naranja. Con pocos, más despacio, para que se vea.
   $('#sync').onclick = () => {
     const t0 = performance.now(), todo = (picked.size ? [...picked] : order()).filter(k => days.get(k).got < days.get(k).n).sort((a, b) => a - b), pace = clamp(2000 / todo.length, 40, 260)
     let wait = 0
@@ -564,7 +564,7 @@ function ring(c, p, { marks, major, mid, turn, text, tall, size }) {
       let more = false
       for (const o of l) {
         const p = still.matches ? 1 : clamp((t - t0 - o.wait) / o.last); more ||= p < 1
-        o.d.got = Math.floor(mix(o.had, o.d.n, p)); o.d.fill = p < 1 ? p : 0; o.over = o.full; o.full = p == 1
+        o.d.got = Math.floor(mix(o.had, o.d.n, p)); o.over = o.full; o.full = p == 1
       }
       busy = more; $('#syncN').ariaLive = more ? 'off' : 'polite'; paint(l.filter(o => t >= t0 + o.wait && !o.over).map(o => o.k)); if (more) requestAnimationFrame(run)
     }
