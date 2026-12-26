@@ -66,7 +66,7 @@
 <header class="bar" id="bar">
   <a class="brand" href="#main" aria-label="Alpha Reimagined"><svg class="mark"><use href="#i-mark"/></svg><b>Alpha Reimagined</b></a>
   <nav aria-label="Secciones" data-tl="sections"><a href="#cable-step" data-t="navLink">Cable y Wi-⁠Fi</a><a href="#app" data-t="navApp">La app</a><a href="#shoot" data-t="navShoot">Control remoto</a><a href="#wall" data-t="navWall">Reconocimiento</a><a href="#cal" data-t="navCal">Calendario</a><a href="#get" data-t="navGet">Descargar</a></nav>
-  <div class="seg" role="group" aria-label="Idioma" data-tl="langs"><button type="button" data-lang="es" lang="es" aria-label="Español">ES</button><button type="button" data-lang="en" lang="en" aria-label="English">EN</button></div>
+  <div class="seg" role="group" aria-label="Idioma" data-tl="langs"><button type="button" data-lang="es" lang="es" aria-label="ES, español">ES</button><button type="button" data-lang="en" lang="en" aria-label="EN, English">EN</button></div>
   <div class="seg" role="group" aria-label="Tema" data-tl="theme"><button type="button" data-theme-set="auto" title="Sistema" aria-label="Sistema" data-tl="auto"><svg><use href="#i-auto"/></svg></button><button type="button" data-theme-set="light" title="Claro" aria-label="Claro" data-tl="light"><svg><use href="#i-sun"/></svg></button><button type="button" data-theme-set="dark" title="Oscuro" aria-label="Oscuro" data-tl="dark"><svg><use href="#i-moon"/></svg></button></div>
 </header>
 
@@ -74,7 +74,7 @@
   <!-- Una sola toma: cámara y móvil, los dos sobre la mesa con el cable, y la trasera con el código. -->
   <div class="stage" id="stage">
     <div class="set" aria-hidden="true">
-      <div id="face" class="warp"><img src="/img/shots/grid-es-light.webp" data-shot="grid" alt=""></div>
+      <div id="face" class="warp"><img src="/img/shots/grid-es-light.webp" data-shot="grid" alt="" fetchpriority="high"></div>
       <canvas id="film"></canvas>
       <canvas id="pile" class="warp" width="1500" height="672"></canvas>
       <canvas id="lcd" class="warp" width="766" height="508"></canvas>
