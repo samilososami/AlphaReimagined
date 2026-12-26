@@ -289,8 +289,11 @@ class Bond(private val hub: Hub, val link: Radio = BlueLink(hub.app)) {
     /** Si la cámara avisa de cuándo graba. Si no, se supone que ha hecho caso. */
     private var tells = false
 
-    /** Pulsa el disparador entero, en el orden que espera la cámara, y lo mantiene mientras dure [hold]. */
-    fun shoot(hold: suspend () -> Unit) = act { w -> val before = _tie.value.taken; var sharp = false; w.shutter(if (mute) 150 else 900, { sharp = it }, hold).also { if (it == 0) mute = !sharp && _tie.value.taken > before } }
+    /** El disparador en sus dos tiempos: enfoca hasta que [full] conteste y, si es que sí, hace la foto y sigue mientras dure [hold]. */
+    fun shoot(full: suspend () -> Boolean = { true }, hold: suspend () -> Unit) = act { w ->
+        val before = _tie.value.taken
+        w.shutter(if (mute) 150 else 900, { sharp -> mute = !sharp }, full, hold).also { if (it == 0 && _tie.value.taken == before) mute = false }
+    }
     fun roll() = act { w -> val was = _tie.value.rolling; w.hold(Blue.MOVIE) { delay(80) }.also { s -> if (s == 0 && !tells) { delay(1200); if (!tells) _tie.update { it.copy(rolling = !was) } } } }
     fun zoom(closer: Boolean, hold: suspend () -> Unit) = act { w -> w.hold(if (closer) Blue.TELE else Blue.WIDE, hold) }
 

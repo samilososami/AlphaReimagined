@@ -87,6 +87,12 @@ class RemoteTest {
         repeat(3) { assertTrue(r.shoot()) }
         withTimeout(15_000) { while (synchronized(got) { got.size } < 3) delay(50) }
         assertEquals(listOf("DSC05001.JPG", "DSC05002.JPG", "DSC05003.JPG"), got.map { it.first.name }); for ((s, b) in got) assertEquals(s.size, b.size.toLong())
+        // Medio disparo: enfoca, manda sus recuadros y no hace la foto. Del todo, sí.
+        val g = app.alphareimagined.ui.Grip(); val held = launch { assertTrue(r.shoot(g::full, g::held)) }
+        withTimeout(5000) { r.marks.first { l -> l.any { it.focus == Focus.LOCKED } } }; assertEquals(3, r.marks.value.size); withTimeout(2000) { r.panel.first { it.focus == Focus.LOCKED } }
+        delay(500); g.lift(); held.join(); withTimeout(3000) { r.panel.first { it.focus == Focus.NONE } }; assertEquals(3, synchronized(got) { got.size })
+        val k = app.alphareimagined.ui.Grip(); val shot = launch { assertTrue(r.shoot(k::full, k::held)) }; delay(600); k.fire(); k.lift(); shot.join()
+        withTimeout(8000) { while (synchronized(got) { got.size } < 4) delay(50) }
         // Enfocar donde se toca
         assertTrue(r.aim(.25f, .5f)); assertTrue(r.panel.value[Knob.AREA]!!.now.toInt() in 0x101..0x104)
         // Vídeo

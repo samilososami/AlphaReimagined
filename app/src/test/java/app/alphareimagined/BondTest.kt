@@ -83,6 +83,17 @@ class BondTest {
         assertNull(bond.trouble.value)
     }
 
+    /** Medio disparo: enfoca y se queda así. Al soltar no hay foto; al apretar del todo, sí. */
+    @Test fun medioDisparo() {
+        paired(); bond.watch(true); assertTrue(pass(3000) { tie.commander == Commander.READY }); cam.written.clear()
+        val a = app.alphareimagined.ui.Grip(); bond.shoot(a::full, a::held); assertTrue(pass(1000) { tie.focused }); pass(4000)
+        assertEquals(listOf("0107"), cam.written.map { it.second }); a.lift(); pass(500)
+        assertEquals(listOf("0107", "0106"), cam.written.map { it.second }); assertEquals(0, tie.taken); assertFalse(tie.focused); cam.written.clear()
+        val b = app.alphareimagined.ui.Grip(); bond.shoot(b::full, b::held); pass(2000); b.fire(); assertTrue(pass(1000) { tie.taken == 1 }); pass(1500)
+        assertEquals("sigue apretado mientras el dedo siga ahí", listOf("0107", "0109"), cam.written.map { it.second }); b.lift(); pass(500)
+        assertEquals(listOf("0107", "0109", "0108", "0106"), cam.written.map { it.second }); assertNull(bond.trouble.value)
+    }
+
     /** Lo que pasaba: el mando se activa en el menú con el móvil ya conectado, y la cámara sigue diciendo que no hasta reconectar. */
     @Test fun activarloDespues() {
         cam.remote = false; paired(); bond.watch(true)

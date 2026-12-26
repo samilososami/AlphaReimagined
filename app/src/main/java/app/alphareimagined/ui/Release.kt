@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -37,6 +38,15 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CompletableDeferred
+import app.alphareimagined.core.Focus
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import app.alphareimagined.core.say
 import kotlin.math.PI
 import kotlin.math.abs
@@ -46,15 +56,36 @@ import kotlinx.coroutines.launch
 
 /** Cuánto gira la palanca del zoom hasta el tope. */
 private const val THROW = 26f
+/** Hasta aquí es un toque: la foto se hace al soltar. A partir de aquí, medio disparo. En milésimas. */
+private const val TOUCH = 320L
+
+/**
+ * Lo que hace el dedo en el disparador. [press] al apoyarlo, que es cuando empieza a enfocar; [fire] al apretar del todo, y
+ * [lift] al soltarlo. Un toque son las tres seguidas; medio disparo, la primera y la última.
+ */
+class Trigger(val press: () -> Unit = {}, val fire: () -> Unit = {}, val lift: () -> Unit = {})
+
+/** Un dedo en el disparador, visto desde la orden que está en marcha. */
+class Grip {
+    private val go = CompletableDeferred<Boolean>(); private val up = CompletableDeferred<Unit>()
+    fun fire() { go.complete(true) }
+    fun lift() { go.complete(false); up.complete(Unit) }
+    /** Espera a que se decida: del todo, o soltar sin foto. */
+    suspend fun full() = go.await()
+    suspend fun held() = up.await()
+}
 
 /**
  * El disparador de la ZV-E10 visto desde arriba, con la palanca W/T del zoom alrededor. La palanca se lleva a un lado y
  * vuelve sola al soltarla, como la de verdad. En vídeo, el botón graba.
+ *
+ * Con [stages] tiene dos tiempos: un toque hace la foto; mantenerlo enfoca, y deslizar hacia arriba aprieta del todo. El
+ * móvil no distingue la fuerza del dedo, así que el segundo tiempo es ese recorrido.
  */
 @Composable
 fun Release(
     movie: Boolean, rolling: Boolean, zoom: Boolean, modifier: Modifier = Modifier, width: Dp = 156.dp,
-    down: () -> Unit, up: () -> Unit, pull: (Int) -> Unit,
+    stages: Boolean = false, focus: Focus = Focus.NONE, half: (Boolean) -> Unit = {}, trigger: Trigger, pull: (Int) -> Unit,
 ) {
     val t = tones
     val tick = rememberTick()
@@ -66,12 +97,20 @@ fun Release(
     val film by animateFloatAsState(if (movie) 1f else 0f, spring(.9f, 420f), label = "film")
     val lever = remember { Animatable(0f) }
     val zooms by rememberUpdatedState(zoom)
-    val press by rememberUpdatedState(down); val lift by rememberUpdatedState(up); val turn by rememberUpdatedState(pull)
+    val finger by rememberUpdatedState(trigger); val turn by rememberUpdatedState(pull); val two by rememberUpdatedState(stages); val halves by rememberUpdatedState(half)
+    /** 0 suelto, 1 a medias, 2 del todo. */
+    var stage by remember { mutableIntStateOf(0) }
+    val open by animateFloatAsState(if (stage == 1) 1f else 0f, spring(.75f, 500f), label = "half")
+    val rise = remember { Animatable(0f) }
+    // Enfocado: un toque en el dedo, que en ese momento está tapando el botón.
+    LaunchedEffect(focus == Focus.LOCKED, stage == 1) { if (focus == Focus.LOCKED && stage == 1) tick(false) }
+    // Solo se mueve mientras busca: en reposo no hay nada que animar.
+    val seek = if (stage == 1 && focus != Focus.LOCKED) rememberInfiniteTransition(label = "seek").animateFloat(-1f, 1f, infiniteRepeatable(tween(620), RepeatMode.Reverse), label = "s") else null
     val name = if (!movie) say.shutterButton else if (rolling) say.stopRecording else say.startRecording
 
     Canvas(modifier.size(width).semantics {
         contentDescription = name; role = Role.Button
-        onClick { press(); lift(); true }
+        onClick { finger.press(); finger.fire(); finger.lift(); true }
         if (zooms) customActions = listOf(CustomAccessibilityAction(say.zoomIn) { turn(1); turn(0); true }, CustomAccessibilityAction(say.zoomOut) { turn(-1); turn(0); true })
     }.pointerInput(Unit) {
         awaitEachGesture {
@@ -79,8 +118,26 @@ fun Release(
             val c = Offset(size.width / 2f, size.height / 2f)
             first.consume()
             if ((first.position - c).getDistance() < size.width * CAP * 1.12f || !zooms) {
-                held = true; tick(true); press()
-                try { do { val e = awaitPointerEvent(); e.changes.forEach { it.consume() } } while (e.changes.any { it.pressed }) } finally { held = false; lift() }
+                held = true; tick(!two); finger.press()
+                val far = 26.dp.toPx()
+                try {
+                    if (!two) finger.fire()
+                    val start = first.uptimeMillis; var full = !two; var on = true
+                    while (on) {
+                        // Sin moverse no llega nada: hay que mirar también el reloj.
+                        val e = if (!full && stage == 0) withTimeoutOrNull(TOUCH) { awaitPointerEvent() } else awaitPointerEvent()
+                        if (e == null) { stage = 1; halves(true); continue }
+                        val p = e.changes.firstOrNull { it.id == first.id } ?: break
+                        val way = (first.position.y - p.position.y).coerceAtLeast(0f)
+                        if (!full && stage == 0 && p.uptimeMillis - start > TOUCH) { stage = 1; halves(true) }
+                        if (!full && way >= far) { full = true; stage = 2; halves(false); tick(true); finger.fire() }
+                        scope.launch { rise.snapTo((way / far).coerceAtMost(1f)) }
+                        on = p.pressed
+                        // Un toque corto es la foto. Soltarlo a medias no.
+                        if (!on && !full && stage == 0) { tick(true); finger.fire() }
+                        e.changes.forEach { it.consume() }
+                    }
+                } finally { held = false; if (stage == 1) halves(false); stage = 0; finger.lift(); scope.launch { rise.animateTo(0f, spring(.6f, 700f)) } }
             } else {
                 // En la palanca: a la derecha acerca, a la izquierda aleja.
                 var way = 0
@@ -112,12 +169,26 @@ fun Release(
             val lit = (lever.value / THROW * x).coerceIn(0f, 1f)
             drawText(l, androidx.compose.ui.graphics.lerp(Color(0xFF8E9195), t.accent, lit), Offset(c.x + (cos(a) * u * .425).toFloat() - l.size.width / 2, c.y + (sin(a) * u * .425).toFloat() - l.size.height / 2))
         }
+        if (two) {
+            // El enfoque, en el hueco de arriba, que es lo que el dedo no tapa: busca de lado a lado y se cierra al encontrarlo.
+            val a = u * .402f; val e = Stroke(3.2.dp.toPx(), cap = StrokeCap.Round); val box = Offset(c.x - a, c.y - a) to Size(a * 2, a * 2)
+            when {
+                focus == Focus.LOCKED -> drawArc(t.accent, 215f, 110f, false, box.first, box.second, style = e)
+                open > 0f && focus == Focus.FAILED -> { drawArc(Color.White.copy(alpha = .4f * open), 215f, 24f, false, box.first, box.second, style = e); drawArc(Color.White.copy(alpha = .4f * open), 301f, 24f, false, box.first, box.second, style = e) }
+                open > 0f -> drawArc(Color.White.copy(alpha = .85f * open), 258f + 38f * (seek?.value ?: 0f), 24f, false, box.first, box.second, style = e)
+            }
+        }
+        // El botón acompaña al dedo hasta el tope.
+        translate(top = -rise.value * u * .055f) {
         cap(c, u * CAP * (1 - .035f * sink), sink)
+        // A medias, una flecha dice hacia dónde sigue el recorrido.
+        if (open > 0f) { val w = u * .036f; val y = c.y - u * .012f; for (i in 0..1) { val q = y - i * u * .042f + u * .02f; val k = t.accent.copy(alpha = open * (1f - .45f * i)); drawLine(k, Offset(c.x - w, q + w * .7f), Offset(c.x, q), 3.dp.toPx(), StrokeCap.Round); drawLine(k, Offset(c.x, q), Offset(c.x + w, q + w * .7f), 3.dp.toPx(), StrokeCap.Round) } }
         // Lo que hace: un aro para la foto, un punto que se vuelve cuadrado al grabar para el vídeo.
         if (film < 1f) drawCircle(t.accent.copy(alpha = 1 - film), u * .150f * (1 - .035f * sink), c, style = Stroke(2.6.dp.toPx()))
         if (film > 0f) {
             val s = u * .088f * (1 - .18f * roll)
             drawRoundRect(t.accent.copy(alpha = film), Offset(c.x - s, c.y - s), Size(s * 2, s * 2), CornerRadius(s * (1 - .72f * roll)))
+        }
         }
     }
 }

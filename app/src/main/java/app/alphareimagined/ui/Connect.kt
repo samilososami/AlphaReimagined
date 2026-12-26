@@ -6,6 +6,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import app.alphareimagined.core.say
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.semantics.expand
+import androidx.compose.ui.semantics.collapse
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -89,8 +92,23 @@ fun MenuPath(steps: List<String>) {
     }
 }
 
+/** Los pasos en el menú de la cámara, plegados en una línea que se abre al tocarla: quien ya se los sabe no los ve. */
 @Composable
-private fun Help(question: String, content: @Composable () -> Unit) {
+fun Guide(vararg paths: List<String>, modifier: Modifier = Modifier) {
+    val t = tones
+    var open by rememberSaveable(paths.first().joinToString()) { mutableStateOf(false) }
+    val turn by animateFloatAsState(if (open) 180f else 0f, label = "guide")
+    Column(modifier.fillMaxWidth().animateContentSize()) {
+        Row(
+            Modifier.clip(RoundedCornerShape(12.dp)).press({ open = !open }, depth = .98f).heightIn(min = 44.dp).semantics { if (open) collapse { open = false; true } else expand { open = true; true } },
+            Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
+        ) { T(say.inCameraMenu, Type.chip, t.soft); Icon(Icons.Down, null, Modifier.size(16.dp).rotate(turn), tint = t.soft) }
+        if (open) Column(Modifier.padding(top = 4.dp), Arrangement.spacedBy(12.dp)) { for (p in paths) MenuPath(p) }
+    }
+}
+
+@Composable
+internal fun Help(question: String, content: @Composable () -> Unit) {
     var open by rememberSaveable(question) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(tones.surface).animateContentSize()) {
         Row(Modifier.fillMaxWidth().press({ open = !open }, depth = 1f).padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -153,9 +171,9 @@ fun UsbView(
                             }
                             s is UsbLink.State.Useless -> {
                                 T(say.uselessTitle, Type.title); T(say.uselessNote, color = t.soft)
-                                MenuPath(say.menuUsb); MenuPath(say.menuRemoteOff)
+                                Guide(say.menuUsb, say.menuRemoteOff)
                             }
-                            else -> { T(say.usbTitle, Type.title); T(say.usbNote, color = t.soft); MenuPath(say.menuUsb) }
+                            else -> { T(say.usbTitle, Type.title); T(say.usbNote, color = t.soft); Guide(say.menuUsb) }
                         }
                     }
                 }

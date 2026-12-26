@@ -19,6 +19,10 @@ interface StudioWords {
     val finishFirstNote: String
     val menuRemoteOn: List<String>
     val shutterButton: String
+    val holdToFocus: String
+    val focusing: String
+    val slideToShoot: String
+    val focusedSlide: String
     val startRecording: String
     val stopRecording: String
     val recording: String
@@ -97,6 +101,8 @@ interface StudioWords {
     val blueSearchFailed: String
     val blueNotFound: String
     val bluePrepare: String
+    /** Encabeza los pasos plegados. */
+    val inCameraMenu: String
     val menuBlueOn: List<String>
     val menuBluePair: List<String>
     val menuBlueRemote: List<String>
@@ -170,6 +176,10 @@ internal object EnglishStudio : StudioWords {
     override val finishFirstNote = "The camera can copy photos or be controlled, not both at once. Remote control is available when the downloads end."
     override val menuRemoteOn = listOf("MENU", "Network", "PC Remote Function", "PC Remote", "On")
     override val shutterButton = "Shutter button"
+    override val holdToFocus = "Hold to focus"
+    override val focusing = "Focusing"
+    override val slideToShoot = "Slide up to shoot"
+    override val focusedSlide = "In focus, slide up to shoot"
     override val startRecording = "Start recording"
     override val stopRecording = "Stop recording"
     override val recording = "Recording"
@@ -272,7 +282,8 @@ internal object EnglishStudio : StudioWords {
     override val blueSearchingNote = "With the camera on its pairing screen, it appears here in a few seconds."
     override val blueSearchFailed = "Android stopped the search. Turn Bluetooth off and on again."
     override val blueNotFound = "The camera is not answering over Bluetooth. Check that it is nearby and that its Bluetooth function is on."
-    override val bluePrepare = "On the camera"
+    override val bluePrepare = "How to prepare the camera"
+    override val inCameraMenu = "In the camera menu"
     override val menuBlueOn = listOf("MENU", "Network", "Bluetooth Settings", "Bluetooth Function", "On")
     override val menuBluePair = listOf("MENU", "Network", "Bluetooth Settings", "Pairing")
     override val menuBlueRemote = listOf("MENU", "Network", "Bluetooth Rmt Ctrl", "On")
@@ -344,6 +355,10 @@ internal object SpanishStudio : StudioWords {
     override val finishFirstNote = "La cámara puede copiar fotos o dejarse manejar, pero no a la vez. El control remoto estará disponible cuando terminen."
     override val menuRemoteOn = listOf("MENU", "Red", "Función PC remoto", "PC remoto", "Activar")
     override val shutterButton = "Disparador"
+    override val holdToFocus = "Mantener para enfocar"
+    override val focusing = "Enfocando"
+    override val slideToShoot = "Deslizar hacia arriba para disparar"
+    override val focusedSlide = "Enfocada, deslizar hacia arriba para disparar"
     override val startRecording = "Empezar a grabar"
     override val stopRecording = "Parar la grabación"
     override val recording = "Grabando"
@@ -443,7 +458,8 @@ internal object SpanishStudio : StudioWords {
     override val blueSearchingNote = "Con la cámara en su pantalla de emparejamiento, aparece aquí en unos segundos."
     override val blueSearchFailed = "Android ha parado la búsqueda. Suele arreglarse apagando y encendiendo el Bluetooth."
     override val blueNotFound = "La cámara no contesta por Bluetooth. Tiene que estar cerca y con su función Bluetooth activada."
-    override val bluePrepare = "En la cámara"
+    override val bluePrepare = "Cómo preparar la cámara"
+    override val inCameraMenu = "En el menú de la cámara"
     override val menuBlueOn = listOf("MENU", "Red", "Ajustes Bluetooth", "Función Bluetooth", "Activar")
     override val menuBluePair = listOf("MENU", "Red", "Ajustes Bluetooth", "Emparejamiento")
     override val menuBlueRemote = listOf("MENU", "Red", "M. a dist. Bluetooth", "Activar")
