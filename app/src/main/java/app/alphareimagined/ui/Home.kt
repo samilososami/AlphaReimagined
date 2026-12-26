@@ -93,12 +93,18 @@ fun HomeView(live: Phase.Online?, count: Int, hero: HeroState, open: (Screen) ->
             T(if (live != null) say.homeLive(live.model) else say.homeTitle, Type.title, modifier = Modifier.padding(start = 6.dp, bottom = 16.dp))
             if (live != null) {
                 Row(Modifier.padding(bottom = 10.dp), Arrangement.spacedBy(10.dp)) {
-                    Quiet(say.disconnect, disconnect, Modifier.weight(1f)); Primary(say.openCard, { open(Screen.Gallery) }, Modifier.weight(1f))
+                    Quiet(say.disconnect, disconnect, Modifier.weight(1f))
+                    if (live.remote) Primary(say.backToShoot, { open(Screen.Shoot) }, Modifier.weight(1f)) else Primary(say.openCard, { open(Screen.Gallery) }, Modifier.weight(1f))
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Tile(say.cable, say.cableNote, R.drawable.tile_usb, Modifier.weight(1f)) { open(if (live?.link == Link.USB) Screen.Gallery else Screen.Usb) }
-                Tile("Wi-Fi", say.wifiNote, R.drawable.tile_wifi, Modifier.weight(1f)) { open(if (live?.link == Link.WIFI) Screen.Gallery else Screen.Wifi) }
+                Tile(say.cable, say.cableNote, R.drawable.tile_usb, Modifier.weight(1f)) { open(if (live?.link == Link.USB && !live.remote) Screen.Gallery else Screen.Usb) }
+                Tile("Wi-Fi", say.wifiNote, R.drawable.tile_wifi, Modifier.weight(1f)) { open(if (live?.link == Link.WIFI && !live.remote) Screen.Gallery else Screen.Wifi) }
+            }
+            Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(10.dp)) {
+                Tool(Icons.Release, say.shoot, Modifier.weight(1f)) { open(Screen.Shoot) }
+                Tool(Icons.Webcam, say.webcam, Modifier.weight(1f)) { open(Screen.Webcam) }
+                Tool(Icons.Bluetooth, "Bluetooth", Modifier.weight(1f)) { open(Screen.Blue) }
             }
             if (count > 0) Row(
                 Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(t.surface).press(showAlbum).height(54.dp).padding(horizontal = 18.dp),
@@ -113,6 +119,12 @@ fun HomeView(live: Phase.Online?, count: Int, hero: HeroState, open: (Screen) ->
         }
     }
 }
+
+/** Lo que se hace con la cámara además de copiar fotos. */
+@Composable
+private fun Tool(icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, modifier: Modifier, onClick: () -> Unit) = Column(
+    modifier.clip(RoundedCornerShape(18.dp)).background(tones.surface).press(onClick).padding(vertical = 13.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally,
+) { Icon(icon, null, Modifier.size(24.dp)); T(name, Type.chip, lines = 1) }
 
 @Composable
 private fun Tile(title: String, note: String, image: Int, modifier: Modifier, onClick: () -> Unit) {

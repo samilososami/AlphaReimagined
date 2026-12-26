@@ -36,7 +36,7 @@ class GalleryProvider : ContentProvider() {
     override fun delete(uri: Uri, s: String?, a: Array<String>?): Int { file(id(uri)).delete(); return if (rows.remove(id(uri)) != null) 1 else 0 }
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor = ParcelFileDescriptor.open(file(id(uri)), ParcelFileDescriptor.parseMode(mode))
     override fun getType(uri: Uri) = "image/jpeg"
-    override fun query(uri: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?) = MatrixCursor(p).also { c -> for ((id, v) in rows) c.addRow(p!!.map { if (it == "_id") id else v[it] }) }
+    override fun query(uri: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?) = MatrixCursor(p).also { c -> for ((id, v) in rows) if (s == null || !s.contains("IN (") || "$id" in s.substringAfter("IN (").substringBefore(")").split(",")) c.addRow(p!!.map { if (it == "_id") id else if (it == "_size") file(id).length() else v[it] }) }
 }
 
 /**

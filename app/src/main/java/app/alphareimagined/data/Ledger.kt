@@ -10,10 +10,11 @@ import app.alphareimagined.core.Glance
 import app.alphareimagined.core.Meta
 import app.alphareimagined.core.Shelves
 import app.alphareimagined.core.Shot
+import app.alphareimagined.core.Subject
 import java.time.LocalDate
 
 /** Memoria de la app: qué se ha guardado ya y qué metadatos conocemos de cada toma. */
-class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 4) {
+class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 5) {
     data class Saved(val key: String, val loose: String, val uri: String)
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -22,9 +23,21 @@ class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 4)
         albums(db)
         audits(db)
         looks(db)
+        lessons(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) { if (from < 2) albums(db); if (from < 3) audits(db); if (from < 4) looks(db) }
+    override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) { if (from < 2) albums(db); if (from < 3) audits(db); if (from < 4) looks(db); if (from < 5) lessons(db) }
+
+    /** Lo que se ha corregido a mano: esta foto es de este tema. */
+    private fun lessons(db: SQLiteDatabase) { db.execSQL("CREATE TABLE lesson(key TEXT PRIMARY KEY, eye INTEGER, subject TEXT, print BLOB)") }
+
+    fun lessons(eye: Int): Map<String, Glance> = readableDatabase.rawQuery("SELECT key, subject, print FROM lesson WHERE eye=?", arrayOf("$eye")).use { c ->
+        buildMap { while (c.moveToNext()) put(c.getString(0), Glance(Glance.of(c.getBlob(2)), Subject.entries.firstOrNull { it.name == c.getString(1) })) }
+    }
+    fun teach(key: String, g: Glance, eye: Int) {
+        writableDatabase.insertWithOnConflict("lesson", null, ContentValues().apply { put("key", key); put("eye", eye); put("subject", g.subject?.name); put("print", g.bytes()) }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+    fun forgetLessons() { writableDatabase.delete("lesson", null, null) }
 
     /** Copias ya revisadas de principio a fin. Las incompletas esperan aquí a que se vuelvan a descargar. */
     private fun audits(db: SQLiteDatabase) { db.execSQL("CREATE TABLE audit(uri TEXT PRIMARY KEY, key TEXT, sound INTEGER)") }

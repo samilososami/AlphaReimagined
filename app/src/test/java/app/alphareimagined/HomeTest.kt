@@ -1,0 +1,106 @@
+package app.alphareimagined
+
+import android.content.ContentUris
+import android.content.ContentValues
+import android.net.Uri
+import android.provider.MediaStore
+import androidx.test.core.app.ApplicationProvider
+import app.alphareimagined.core.*
+import java.io.File
+import java.io.RandomAccessFile
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Lo que pasa entre la tarjeta y la galería del móvil: liberar la tarjeta, reunir lo que ya había y las fotos disparadas desde el móvil. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], application = android.app.Application::class)
+class HomeTest {
+    private val app get() = ApplicationProvider.getApplicationContext<android.app.Application>()
+    private val card = System.getenv("FAKECAM")?.let(::File)
+    private val cards = System.getenv("CARDS")?.let(::File)
+
+    @Before fun galeria() {
+        GalleryProvider.dir = kotlin.io.path.createTempDirectory("galeria").toFile(); GalleryProvider.rows.clear()
+        Robolectric.setupContentProvider(GalleryProvider::class.java, MediaStore.AUTHORITY)
+    }
+    private fun settle(ms: Long, until: () -> Boolean) { val end = System.nanoTime() + ms * 1_000_000; while (System.nanoTime() < end && !until()) { Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(10)); Thread.sleep(10) } }
+
+    /** CARDS/fotos.img: una tarjeta FAT32 con fotos de verdad. */
+    @Test fun liberarLaTarjeta() {
+        assumeTrue(cards != null)
+        val f = File.createTempFile("tarjeta", ".img").apply { deleteOnExit() }; File(cards, "fotos.img").copyTo(f, true)
+        val hub = Hub(app); hub.begin(DiskSource.open(FakeReader(listOf(RandomAccessFile(f, "rw")), writable = true)))
+        settle(20_000) { hub.shots.value.isNotEmpty() && hub.reading.value == null }
+        val all = hub.shots.value; assertTrue("${all.size}", all.size >= 8)
+        val mine = all.filter { it.kind == Kind.JPEG }.take(5)
+        hub.transfers.start(mine); settle(30_000) { hub.transfers.flow.value?.active == false }
+        assertEquals(5, hub.transfers.flow.value!!.saved.size)
+        fun uri(s: Shot) = ContentUris.parseId(Uri.parse(hub.saved.value.getValue(s.key)))
+        // Una copia se queda a medias, otra se borra del móvil y otra la había comprimido el usuario.
+        GalleryProvider.file(uri(mine[0])).let { x -> x.writeBytes(x.readBytes().let { b -> b.copyOf(b.size / 2) + ByteArray(b.size - b.size / 2) }) }; hub.ledger.writableDatabase.delete("audit", null, null)
+        GalleryProvider.rows.remove(uri(mine[1]))
+        GalleryProvider.file(uri(mine[2])).let { x -> val b = android.graphics.BitmapFactory.decodeFile(x.path); x.outputStream().use { o -> b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 60, o) } }
+        val now = runBlocking { hub.sweeper.copies(all) }
+        assertEquals(Copy.WHOLE, now[mine[0].key]); assertEquals(Copy.NONE, now[mine[1].key]); assertEquals(Copy.SMALLER, now[mine[2].key]); assertEquals(all.size - 4, now.values.count { it == Copy.NONE })
+        hub.sweeper.start(all, onlyCopied = true); settle(30_000) { hub.sweeper.flow.value?.state == Sweep.State.DONE }
+        val r = hub.sweeper.flow.value!!
+        assertEquals("$r", 3, r.gone); assertEquals(all.size - 3, r.kept); assertEquals(mine.drop(2).sumOf { it.size }, r.freed)
+        assertEquals((all - mine.drop(2).toSet()).map { it.key }.toSet(), hub.shots.value.map { it.key }.toSet())
+        val p = ProcessBuilder("fsck.vfat", "-n", f.path).redirectErrorStream(true).start(); val text = p.inputStream.bufferedReader().readText(); assertEquals(text, 0, p.waitFor())
+        assertEquals("las copias del móvil, intactas", 4, GalleryProvider.rows.size)
+        hub.disconnect(); settle(500) { false }
+    }
+
+    private fun put(name: String, path: String, from: File) { val id = GalleryProvider.rows.size + 100L; GalleryProvider.rows[id] = ContentValues().apply { put("_display_name", name); put("relative_path", "$path/"); put("datetaken", 5L); put("is_pending", 0) }; from.copyTo(GalleryProvider.file(id), true) }
+
+    @Test fun reunir() {
+        assumeTrue(card != null)
+        val jpg = card!!.listFiles()!!.filter { it.extension == "JPG" && !it.isHidden }.sorted(); val other = File.createTempFile("movil", ".jpg").apply { android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888).let { b -> outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) } } }
+        put("DSC00001.JPG", "Pictures/Viaje", jpg[0]); put("DSC00002 (1).JPG", "Download", jpg[1]); put("renombrada.jpg", "Pictures/Viaje", jpg[2])
+        put("20261224_101010.jpg", "DCIM/Camera", other); put("DSC09999.JPG", "Download", other)
+        put("DSC00003.JPG", "DCIM/Alpha Reimagined", jpg[3]); put("DSC00003.JPG", "Pictures/Viaje", jpg[3])
+        val hub = Hub(app)
+        hub.gatherer.look(); settle(10_000) { hub.gatherer.flow.value is Gathering.Found }
+        val h = (hub.gatherer.flow.value as Gathering.Found).haul
+        // El proveedor de prueba enseña lo mismo como fotos y como vídeos: las repetidas no cuentan dos veces.
+        assertEquals(setOf("DSC00001.JPG", "DSC00002.JPG", "renombrada.jpg"), h.strays.map { it.shot.name }.toSet()); assertEquals(3, h.strays.size); assertTrue(h.twins >= 1)
+        assertEquals("Pictures/Viaje" to 2, h.folders.first())
+        hub.gatherer.move(); settle(10_000) { hub.gatherer.flow.value is Gathering.Done }
+        assertEquals(Gathering.Done(3, 0), hub.gatherer.flow.value)
+        val now = GalleryProvider.rows.values.groupBy { it.getAsString("relative_path").trim('/') }.mapValues { (_, v) -> v.map { it.getAsString("_display_name") }.toSet() }
+        assertEquals(setOf("DSC00001.JPG", "DSC00002.JPG", "renombrada.jpg", "DSC00003.JPG"), now["DCIM/Alpha Reimagined"]); assertEquals(setOf("DSC09999.JPG"), now["Download"])
+        assertEquals(3, hub.savedCount.value)
+        // Y al conectar la cámara salen como descargadas: el nombre, el tamaño y la fecha de disparo coinciden.
+        val e = Exif.parse(jpg[0].readBytes().copyOf(128 * 1024))!!; val k = Known(hub.ledger.saved().map { it.key to it.uri })
+        assertNotNull(k.find(Shot(9, "DSC00001.JPG", jpg[0].length(), 0, 0, (e.taken ?: 5L) + 4000, Kind.JPEG)))
+        assertEquals(parsePtpDate("20261224T153012"), Exif.date("2026:12:24 15:30:12")); assertNull(Exif.date("    :  :     :  :  ")); assertNull(Exif.date(""))
+        hub.gatherer.close(); hub.gatherer.look(); settle(10_000) { hub.gatherer.flow.value is Gathering.Found }; assertTrue((hub.gatherer.flow.value as Gathering.Found).haul.strays.isEmpty())
+    }
+
+    /** Disparar desde el móvil: la copia queda en la galería, idéntica, y cuenta como descargada. */
+    @Test fun disparar() {
+        assumeTrue(card != null)
+        val hub = Hub(app); hub.steer(runBlocking { hub.steerHost("127.0.0.1", 15750) })
+        settle(3000) { hub.studio.remote.value != null }
+        assertTrue((hub.phase.value as Phase.Online).remote)
+        hub.studio.shoot(); settle(12_000) { hub.studio.count.value == 1 }
+        val t = hub.studio.last.value!!; assertEquals("DSC05001.JPG", t.shot.name); assertNotNull(t.picture); assertNotNull(t.uri)
+        assertTrue(card!!.listFiles()!!.any { it.length() == t.shot.size && it.readBytes().contentEquals(GalleryProvider.file(ContentUris.parseId(Uri.parse(t.uri))).readBytes()) })
+        assertEquals(t.uri, hub.saved.value[t.shot.key])
+        // Dos más con el intervalómetro, sin copias.
+        hub.prefs.update { it.copy(remoteCopy = false) }
+        hub.studio.start(Rhythm(1, 1, 2)); settle(20_000) { hub.studio.count.value == 3 && hub.studio.pace.value == null }
+        assertEquals(3, hub.studio.count.value); assertEquals(1, GalleryProvider.rows.size); assertNull(hub.studio.notice.value)
+        hub.disconnect(); settle(1500) { false }; assertNull(hub.studio.remote.value); assertEquals(Phase.Offline, hub.phase.value); assertEquals(Purpose.CARD, hub.purpose.value)
+    }
+}

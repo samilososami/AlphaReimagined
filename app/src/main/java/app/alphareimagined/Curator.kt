@@ -7,6 +7,9 @@ import app.alphareimagined.core.Glance
 import app.alphareimagined.core.Kind
 import app.alphareimagined.core.Known
 import app.alphareimagined.core.Lane
+import app.alphareimagined.core.Lexicon
+import app.alphareimagined.core.Subject
+import app.alphareimagined.core.taught
 import app.alphareimagined.core.Shot
 import app.alphareimagined.core.Themes
 import app.alphareimagined.core.Trace
@@ -41,15 +44,34 @@ class Curator(private val hub: Hub) {
 
     val able by lazy { Eye.able(hub.app) }
     private val themes by lazy { hub.app.assets.open("vision/subjects.bin").use(::Themes) }
+    /** Las palabras que se pueden buscar. */
+    val lexicon by lazy { hub.app.assets.open("vision/words.bin").use(::Lexicon) }
+    private val _lessons = MutableStateFlow<Map<String, Glance>>(emptyMap())
+    /** Lo que se ha corregido a mano. */
+    val lessons: StateFlow<Map<String, Glance>> = _lessons
     private val power = hub.app.getSystemService(PowerManager::class.java)
     private var job: Job? = null
 
     /** Lo que ya se sabía de otras veces. */
     private val known = hub.scope.launch(Dispatchers.IO) {
+        if (able) _lessons.value = hub.ledger.lessons(Eye.VERSION)
         if (able) { val old = hub.ledger.glances(Eye.VERSION).mapValues { (_, g) -> named(g) }; _glances.update { old + it } }
     }
 
-    private fun named(g: Glance) = Glance(g.print, themes.of(g.print), g.crisp)
+    private fun named(g: Glance) = Glance(g.print, taught(g, _lessons.value.values) ?: themes.of(g.print), g.crisp)
+
+    /** Esta foto es de otro tema: se apunta, y las que se le parecen cambian con ella. */
+    fun teach(key: String, s: Subject) {
+        val g = _glances.value[key] ?: return
+        val l = Glance(g.print, s)
+        _lessons.update { it + (key to l) }
+        rename()
+        hub.scope.launch(Dispatchers.IO) { hub.ledger.teach(key, l, Eye.VERSION) }
+    }
+
+    fun forgetLessons() { _lessons.value = emptyMap(); rename(); hub.scope.launch(Dispatchers.IO) { hub.ledger.forgetLessons() } }
+
+    private fun rename() = hub.scope.launch(Dispatchers.Default) { _glances.update { all -> all.mapValues { (_, g) -> named(g).let { n -> if (n.subject == g.subject) g else n } } } }
 
     fun start(s: CameraSource) {
         stop()

@@ -95,20 +95,36 @@ def squeeze(src: Path) -> onnx.ModelProto:
     return q.model.model
 
 
-def phrases(model: Path, tokens: Path) -> np.ndarray:
+def phrases(model: Path, tokens: Path, texts: list) -> np.ndarray:
     s = ort.InferenceSession(str(model)); tok = Tokenizer.from_file(str(tokens)); out = []
-    for p in (p for v in SUBJECTS.values() for p in v):
+    for p in texts:
         ids = (tok.encode(p.lower()).ids + [0] * 64)[:64]
         v = s.run(["pooler_output"], {"input_ids": np.array([ids], np.int64)})[0][0]
         out.append(v / np.linalg.norm(v))
     return np.array(out, np.float32)
 
 
+def lexicon(e: np.ndarray, rows: list) -> bytes:
+    """Las palabras que se pueden buscar. A cada una se le resta la media de todas: así una foto que se parece un poco a
+    todo no sale en todas las búsquedas. La última columna de words.tsv es cuánto tiene que parecerse una foto para salir:
+    está medida con mil fotos de COCO, porque hay palabras que puntúan siempre más alto que otras."""
+    c = e - e.mean(0)
+    out = struct.pack("<ii", len(rows), DIM)
+    for v, (_, en, es, least) in zip(c, rows):
+        k = float(np.abs(v).max() / 127)
+        for t in (en, es): b = t.encode(); out += struct.pack("<H", len(b)) + b
+        out += struct.pack("<ff", k, float(least)) + np.round(v / k).astype(np.int8).tobytes()
+    return out
+
+
 if __name__ == "__main__":
     folder = Path(sys.argv[1] if len(sys.argv) > 1 else "vision-src"); folder.mkdir(parents=True, exist_ok=True)
     p = fetch(folder); OUT.mkdir(parents=True, exist_ok=True)
     onnx.save(squeeze(p["onnx/vision_model.onnx"]), OUT / "eye.onnx")
-    e = phrases(p["onnx/text_model.onnx"], p["tokenizer.json"]); own = [i for i, v in enumerate(SUBJECTS.values()) for _ in v]
+    text = (p["onnx/text_model.onnx"], p["tokenizer.json"])
+    e = phrases(*text, [p for v in SUBJECTS.values() for p in v]); own = [i for i, v in enumerate(SUBJECTS.values()) for _ in v]
     # Cuántas frases, cuántos números cada una; de qué tema es cada frase; y los números.
     (OUT / "subjects.bin").write_bytes(struct.pack("<ii", len(own), DIM) + bytes(own) + e.astype("<f4").tobytes())
+    rows = [l.split("\t") for l in (Path(__file__).parent / "words.tsv").read_text(encoding="utf8").splitlines()]
+    (OUT / "words.bin").write_bytes(lexicon(phrases(*text, [f"this is a photo of {r[0]}." for r in rows]), rows))
     for f in sorted(OUT.iterdir()): print(f.name, f"{f.stat().st_size / 1e6:.1f} MB")

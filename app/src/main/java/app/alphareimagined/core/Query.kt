@@ -23,6 +23,8 @@ data class Query(
     val subjects: Set<Subject> = emptySet(),
     /** La toma a la que se tienen que parecer. */
     val like: String? = null,
+    /** Lo que se busca, con palabras. */
+    val text: String? = null,
     val sort: Sort = Sort.DATE,
     val ascending: Boolean = false,
     val group: Group = Group.NONE,
@@ -35,7 +37,8 @@ data class Folder(val id: String, val title: String, val shots: List<Shot>, val 
 
 fun tall(shot: Shot, meta: Meta?) = meta?.orientation in 5..8 || shot.height > shot.width
 
-fun select(shots: List<Shot>, metas: Map<String, Meta>, saved: Set<String>, q: Query, glances: Map<String, Glance> = emptyMap()): List<Shot> {
+/** [hits] son las fotos que encajan con lo que se busca y cuánto encajan. */
+fun select(shots: List<Shot>, metas: Map<String, Meta>, saved: Set<String>, q: Query, glances: Map<String, Glance> = emptyMap(), hits: Map<String, Float>? = null): List<Shot> {
     val out = shots.filter { s ->
         val m = metas[s.key]
         (q.kinds.isEmpty() || s.kind in q.kinds) &&
@@ -43,11 +46,13 @@ fun select(shots: List<Shot>, metas: Map<String, Meta>, saved: Set<String>, q: Q
             (q.days.isEmpty() || s.day in q.days) &&
             (q.lenses.isEmpty() || m?.lens in q.lenses) &&
             (q.places.isEmpty() || m?.place in q.places) &&
+            (hits == null || s.key in hits) &&
             (q.subjects.isEmpty() || glances[s.key]?.subject in q.subjects) &&
             (q.iso.isEmpty() || m?.iso?.let { i -> q.iso.any { i in it.range } } == true) &&
             (q.shape == null || tall(s, m) == (q.shape == Shape.TALL))
     }
     if (q.like != null) return alike(q.like, out, glances)
+    if (hits != null && q.sort == Sort.DATE && !q.ascending) return out.sortedWith(compareByDescending<Shot> { hits[it.key] }.thenByDescending { it.takenAt }.thenByDescending { it.name })
     // Lo que no tiene el dato va siempre al final, en los dos sentidos.
     fun <C : Comparable<C>> by(f: (Shot) -> C?): Comparator<Shot> {
         val value = Comparator<Shot> { a, b ->

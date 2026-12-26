@@ -27,8 +27,10 @@ import kotlinx.coroutines.flow.StateFlow
 class UsbLink(context: Context) {
     sealed interface State {
         data object Empty : State
-        /** Hay una Sony, pero solo ofrece cosas que no sirven para copiar (webcam, por ejemplo). */
+        /** Hay una Sony, pero en un modo que no sirve para nada de lo que hace la app. */
         data class Useless(val device: UsbDevice) : State
+        /** Está en «Transmisión USB»: no comparte archivos, manda vídeo como una webcam. */
+        data class Stream(val device: UsbDevice, val granted: Boolean) : State
         data class NeedsPermission(val device: UsbDevice, val denied: Boolean = false) : State
         data class Ready(val device: UsbDevice) : State
     }
@@ -54,13 +56,15 @@ class UsbLink(context: Context) {
 
     fun scan(denied: Boolean = false) {
         val devices = runCatching { usb.deviceList.values.toList() }.getOrDefault(emptyList())
-        val camera = devices.firstOrNull { disk(it) != null } ?: devices.firstOrNull { ptp(it) != null }
+        val video = devices.firstOrNull { it.vendorId == SONY && UvcLink.isVideo(it) }
+        val camera = video ?: devices.firstOrNull { disk(it) != null } ?: devices.firstOrNull { ptp(it) != null }
         if (camera?.deviceName != last) {
             last = camera?.deviceName
             since = SystemClock.elapsedRealtime()
             Trace.add(if (camera != null) "USB: " + describe(camera) else "USB: camera disconnected")
         }
         state.value = when {
+            video != null -> State.Stream(video, usb.hasPermission(video))
             camera != null && usb.hasPermission(camera) -> State.Ready(camera)
             camera != null -> State.NeedsPermission(camera, denied)
             else -> devices.firstOrNull { it.vendorId == SONY }?.let { State.Useless(it) } ?: State.Empty
@@ -97,9 +101,18 @@ class UsbLink(context: Context) {
         override val packetSize = input.maxPacketSize
 
         private val fd = c.fileDescriptor
+        override var gulp = if (Usbfs.abilities(fd) and Usbfs.SCATTER != 0) 1 shl 20 else SIP; private set
 
         override fun write(data: ByteArray, len: Int) = Usbfs.write(fd, out.address, data, len, 5000)
-        override fun read(into: ByteArray, off: Int, len: Int, timeoutMs: Int) = Usbfs.read(fd, input.address, into, off, len, timeoutMs)
+        override fun read(into: ByteArray, off: Int, len: Int, timeoutMs: Int): Int {
+            if (len <= SIP || gulp <= SIP) return Usbfs.read(fd, input.address, into, off, len, timeoutMs)
+            val n = Usbfs.gulp(fd, input.address, into, off, minOf(len, gulp), timeoutMs)
+            // Sin memoria para tanto, no ha llegado a pedirse nada: a sorbos, como siempre.
+            if (n != -12 && n != -22) return n
+            gulp = SIP
+            Trace.add("USB: large reads not possible (${errno(n)})")
+            return Usbfs.read(fd, input.address, into, off, len, timeoutMs)
+        }
         override fun clearHalt(input: Boolean) { Usbfs.clearHalt(fd, (if (input) this.input else out).address) }
         override fun resetClass() {
             // Cada clase tiene su propia orden de reinicio.
@@ -120,6 +133,7 @@ class UsbLink(context: Context) {
 
     companion object {
         const val SONY = 0x054C
+        private const val SIP = 16 * 1024
         private const val SETTLE = 1500L
         private const val PERMISSION = "app.alphareimagined.USB_PERMISSION"
 

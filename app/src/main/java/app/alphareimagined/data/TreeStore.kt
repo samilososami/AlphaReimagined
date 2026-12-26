@@ -52,6 +52,13 @@ class TreeStore(private val cr: ContentResolver, private val tree: Uri) : Store,
         }
     }
 
+    override val erasable get() = cr.persistedUriPermissions.any { it.uri == tree && it.isWritePermission }
+
+    override fun erase(dir: Node, nodes: List<Node>): List<Node> = guard {
+        last?.second?.close(); last = null
+        nodes.filter { n -> runCatching { DocumentsContract.deleteDocument(cr, DocumentsContract.buildDocumentUriUsingTree(tree, (n as Doc).id)) }.getOrElse { Trace.add("${n.name}: Android did not delete it, ${it.message}"); false } }
+    }
+
     /** Un archivo se pide por tramos: lo dejamos abierto entre uno y otro. */
     private fun file(d: Doc): ParcelFileDescriptor {
         last?.let { (id, fd) -> if (id == d.id) return fd else fd.close() }

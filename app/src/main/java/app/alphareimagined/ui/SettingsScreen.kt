@@ -74,7 +74,9 @@ private fun Choice(icon: ImageVector, title: String, note: String?, options: @Co
 }
 
 @Composable
-fun SettingsScreen(hub: Hub, back: () -> Unit) {
+fun SettingsScreen(hub: Hub, back: () -> Unit, albums: () -> Unit) {
+    var gathering by remember { mutableStateOf(false) }
+    if (gathering) GatherSheet(hub, { gathering = false }, albums)
     val s by hub.prefs.flow.collectAsStateWithLifecycle()
     val count by hub.savedCount.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -85,19 +87,20 @@ fun SettingsScreen(hub: Hub, back: () -> Unit) {
     val media = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
         if (r.values.any { it }) { hub.prefs.update { it.copy(matchGallery = true) }; hub.rescan() }
     }
+    val lessons by hub.curator.lessons.collectAsStateWithLifecycle()
     val glances by hub.curator.glances.collectAsStateWithLifecycle()
     SettingsView(s, count, cache, back, { f -> hub.prefs.update(f) }, { on ->
         if (!on) hub.prefs.update { it.copy(matchGallery = false) }
         else media.launch(if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO) else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE))
-    }, hub::forgetSaved, { scope.launch { withContext(Dispatchers.IO) { hub.images.clear() }; cache = 0 } }, sample, Recognition(hub.curator.able, glances.size, hub::recognize, hub.curator::forget))
+    }, hub::forgetSaved, { scope.launch { withContext(Dispatchers.IO) { hub.images.clear() }; cache = 0 } }, sample, Recognition(hub.curator.able, glances.size, hub::recognize, hub.curator::forget, lessons.size, hub.curator::forgetLessons)) { gathering = true }
 }
 
 /** El reconocimiento de fotos: si este móvil puede, cuántas lleva, y cómo encenderlo o borrarlo. */
-class Recognition(val able: Boolean = true, val count: Int = 0, val turn: (Boolean) -> Unit = {}, val forget: () -> Unit = {})
+class Recognition(val able: Boolean = true, val count: Int = 0, val turn: (Boolean) -> Unit = {}, val forget: () -> Unit = {}, val lessons: Int = 0, val unlearn: () -> Unit = {})
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsView(s: Settings, count: Int, cache: Long, back: () -> Unit, set: ((Settings) -> Settings) -> Unit, match: (Boolean) -> Unit, forget: () -> Unit, clearCache: () -> Unit, sample: Squeeze.Sample? = null, eyes: Recognition = Recognition()) {
+fun SettingsView(s: Settings, count: Int, cache: Long, back: () -> Unit, set: ((Settings) -> Settings) -> Unit, match: (Boolean) -> Unit, forget: () -> Unit, clearCache: () -> Unit, sample: Squeeze.Sample? = null, eyes: Recognition = Recognition(), gather: () -> Unit = {}) {
     val t = tones
     val context = LocalContext.current
     var folders by remember { mutableStateOf(false) }
@@ -122,10 +125,12 @@ fun SettingsView(s: Settings, count: Int, cache: Long, back: () -> Unit, set: ((
             Section(say.sync) {
                 SwitchRow(say.skipCopies, say.skipCopiesNote, s.skipDuplicates, Icons.Sync) { v -> set { it.copy(skipDuplicates = v) } }
                 SwitchRow(say.matchGallery, say.matchGalleryNote, s.matchGallery, Icons.Search, match)
+                Row2(say.gather, say.gatherNote, gather, Icons.Gather)
                 Row2(say.forget, say.forgetNote(say.files(count)), { forgetting = true }, Icons.Clock, {})
             }
             Section(say.recognition) {
                 if (eyes.able) SwitchRow(say.recognize, say.recognizeNote, s.recognize, Icons.Subjects, eyes.turn) else Row2(say.recognize, say.recognizeUnable, null, Icons.Subjects) {}
+                if (eyes.lessons > 0) Row2(say.forgetTaught, say.taught(eyes.lessons), eyes.unlearn, Icons.Pencil, {})
                 if (eyes.count > 0) Row2(say.recognized, say.photos(eyes.count), { blinding = true }, Icons.Trash, {})
             }
             Section(say.connection) {

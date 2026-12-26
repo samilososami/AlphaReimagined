@@ -232,10 +232,7 @@ class Images(context: Context, private val source: () -> CameraSource?, private 
         return !b.cut()
     }
 
-    private fun turn(b: Bitmap, orientation: Int): Bitmap {
-        val deg = when (orientation) { 3 -> 180f; 6 -> 90f; 8 -> 270f; else -> return b }
-        return Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { postRotate(deg) }, true)
-    }
+    private fun turn(b: Bitmap, orientation: Int): Bitmap = b.turned(orientation)
 
     /** Sony mete las fotos 3:2, 16:9 y 1:1 en miniaturas 4:3 con barras negras. Se miden y se quitan. */
     private fun trimBars(b: Bitmap, shot: Shot): Bitmap {
@@ -295,4 +292,10 @@ internal fun Bitmap.cut(): Boolean {
     val raw = ByteArray(row.rowBytes)
     row.copyPixelsToBuffer(ByteBuffer.wrap(raw))
     return raw.all { it == 0.toByte() }
+}
+
+/** La foto derecha, según el giro que apunta la cámara. */
+internal fun Bitmap.turned(orientation: Int): Bitmap {
+    val deg = when (orientation) { 3 -> 180f; 6 -> 90f; 8 -> 270f; else -> return this }
+    return Bitmap.createBitmap(this, 0, 0, width, height, Matrix().apply { postRotate(deg) }, true)
 }

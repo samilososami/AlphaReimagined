@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.flow
 
 /** La tarjeta de la cámara vista como un disco, con ella en «Almac.masivo» o en «Automático». */
 class DiskSource private constructor(private val cable: Closeable, private val stores: List<Store>, name: String) : CameraSource {
-    private class Item(val store: Store, val node: Node, val cover: Node?)
+    private class Item(val store: Store, val node: Node, val cover: Node?, val place: Place)
 
     private val lane = Lane("disk")
     private val state = MutableStateFlow(true)
@@ -37,7 +37,7 @@ class DiskSource private constructor(private val cable: Closeable, private val s
         }
     }
 
-    private class Place(val store: Store, val dir: Node, val covers: Map<String, Node>)
+    private class Place(val store: Store, val dir: Node, val covers: Map<String, Node>, val shelf: Node? = null)
 
     /** Dónde guarda Sony cada cosa: fotos en DCIM, vídeo XAVC en M4ROOT y AVCHD en BDMV. */
     private fun places(): List<Place> = stores.flatMap { v ->
@@ -49,8 +49,9 @@ class DiskSource private constructor(private val cable: Closeable, private val s
         val mp4 = top.at("MP_ROOT").filter { it.dir }.map { Place(v, it, emptyMap()) }
         val private = top.at("PRIVATE")
         val m4 = private.at("M4ROOT")
+        val shelf = sub(m4, "THMBNL")
         val covers = m4.at("THMBNL").associateBy { it.name.substringBeforeLast('.').dropLast(3).uppercase() }
-        val xavc = sub(m4, "CLIP")?.let { listOf(Place(v, it, covers)) }.orEmpty()
+        val xavc = sub(m4, "CLIP")?.let { listOf(Place(v, it, covers, shelf)) }.orEmpty()
         val avchd = sub(private.at("AVCHD").at("BDMV"), "STREAM")?.let { listOf(Place(v, it, emptyMap())) }.orEmpty()
         xavc + photos + mp4 + avchd
     }
@@ -66,7 +67,7 @@ class DiskSource private constructor(private val cable: Closeable, private val s
                     val kind = kindOf(0, n.name)
                     if (kind == Kind.OTHER) return@mapNotNull null
                     val h = ++handle
-                    synchronized(items) { items[h] = Item(p.store, n, p.covers[n.name.substringBeforeLast('.').uppercase()]) }
+                    synchronized(items) { items[h] = Item(p.store, n, p.covers[n.name.substringBeforeLast('.').uppercase()], p) }
                     Shot(h, n.name, n.size, 0, 0, n.time, kind)
                 }
             }
@@ -116,6 +117,36 @@ class DiskSource private constructor(private val cable: Closeable, private val s
         }
     }
 
+    override val canDelete get() = stores.all { it.erasable }
+
+    override suspend fun delete(shots: List<Shot>, step: (Int) -> Unit): Set<String> {
+        val gone = HashSet<String>()
+        var done = 0
+        val mine = shots.mapNotNull { s -> synchronized(items) { items[s.handle] }?.takeIf { it.node.name == s.name && it.node.size == s.size }?.let { s to it } }
+        for ((place, list) in mine.groupBy { it.second.place }) for (part in list.chunked(PART)) {
+            currentCoroutineContext().ensureActive()
+            // La tanda entera de una vez: a medias no se deja, aunque se cancele.
+            on(Priority.FETCH) {
+                val erased = place.store.erase(place.dir, part.map { it.second.node }).toHashSet()
+                for ((s, i) in part) if (i.node in erased) gone += s.key
+                // Los vídeos llevan al lado su ficha y, en otra carpeta, su carátula. Sin el vídeo no pintan nada.
+                val clips = part.filter { (s, i) -> s.kind == Kind.VIDEO && i.node in erased }
+                if (clips.isNotEmpty()) runCatching {
+                    val stems = clips.mapTo(HashSet()) { it.first.name.substringBeforeLast('.').uppercase() }
+                    val notes = place.store.list(place.dir).filter { n -> !n.dir && n.name.endsWith(".XML", true) && n.name.uppercase().removeSuffix(".XML").dropLast(3) in stems }
+                    if (notes.isNotEmpty()) place.store.erase(place.dir, notes)
+                    val covers = clips.mapNotNull { it.second.cover }
+                    if (place.shelf != null && covers.isNotEmpty()) place.store.erase(place.shelf, covers)
+                }.onFailure { if (it is BulkError && it.gone) throw it; Trace.add("Leftovers of the clips not removed: ${it.message}") }
+            }
+            done += part.size
+            step(done)
+        }
+        synchronized(items) { items.entries.removeAll { (_, i) -> mine.any { (s, m) -> m === i && s.key in gone } } }
+        Trace.add("Deleted ${gone.size} of ${shots.size} files from the card")
+        return gone
+    }
+
     override suspend fun ping() {}
 
     override fun close() {
@@ -126,6 +157,8 @@ class DiskSource private constructor(private val cable: Closeable, private val s
 
     companion object {
         private const val SLICE = 4L * 1024 * 1024
+        /** Archivos que se borran de una vez: bastantes para ir rápido, pocos para poder parar. */
+        private const val PART = 40
         /** Por debajo es la memoria interna de la cámara, donde solo hay programas de Sony. */
         private const val SMALL = 1L shl 30
         private val PLACES = setOf("DCIM", "PRIVATE", "MP_ROOT")
@@ -136,9 +169,9 @@ class DiskSource private constructor(private val cable: Closeable, private val s
         fun of(store: Store, cable: Closeable) = DiskSource(cable, listOf(store), "")
 
         /** Bloqueante: monta lo que haya en la cámara y se queda con lo que tenga fotos. */
-        fun open(pipe: UsbPipe): DiskSource {
+        fun open(pipe: UsbPipe, known: Reach = Reach(), learn: (Reach) -> Unit = {}): DiskSource {
             try {
-                val bulk = Bulk(pipe)
+                val bulk = Bulk(pipe, known, learn)
                 val units = bulk.units()
                 Trace.add("USB mass storage, $units units, packets of ${pipe.packetSize}")
                 val cards = ArrayList<Store>()

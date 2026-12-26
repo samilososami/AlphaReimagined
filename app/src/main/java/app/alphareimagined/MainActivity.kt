@@ -32,6 +32,14 @@ import app.alphareimagined.ui.LocalSounds
 import app.alphareimagined.ui.NfcState
 import app.alphareimagined.ui.Root
 import app.alphareimagined.ui.Router
+import app.alphareimagined.ui.DARKROOM
+import app.alphareimagined.link.UsbLink
+import android.app.PictureInPictureParams
+import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.util.Rational
+import kotlinx.coroutines.launch
 import app.alphareimagined.ui.Screen
 import app.alphareimagined.ui.isDark
 
@@ -39,6 +47,8 @@ class MainActivity : ComponentActivity() {
     private val hub by lazy { (application as App).hub }
     private val router = Router()
     private var nfcState by mutableStateOf(NfcState.NONE)
+    /** En una ventanita flotante solo cabe la imagen. */
+    private var small by mutableStateOf(false)
     private val notify = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,22 +58,41 @@ class MainActivity : ComponentActivity() {
             val s by hub.prefs.flow.collectAsStateWithLifecycle()
             val copying by hub.transfers.active.collectAsStateWithLifecycle()
             val dark = isDark(s.theme)
-            val over = router.top is Screen.Viewer || router.top == Screen.Scan
+            val room = router.top in DARKROOM
+            val over = router.top is Screen.Viewer || router.top == Screen.Scan || room
+            // La imagen de la cámara es apaisada: ahí el móvil se puede girar. En el resto, no.
+            LaunchedEffect(room) { requestedOrientation = if (room) ActivityInfo.SCREEN_ORIENTATION_FULL_USER else ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT }
             LaunchedEffect(dark, over) {
                 val clear = android.graphics.Color.TRANSPARENT
                 val style = if (dark || over) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
                 enableEdgeToEdge(style, style)
             }
-            val awake = s.keepScreen && copying && router.top == Screen.Transfer
+            val awake = room || (s.keepScreen && copying && router.top == Screen.Transfer)
             LaunchedEffect(awake) {
                 if (awake) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
             CompositionLocalProvider(LocalHaptics provides s.haptics, LocalSounds provides s.sounds) {
                 AlphaTheme(dark) {
-                    Root(hub, router, nfcState, ::askNotify, { go(Intent(Settings.Panel.ACTION_WIFI), Intent(Settings.ACTION_WIFI_SETTINGS)) }, { go(Intent(Settings.ACTION_NFC_SETTINGS)) }, ::show)
+                    Root(hub, router, nfcState, ::askNotify, { go(Intent(Settings.Panel.ACTION_WIFI), Intent(Settings.ACTION_WIFI_SETTINGS)) }, { go(Intent(Settings.ACTION_NFC_SETTINGS)) }, small, if (canFloat) ::float else null, ::show)
                 }
             }
         }
+    }
+
+    private val canFloat by lazy { packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE) }
+
+    /** La imagen en una ventanita por encima de otras apps: compartiendo pantalla, se ve en cualquier videollamada. */
+    private fun float() {
+        hub.scope.launch {
+            val f = hub.webcam.feed.value
+            val ratio = if (f != null && f.width > 0) Rational(f.width, f.height) else Rational(16, 9)
+            runCatching { enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(ratio).build()) }
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(on: Boolean, config: Configuration) {
+        super.onPictureInPictureModeChanged(on, config)
+        small = on
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -74,6 +103,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         hub.usb.scan()
+        hub.bond.serve()
         val nfc = NfcAdapter.getDefaultAdapter(this)
         nfcState = when { nfc == null -> NfcState.NONE; nfc.isEnabled -> NfcState.READY; else -> NfcState.OFF }
         // Con la app abierta leemos la etiqueta directamente, sin que Android pregunte con qué abrirla.
@@ -103,7 +133,11 @@ class MainActivity : ComponentActivity() {
     private fun handle(i: Intent?) {
         when (i?.action) {
             NfcAdapter.ACTION_NDEF_DISCOVERED -> read(i.getParcelableArrayExtra(NfcAdapter.EXTRA_NDEF_MESSAGES)?.firstOrNull() as? NdefMessage)
-            "android.hardware.usb.action.USB_DEVICE_ATTACHED" -> { hub.usb.scan(); if (hub.transfers.flow.value?.active != true && router.top != Screen.Gallery) router.reset(Screen.Usb) }
+            "android.hardware.usb.action.USB_DEVICE_ATTACHED" -> {
+                hub.usb.scan()
+                if (hub.usb.flow.value is UsbLink.State.Stream) { if (router.top != Screen.Webcam) router.reset(Screen.Webcam) }
+                else if (hub.transfers.flow.value?.active != true && router.top != Screen.Gallery) router.reset(Screen.Usb)
+            }
             else -> if (hub.transfers.flow.value?.active == true && router.top != Screen.Transfer) router.reset(Screen.Gallery, Screen.Transfer)
         }
         i?.action = null

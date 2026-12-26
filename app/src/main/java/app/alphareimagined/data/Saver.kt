@@ -8,6 +8,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
+import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
@@ -37,8 +38,20 @@ class Saver(private val context: Context) {
         }
     }
 
+    /** Un vídeo que se va escribiendo: hace falta el archivo abierto, no solo por dónde echar bytes. */
+    inner class Film(val uri: Uri, private val media: Boolean, val file: ParcelFileDescriptor) {
+        fun commit() { file.close(); if (media) cr.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null) }
+        fun abort() { runCatching { file.close() }; runCatching { if (media) cr.delete(uri, null, null) else DocumentsContract.deleteDocument(cr, uri) } }
+    }
+
+    fun film(shot: Shot, s: Settings): Film {
+        val p = open(shot, s)
+        p.out.close()
+        return Film(p.uri, p.uri.authority == MediaStore.AUTHORITY, cr.openFileDescriptor(p.uri, "rw") ?: throw Told(say.cannotWrite(shot.name)))
+    }
+
     /** Subcarpeta que le toca a una foto: la de su álbum, la de su día o ninguna. */
-    private fun sub(day: LocalDate, s: Settings, album: Album?) = album?.name ?: if (s.dayFolders) day.format(DateTimeFormatter.ISO_LOCAL_DATE) else null
+    internal fun sub(day: LocalDate, s: Settings, album: Album?) = album?.name ?: if (s.dayFolders) day.format(DateTimeFormatter.ISO_LOCAL_DATE) else null
 
     fun open(shot: Shot, s: Settings, album: Album? = null): Pending {
         val sub = sub(shot.day, s, album)
@@ -164,6 +177,18 @@ class Saver(private val context: Context) {
             if (ok) alive += u
         }
         return alive
+    }
+
+    /** Lo que ocupa cada copia que sigue en el móvil. Las que ya no están no salen. */
+    fun sizes(uris: Collection<String>): Map<String, Long> = buildMap {
+        val byCollection = uris.map(Uri::parse).filter { it.authority == MediaStore.AUTHORITY }.groupBy { Uri.parse(it.toString().substringBeforeLast('/')) }
+        for ((collection, list) in byCollection) for (chunk in list.chunked(400)) runCatching {
+            cr.query(collection, arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.SIZE), "${MediaStore.MediaColumns._ID} IN (${chunk.joinToString(",") { "${ContentUris.parseId(it)}" }})", null, null)
+                ?.use { while (it.moveToNext()) put(ContentUris.withAppendedId(collection, it.getLong(0)).toString(), it.getLong(1)) }
+        }
+        for (u in uris) if (Uri.parse(u).authority != MediaStore.AUTHORITY) runCatching {
+            cr.query(Uri.parse(u), arrayOf(DocumentsContract.Document.COLUMN_SIZE), null, null, null)?.use { if (it.moveToFirst()) put(u, it.getLong(0)) }
+        }
     }
 
     /** Todo lo que hay en la galería por nombre y tamaño, venga de donde venga. */

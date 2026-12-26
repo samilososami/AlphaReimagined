@@ -19,6 +19,13 @@ object Op {
     const val PROP_VALUE = 0x9803
     const val SONY_CONNECT = 0x9201
     const val SONY_EXT_INFO = 0x9202
+    /** Valor de un ajuste, en la fase de datos. */
+    const val SONY_SET = 0x9205
+    /** Pulsar o soltar un botón, en la fase de datos. */
+    const val SONY_PRESS = 0x9207
+    /** Todos los ajustes de la cámara, con su valor y los que admite. */
+    const val SONY_PROPS = 0x9209
+    const val DELETE = 0x100B
     const val SONY_OPEN_SESSION = 0x9210
     const val SONY_TRANSFER_MODE = 0x9212
     /** Lectura por trozos con 64 bits. Según el cuerpo la anuncian con un código u otro. */
@@ -41,6 +48,9 @@ private const val STORE_PICKED = 0x00F10001
 open class CameraError(message: String, cause: Throwable? = null) : Told(message, cause)
 
 class PtpError(val code: Int) : CameraError(say.code(code))
+
+/** La cámara contesta, pero no admite que la manejen. */
+class RemoteRefused : CameraError(say.remoteRefused)
 
 /** Conectados, pero la cámara no enseña ninguna tarjeta. */
 class NoStoreError(message: String) : CameraError(message)
@@ -90,7 +100,8 @@ class Reply(val code: Int, val params: IntArray = IntArray(0))
 
 /** Un canal por el que viaja una transacción PTP: el cable o la red. */
 interface PtpTransport : Closeable {
-    fun transact(op: Int, tid: Int, params: IntArray, sink: Sink): Reply
+    /** Con [data], la orden lleva datos hacia la cámara en lugar de traerlos. */
+    fun transact(op: Int, tid: Int, params: IntArray, sink: Sink, data: ByteArray? = null): Reply
 }
 
 internal class Reader(bytes: ByteArray) {
@@ -101,6 +112,7 @@ internal class Reader(bytes: ByteArray) {
     fun i32() = b.int
     fun u32() = b.int.toLong() and 0xFFFFFFFFL
     fun u64() = b.long
+    fun peek16() = b.getShort(b.position()).toInt() and 0xFFFF
     fun skip(n: Int) { b.position(b.position() + n) }
     fun str(): String {
         val n = u8()
@@ -130,9 +142,9 @@ class PtpClient(private val transport: PtpTransport) : Closeable {
     private var partialOps: List<Int> = emptyList()
     val canPeek get() = partialOps.isNotEmpty()
 
-    private fun call(op: Int, vararg params: Int, sink: Sink = NullSink): Reply {
+    private fun call(op: Int, vararg params: Int, sink: Sink = NullSink, data: ByteArray? = null): Reply {
         val guard = Guard(sink)
-        val reply = transport.transact(op, tid++, params, guard)
+        val reply = transport.transact(op, tid++, params, guard, data)
         val code = reply.code
         if (op !in QUIET || (code != OK && !(op == Op.STORAGE_IDS && code == STORE_NOT_AVAILABLE))) Trace.add("${hex(op)} (${params.joinToString { if (it in 0..9999) "$it" else "0x%X".format(it) }}) -> ${hex(code)}")
         guard.failure?.let { throw it }
@@ -161,6 +173,29 @@ class PtpClient(private val transport: PtpTransport) : Closeable {
         } else if (!session(Op.OPEN_SESSION, 1)) throw NoStoreError(say.sessionRefused)
         partialOps = (Op.SONY_PARTIAL.toList() + Op.PARTIAL).filter { it in operations }
     }
+
+    // Control remoto
+
+    /** Sabe dejarse manejar desde fuera. Lo que no dice es si ahora mismo está en ese modo. */
+    val steerable get() = Op.SONY_CONNECT in operations && Op.SONY_PROPS in operations
+
+    /** Sesión corriente y presentación de Sony: a partir de aquí la cámara obedece y manda lo que ve. */
+    fun openRemote() {
+        tid = 0
+        identify()
+        if (!steerable) throw RemoteRefused()
+        Trace.add("Opening a remote control session")
+        if (!session(Op.OPEN_SESSION, 1)) throw NoStoreError(say.sessionRefused)
+        handshake()
+    }
+
+    fun props(): ByteArray = read(Op.SONY_PROPS)
+    fun set(code: Int, value: ByteArray) { call(Op.SONY_SET, code, data = value) }
+    fun press(code: Int, value: ByteArray) { call(Op.SONY_PRESS, code, data = value) }
+    fun raw(handle: Int): ByteArray = read(Op.GET_OBJECT, handle)
+
+    val canDelete get() = Op.DELETE in operations
+    fun delete(handle: Int) { call(Op.DELETE, handle, 0) }
 
     private fun identify() {
         val r = Reader(read(Op.DEVICE_INFO))
@@ -353,7 +388,7 @@ class PtpClient(private val transport: PtpTransport) : Closeable {
 
     private companion object {
         /** Se repiten cientos de veces: solo interesan en el registro si fallan. */
-        val QUIET = setOf(Op.OBJECT_INFO, Op.GET_THUMB, Op.PROP_VALUE, Op.PARTIAL, Op.STORAGE_IDS, Op.GET_OBJECT, 0x9211, 0x9219)
+        val QUIET = setOf(Op.OBJECT_INFO, Op.GET_THUMB, Op.PROP_VALUE, Op.PARTIAL, Op.STORAGE_IDS, Op.GET_OBJECT, Op.SONY_PROPS, 0x9211, 0x9219)
     }
 }
 

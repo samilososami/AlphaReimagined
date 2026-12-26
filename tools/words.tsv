@@ -1,0 +1,336 @@
+person	person,someone,human	persona,gente,alguien	0.055
+man	man,men,guy	hombre,chico,señor	0.055
+woman	woman,women,girl,lady	mujer,chica,señora	0.055
+child	child,children,kid,kids,boy	niño,niña,niños,niñas,crío	0.055
+baby	baby,newborn,infant	bebé,recién nacido	0.052
+elderly person	elderly,old man,old woman,grandparents,grandma,grandpa	anciano,anciana,abuelo,abuela,abuelos	0.044
+couple in love	couple,love,kiss,romance	pareja,novios,amor,beso	0.034
+group of friends	friends,group	amigos,grupo,colegas	0.052
+crowd	crowd,audience	multitud,público,muchedumbre	0.039
+family	family	familia	0.048
+selfie	selfie	selfi,autofoto	0.054
+portrait of a face	portrait,face,headshot	retrato,cara,rostro	0.030
+smiling person	smile,happy,laughing,laugh	sonrisa,feliz,risa,riendo	0.039
+person wearing sunglasses	sunglasses,glasses	gafas,gafas de sol	0.042
+person wearing a hat	hat,cap	sombrero,gorra	0.048
+hands	hand,hands	mano,manos	0.042
+tattoo	tattoo	tatuaje	0.030
+person seen from behind	from behind,back	de espaldas,espalda	0.055
+silhouette	silhouette,backlight	silueta,contraluz	0.046
+wedding with a bride and groom	wedding,bride,groom	boda,novia,novio	0.030
+birthday party	birthday,party	cumpleaños,fiesta	0.055
+graduation	graduation	graduación	0.040
+christmas decorations	christmas,christmas tree	navidad,árbol de navidad	0.030
+halloween costume	halloween,costume	disfraz	0.049
+carnival or parade	parade,carnival,festival	desfile,carnaval,feria	0.049
+concert on a stage	concert,stage,band,gig	concierto,escenario,grupo de música	0.030
+person dancing	dance,dancing,dancer	baile,bailando,bailarina	0.055
+person playing a guitar	guitar,guitarist	guitarra,guitarrista	0.042
+piano	piano,keyboard player	piano,pianista	0.037
+drums	drums,drummer	batería,baterista	0.037
+person singing with a microphone	singer,microphone,singing	cantante,micrófono,cantando	0.045
+theatre performance	theatre,theater,show	teatro,espectáculo	0.035
+person reading a book	reading,read	leyendo,leer,lectura	0.040
+person working on a computer	working,work	trabajando,trabajo	0.045
+person cooking	cooking,chef,cook	cocinando,cocinero,cocinar	0.054
+person eating	eating	comiendo	0.055
+person sleeping	sleeping,sleep	durmiendo,dormir	0.044
+person running	running,runner,run,marathon	corriendo,correr,corredor,maratón	0.055
+person walking	walking,walk	andando,caminando,paseo	0.055
+person hiking in the mountains	hiking,trekking,hike	senderismo,excursión,ruta	0.030
+person climbing a rock	climbing,climber	escalada,escalando	0.030
+person riding a bicycle	cycling,cyclist	ciclismo,ciclista	0.052
+person swimming	swimming,swimmer	nadando,nadar,natación	0.041
+person surfing	surf,surfing,surfer,surfboard	surf,surfista,tabla de surf	0.049
+person skiing	ski,skiing,skier	esquí,esquiando,esquiador	0.052
+person snowboarding	snowboard,snowboarding	snowboard	0.050
+person skateboarding	skate,skateboard,skateboarding,skater	skate,monopatín,patinando	0.055
+football match	football,soccer	fútbol,partido	0.045
+basketball	basketball	baloncesto,básquet	0.041
+tennis player	tennis,tennis racket	tenis,raqueta	0.055
+baseball game	baseball	béisbol	0.055
+golf	golf	golf	0.041
+yoga pose	yoga,stretching	yoga,estiramientos	0.030
+gym workout	gym,workout,fitness	gimnasio,entrenamiento	0.030
+boxing or martial arts	boxing,martial arts,karate	boxeo,artes marciales,kárate	0.038
+frisbee	frisbee	frisbi,disco	0.055
+kite in the sky	kite	cometa	0.035
+person doing a jump	jump,jumping	salto,saltando	0.055
+fishing	fishing,fisherman	pesca,pescando,pescador	0.032
+camping tent	camping,tent	camping,acampada,tienda de campaña	0.030
+picnic	picnic	pícnic	0.055
+playground	playground,swing	parque infantil,columpio	0.046
+dog	dog,dogs,puppy	perro,perros,perra,cachorro	0.046
+cat	cat,cats,kitten	gato,gatos,gata,gatito	0.055
+bird	bird,birds	pájaro,pájaros,ave,aves	0.044
+seagull	seagull,gull	gaviota	0.039
+duck on the water	duck,ducks,goose	pato,patos,oca	0.030
+swan	swan	cisne	0.046
+pigeon	pigeon,dove	paloma	0.031
+parrot	parrot	loro,papagayo	0.034
+owl	owl	búho,lechuza	0.037
+eagle or bird of prey	eagle,hawk,falcon	águila,halcón	0.030
+flamingo	flamingo	flamenco	0.040
+peacock	peacock	pavo real	0.030
+chicken	chicken,hen,rooster	gallina,gallo	0.042
+horse	horse,horses,pony	caballo,caballos,yegua	0.053
+cow	cow,cows,cattle,bull	vaca,vacas,toro	0.043
+sheep	sheep,lamb	oveja,ovejas,cordero	0.040
+goat	goat	cabra	0.050
+pig	pig	cerdo	0.045
+donkey	donkey	burro	0.049
+rabbit	rabbit,bunny,hare	conejo,liebre	0.043
+squirrel	squirrel	ardilla	0.044
+deer	deer	ciervo,venado	0.045
+fox	fox	zorro	0.051
+wolf	wolf	lobo	0.046
+bear	bear	oso	0.054
+elephant	elephant,elephants	elefante,elefantes	0.048
+giraffe	giraffe	jirafa	0.055
+zebra	zebra	cebra	0.055
+lion	lion,lioness	león,leona	0.039
+tiger	tiger	tigre	0.050
+monkey	monkey,ape,gorilla	mono,gorila	0.042
+kangaroo	kangaroo	canguro	0.048
+snake	snake	serpiente	0.031
+lizard	lizard,iguana,gecko	lagarto,lagartija,iguana	0.037
+turtle	turtle,tortoise	tortuga	0.034
+frog	frog,toad	rana,sapo	0.039
+fish underwater	fish,aquarium	pez,peces,acuario	0.030
+dolphin or whale	dolphin,whale	delfín,ballena	0.033
+jellyfish	jellyfish	medusa	0.030
+butterfly	butterfly	mariposa	0.032
+bee on a flower	bee,wasp	abeja,avispa	0.030
+insect	insect,bug,beetle	insecto,bicho,escarabajo	0.030
+spider web	spider,web	araña,telaraña	0.030
+flower	flower,flowers	flor,flores	0.030
+rose	rose,roses	rosa,rosas	0.041
+sunflower	sunflower,sunflowers	girasol,girasoles	0.030
+tulips	tulip,tulips	tulipán,tulipanes	0.030
+cherry blossom	cherry blossom,blossom	cerezo,almendro	0.030
+bouquet of flowers	bouquet	ramo	0.030
+field of flowers	flower field,meadow	campo de flores,prado	0.030
+tree	tree,trees	árbol,árboles	0.035
+forest	forest,woods	bosque	0.041
+palm tree	palm,palm tree	palmera,palmeras	0.030
+autumn leaves	autumn,fall	otoño,hojas secas	0.030
+leaf in close-up	leaf,leaves	hoja,hojas	0.030
+cactus	cactus,succulent	cactus,suculenta	0.030
+potted plant	plant,potted plant,plants	planta,plantas,maceta	0.030
+mushroom	mushroom	seta,champiñón	0.035
+grass	grass,lawn	hierba,césped	0.042
+garden	garden	jardín	0.040
+park with trees	park	parque	0.043
+moss	moss	musgo	0.045
+mountain	mountain,mountains,peak	montaña,montañas,cumbre,monte	0.034
+snowy mountain	snow mountain,glacier	montaña nevada,glaciar	0.030
+snow	snow,snowy	nieve,nevado	0.050
+ice	ice,frozen,icicle	hielo,helado,congelado	0.046
+valley	valley	valle	0.048
+cliff	cliff,cliffs	acantilado,precipicio	0.046
+canyon	canyon	cañón	0.041
+cave	cave	cueva	0.030
+volcano	volcano	volcán	0.035
+rocks	rock,rocks,stone,stones	roca,rocas,piedra,piedras	0.030
+desert	desert	desierto	0.042
+sand dunes	dunes,sand	dunas,arena	0.032
+beach	beach	playa	0.042
+sea	sea,ocean	mar,océano	0.044
+waves breaking	wave,waves	ola,olas	0.032
+island	island	isla	0.045
+lake	lake	lago	0.034
+river	river,stream	río,arroyo	0.036
+waterfall	waterfall,waterfalls	cascada,cataratas,catarata	0.030
+swimming pool	pool,swimming pool	piscina	0.030
+fountain	fountain	fuente	0.044
+rain	rain,rainy,raindrops	lluvia,lloviendo,gotas	0.048
+puddle reflection	puddle	charco	0.038
+reflection in the water	reflection	reflejo	0.034
+drops of water	drop,drops,dew	gota,rocío	0.030
+sky with clouds	sky,cloud,clouds	cielo,nube,nubes	0.030
+storm with dark clouds	storm	tormenta	0.030
+lightning	lightning	rayo,relámpago	0.043
+fog	fog,mist,foggy	niebla,bruma	0.041
+rainbow	rainbow	arcoíris,arco iris	0.043
+sunset	sunset,dusk	atardecer,puesta de sol,ocaso	0.033
+sunrise	sunrise,dawn	amanecer	0.034
+sun	sun,sunny	sol,soleado	0.037
+moon	moon,full moon	luna,luna llena	0.030
+starry sky	stars,star,night sky	estrellas,estrella,cielo estrellado	0.030
+milky way	milky way,galaxy	vía láctea,galaxia	0.030
+northern lights	northern lights,aurora	aurora boreal,aurora	0.035
+fireworks	fireworks	fuegos artificiales	0.030
+night	night	noche	0.049
+light trails of cars at night	light trails,long exposure	larga exposición,estelas	0.030
+bokeh lights	bokeh,blurred lights	luces desenfocadas	0.030
+neon sign	neon	neón	0.033
+candle	candle,candles	vela,velas	0.030
+campfire	fire,bonfire,campfire	fuego,hoguera,fogata	0.037
+smoke	smoke	humo	0.037
+field of crops	field,wheat,crops	campo,trigo,cultivo	0.030
+vineyard	vineyard,grapes	viñedo,uvas,viña	0.030
+farm	farm,barn	granja,establo	0.049
+road	road,highway	carretera,autopista	0.054
+path in nature	path,trail	camino,sendero	0.030
+bridge	bridge	puente	0.044
+tunnel	tunnel	túnel	0.045
+city skyline	city,skyline	ciudad,horizonte	0.032
+street	street,streets,alley	calle,calles,callejón	0.055
+skyscraper	skyscraper,skyscrapers	rascacielos	0.042
+building	building,buildings,architecture	edificio,edificios,arquitectura	0.042
+house	house,houses	casa,casas	0.045
+wooden cabin	cabin	cabaña	0.030
+castle	castle,fortress	castillo,fortaleza	0.037
+church	church,cathedral	iglesia,catedral	0.038
+mosque	mosque	mezquita	0.030
+temple	temple,pagoda	templo	0.037
+tower	tower	torre	0.047
+clock tower	clock,clock tower	reloj	0.046
+lighthouse	lighthouse	faro	0.035
+windmill	windmill,wind turbine	molino,aerogenerador	0.034
+statue	statue,sculpture	estatua,escultura	0.043
+monument	monument	monumento	0.043
+ruins	ruins,ancient	ruinas	0.035
+museum or art gallery	museum,gallery	museo,galería	0.051
+painting	painting,art	pintura,cuadro,arte	0.038
+graffiti on a wall	graffiti,mural	grafiti,mural	0.035
+door	door,doors	puerta,puertas	0.041
+window	window,windows	ventana,ventanas	0.046
+stairs	stairs,staircase,steps	escalera,escaleras	0.034
+balcony	balcony,terrace	balcón,terraza	0.043
+brick wall	wall,brick	pared,muro,ladrillo	0.030
+roof	roof,rooftop	tejado,azotea	0.030
+square with people	square,plaza	plaza	0.055
+market stalls	market	mercado,mercadillo	0.046
+shop window	shop,store	tienda,escaparate	0.052
+restaurant	restaurant	restaurante	0.055
+bar or pub	bar,pub	bar	0.049
+cafe	cafe,coffee shop	cafetería	0.053
+stadium	stadium,arena	estadio	0.047
+amusement park	amusement park,roller coaster	parque de atracciones,montaña rusa	0.054
+ferris wheel	ferris wheel	noria	0.030
+harbor with boats	harbor,harbour,port,marina	puerto	0.030
+airport	airport	aeropuerto	0.048
+train station	train station,station	estación,estación de tren	0.055
+subway	subway,metro,underground	metro	0.055
+traffic	traffic,traffic jam	tráfico,atasco	0.055
+traffic light	traffic light	semáforo	0.055
+street sign	sign,street sign	señal,cartel	0.048
+stop sign	stop sign	señal de stop	0.055
+parking meter	parking meter	parquímetro	0.055
+fire hydrant	fire hydrant,hydrant	boca de incendios,hidrante	0.043
+bench	bench	banco	0.044
+umbrella	umbrella,parasol	paraguas,sombrilla	0.042
+flag	flag,flags	bandera,banderas	0.031
+construction site with a crane	construction,crane	obra,obras,grúa	0.030
+factory	factory,industrial	fábrica,industrial	0.033
+car	car,cars	coche,coches,carro	0.046
+sports car	sports car,supercar	deportivo	0.030
+vintage car	vintage car,classic car	coche antiguo,coche clásico	0.030
+motorcycle	motorcycle,motorbike,scooter	moto,motos,motocicleta	0.039
+bicycle	bicycle,bike,bikes	bici,bicicleta,bicis	0.033
+bus	bus	autobús,bus	0.054
+truck	truck,lorry	camión	0.038
+van	van,camper,caravan	furgoneta,caravana	0.040
+train	train,locomotive	tren	0.055
+tram	tram,streetcar	tranvía	0.055
+airplane	airplane,plane,aircraft	avión	0.044
+helicopter	helicopter	helicóptero	0.038
+hot air balloon	hot air balloon,balloon	globo aerostático,globo	0.030
+drone	drone	dron	0.030
+boat	boat,boats	barco,barcos,barca,lancha	0.030
+sailboat	sailboat,sailing	velero,barco de vela	0.030
+ship	ship,cruise	crucero,buque	0.034
+kayak or canoe	kayak,canoe	kayak,canoa,piragua	0.030
+living room	living room,lounge	salón,sala de estar	0.033
+bedroom	bedroom	dormitorio,habitación	0.038
+bed	bed	cama	0.043
+sofa	sofa,couch	sofá	0.030
+chair	chair,chairs	silla,sillas	0.041
+table	table,dining table	mesa	0.045
+kitchen	kitchen	cocina	0.044
+refrigerator	refrigerator,fridge	nevera,frigorífico	0.047
+oven	oven,microwave	horno,microondas	0.042
+sink	sink	fregadero,lavabo	0.054
+bathroom	bathroom	baño,cuarto de baño	0.050
+toilet	toilet	váter,inodoro	0.055
+office	office	oficina,despacho	0.048
+classroom	classroom,school	clase,aula,colegio	0.038
+library with books	library	biblioteca	0.030
+hospital	hospital	hospital	0.040
+garage or workshop	garage,workshop	garaje,taller	0.031
+desk	desk,setup	escritorio	0.053
+lamp	lamp	lámpara	0.037
+mirror	mirror	espejo	0.050
+vase	vase	jarrón	0.034
+book	book,books	libro,libros	0.030
+teddy bear	teddy bear,toy,stuffed animal	peluche,osito,juguete	0.052
+toys	toys,lego	juguetes	0.045
+board game or cards	game,board game,cards,chess	juego,cartas,ajedrez	0.030
+gift	gift,present	regalo	0.039
+clothes	clothes,dress,shirt	ropa,vestido,camisa	0.037
+shoes	shoes,shoe,sneakers	zapatos,zapatillas,zapato	0.032
+bag	bag,handbag,backpack,suitcase	bolso,mochila,maleta,bolsa	0.030
+tie or suit	tie,suit	corbata,traje	0.039
+jewelry	jewelry,ring,necklace	joyas,anillo,collar	0.030
+watch	watch,wristwatch	reloj de pulsera	0.032
+phone	phone,smartphone,mobile	móvil,teléfono	0.043
+laptop	laptop	portátil	0.041
+computer	computer,monitor,keyboard	ordenador,monitor,teclado	0.055
+television	television,tv,screen	televisión,tele,pantalla	0.046
+camera	camera,lens	cámara,objetivo	0.044
+headphones	headphones	auriculares,cascos	0.030
+remote control	remote,remote control	mando a distancia,mando	0.037
+electronic circuit	electronics,circuit	electrónica,circuito	0.030
+tools	tools,tool,hammer	herramientas,herramienta,martillo	0.044
+scissors	scissors	tijeras	0.037
+pen and paper	pen,pencil,notebook	boli,lápiz,cuaderno	0.033
+document with text	document,text,paper	documento,texto,papel	0.030
+map	map	mapa	0.030
+money	money,coins	dinero,monedas	0.031
+food	food,meal,dish	comida,plato	0.055
+breakfast	breakfast	desayuno	0.052
+pizza	pizza	pizza	0.046
+burger	burger,hamburger	hamburguesa	0.038
+sandwich	sandwich	bocadillo,sándwich	0.047
+hot dog	hot dog	perrito caliente	0.051
+pasta	pasta,spaghetti,noodles	pasta,espaguetis,fideos	0.043
+sushi	sushi	sushi	0.041
+paella or rice	rice,paella	arroz,paella	0.030
+salad	salad	ensalada	0.041
+soup	soup	sopa	0.038
+meat	meat,steak,barbecue	carne,filete,barbacoa	0.046
+seafood	seafood,shrimp	marisco,gambas	0.041
+eggs	egg,eggs	huevo,huevos	0.039
+cheese	cheese	queso	0.048
+bread	bread,bakery	pan,panadería	0.041
+cake	cake,pie	tarta,pastel	0.042
+donut	donut,doughnut	dónut,rosquilla	0.045
+cookies	cookies,cookie	galletas,galleta	0.030
+chocolate	chocolate	chocolate	0.047
+ice cream	ice cream	helado de cucurucho,helados	0.040
+fruit	fruit,fruits	fruta,frutas	0.043
+apple	apple,apples	manzana,manzanas	0.046
+banana	banana,bananas	plátano,plátanos	0.045
+orange fruit	orange,oranges	naranja,naranjas	0.030
+strawberries	strawberry,strawberries	fresa,fresas	0.030
+vegetables	vegetable,vegetables	verdura,verduras	0.040
+broccoli	broccoli	brócoli	0.038
+carrots	carrot,carrots	zanahoria,zanahorias	0.033
+tomatoes	tomato,tomatoes	tomate,tomates	0.031
+coffee	coffee,cappuccino	café	0.045
+tea	tea	té	0.041
+wine	wine,wine glass	vino,copa de vino	0.037
+beer	beer	cerveza	0.034
+cocktail	cocktail,drink,drinks	cóctel,bebida,bebidas,copa	0.040
+bottle	bottle,bottles	botella,botellas	0.030
+glass or cup	cup,glass,mug	taza,vaso	0.030
+bowl	bowl	cuenco,bol	0.045
+fork knife and spoon	fork,knife,spoon,cutlery	tenedor,cuchillo,cuchara,cubiertos	0.041
+black and white photo	black and white,monochrome	blanco y negro	0.051
+macro photo	macro,close-up	macro,primer plano,detalle	0.032
+aerial view	aerial,from above	aérea,desde arriba,vista de pájaro	0.030
+abstract pattern	pattern,abstract,texture	patrón,abstracto,textura	0.030
+shadow	shadow,shadows	sombra,sombras	0.055
+minimalist photo	minimalist,minimal	minimalista	0.045
+colorful	colorful,colourful,colors	colorido,colores	0.041
