@@ -11,9 +11,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -90,6 +93,14 @@ class StudioShotsTest {
     @Test @Config(qualifiers = "w915dp-h412dp-land-420dpi") fun webcamAjustes() { speak(Tongue.SPANISH); shoot("wc_dial_es", at = 2400) { WebcamView(still(), "ZV-E10", null, null, false, true, true, {}, Booth(float = {}, tune = {}), knobs(panel(), Knob.DIALS + Knob.LISTS) { _, _ -> }) } }
     @Test @Config(qualifiers = "w915dp-h412dp-land-420dpi") fun webcamApaisada() = shoot("wc_land") { WebcamView(still(), "ZV-E10", null, null, false, true, true, {}, Booth(float = {})) }
     @Test fun guiasAbiertas() { speak(Tongue.SPANISH); shoot("wc_guide_open_es") { androidx.compose.foundation.layout.Column(Modifier.padding(horizontal = 14.dp, vertical = 60.dp), androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) { Guide(say.menuStreaming); Guide(say.menuUsb, say.menuRemoteOff) } } }
+    /** Tocar con qué enfoca abre el dial por ahí, y no por el primer ajuste. */
+    @Test fun laEtiquetaAbreSuAjuste() {
+        var from by mutableStateOf<Knob?>(null); var open by mutableStateOf(false)
+        rule.setContent { AlphaTheme(true) { ShootView(Desk("ZV-E10", Link.WIFI, panel(), still()), {}, Hands(tune = { from = it; open = true }, options = { from = null; open = !open }), dial = if (open) notches(panel(), Rhythm(), false, true, {}, {}, {}) { _, _ -> } else null, from = from) } }
+        rule.onNodeWithText("Wide").performClick(); rule.waitForIdle(); rule.onNodeWithText("Focus area").assertExists()
+        rule.onNodeWithContentDescription("Close").performClick(); rule.waitForIdle(); rule.onNodeWithText("Focus area").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Shooting options").performClick(); rule.waitForIdle(); rule.onNodeWithText("Self-timer").assertExists()
+    }
     /** Plegadas al entrar. Al tocarlas salen los pasos, y otro toque las recoge. */
     @Test fun guiasPlegadas() {
         rule.setContent { AlphaTheme(true) { WebcamGuide(false, null, {}, {}) {} } }

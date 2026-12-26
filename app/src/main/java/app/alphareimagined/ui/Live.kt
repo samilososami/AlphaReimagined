@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
@@ -50,6 +52,13 @@ fun rememberLive(frames: Flow<ByteArray>?): State<Still?> = produceState<Still?>
     val p = Projector()
     frames?.conflate()?.collect { f -> withContext(Dispatchers.Default) { p.show(f) }?.let { value = Still(it) } }
 }
+
+/**
+ * La proporción de la imagen, o null si aún no ha llegado. Quien solo necesita esto no se rehace con cada fotograma: la
+ * imagen cambia treinta veces por segundo, y su forma, nunca.
+ */
+@Composable
+fun State<Still?>.shape(): Float? = remember(this) { derivedStateOf { value?.ratio } }.value
 
 /** La imagen en directo, entera y centrada. [flip] la enseña como un espejo. */
 @Composable

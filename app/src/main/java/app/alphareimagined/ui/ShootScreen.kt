@@ -75,6 +75,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -244,7 +245,8 @@ private fun Under(dial: List<Notch>?, from: Knob?, close: () -> Unit, modifier: 
     val up by animateFloatAsState(if (dial != null) 1f else 0f, spring(.86f, 380f), label = "dial")
     // Mientras baja, se sigue viendo lo último que había en él.
     val last = remember { arrayOf(dial) }.apply { if (dial != null) this[0] = dial }
-    content(if (up > .02f) Modifier.graphicsLayer { alpha = (1 - up * 1.6f).coerceIn(0f, 1f); val s = 1 - .05f * up; scaleX = s; scaleY = s }.then(if (dial != null) Modifier.clearAndSetSemantics {} else Modifier) else Modifier)
+    // Al cerrarse, los mandos pasan delante: se puede disparar sin esperar a que el dial termine de irse.
+    content(if (up > .02f) Modifier.zIndex(if (dial == null) 1f else 0f).graphicsLayer { alpha = (1 - up * 1.6f).coerceIn(0f, 1f); val s = 1 - .05f * up; scaleX = s; scaleY = s }.then(if (dial != null) Modifier.clearAndSetSemantics {} else Modifier) else Modifier)
     if (up > .02f) last[0]?.let { l ->
         Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { close() } })
         androidx.compose.runtime.key(from) { Crown(l, close, Modifier.graphicsLayer { translationY = (1 - up) * size.height; alpha = (up * 1.5f).coerceIn(0f, 1f) }, start = from?.name?.takeIf { n -> l.any { it.id == n } }) }
@@ -290,13 +292,14 @@ private fun Finder(d: Desk, h: Hands, modifier: Modifier, back: (() -> Unit)?, h
     var mark by remember { mutableStateOf<Offset?>(null) }
     val aim by rememberUpdatedState(h.aim)
     val still = d.still
+    val shape = still.shape()
     LaunchedEffect(mark) { if (mark != null) { delay(3000); mark = null } }
     Box(modifier, Alignment.Center) {
         LiveImage(still, Modifier.fillMaxSize().pointerInput(Unit) {
             detectTapGestures { p -> spot(p, Size(size.width.toFloat(), size.height.toFloat()), still.value?.ratio ?: return@detectTapGestures)?.let { mark = it; aim(it) } }
         }.semantics { contentDescription = say.liveView }, grid = d.grid)
-        if (still.value == null) Column(horizontalAlignment = Alignment.CenterHorizontally) { AlphaLoader(Modifier.size(56.dp)); T(say.waitingPicture, Type.small, Color.White.copy(alpha = .66f), Modifier.padding(top = 14.dp)) }
-        still.value?.let { Reticle(d.panel, d.marks, it.ratio, mark, half, Modifier.fillMaxSize()) }
+        if (shape == null) Column(horizontalAlignment = Alignment.CenterHorizontally) { AlphaLoader(Modifier.size(56.dp)); T(say.waitingPicture, Type.small, Color.White.copy(alpha = .66f), Modifier.padding(top = 14.dp)) }
+        shape?.let { Reticle(d.panel, d.marks, it, mark, half, Modifier.fillMaxSize()) }
         if (back != null) Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             IconBtn(Icons.Back, say.back, back); Row(verticalAlignment = Alignment.CenterVertically) { Facts(d, Color.White.copy(alpha = .8f)); IconBtn(Icons.Settings, say.shootOptions, h.options, tint = if (open) tones.accentInk else LocalContentColor.current) }
         }

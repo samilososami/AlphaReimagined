@@ -6,7 +6,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Un ajuste de la cámara tal y como lo describe ella misma: qué vale, qué más puede valer y si ahora se deja tocar. */
-class Prop(
+data class Prop(
     val code: Int, val type: Int, private val writable: Boolean, private val state: Int,
     val now: Long, val text: String?, val values: List<Long>, val range: LongProgression?,
 ) {
@@ -115,6 +115,9 @@ class Panel(props: List<Prop> = emptyList()) {
     /** La copia que manda a cada disparo es la foto tal cual, no una reducida. */
     val fullCopies get() = now(0xD268) != 2L
 
+    /** Dos fotos iguales son la misma: si la cámara no ha cambiado nada, en pantalla no hay nada que rehacer. */
+    override fun equals(other: Any?) = other is Panel && other.all == all
+    override fun hashCode() = all.hashCode()
     override fun toString() = all.values.joinToString(" ") { "%04X=%X%s".format(it.code, it.now, if (it.free) "+${it.values.size}" else "") }
 
     companion object {
