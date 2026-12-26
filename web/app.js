@@ -598,7 +598,7 @@ function ring(c, p, { marks, major, mid, turn, text, tall, size }) {
     const w = a.clientWidth, W = w / .54, X = -W * .232, Y = -W * .006
     i.style.cssText = `width:${W}px;left:${X}px;top:${Y}px`; warp(c, 766, 508, PLAN.lcd[BACK].map(([x, y]) => [X + x * W, Y + y * W])); show(c, 1)
   }
-  new ResizeObserver(lay).observe(a); let v = '1.6'
+  new ResizeObserver(lay).observe(a); let v = $('[data-ver]').textContent
   redraw.push(() => screen(c, LATEST, say('apk'), `APK ${v}`))
   // La versión de la página nunca se queda atrás; si GitHub no contesta, vale la escrita en el HTML.
   fetch('https://api.github.com/repos/samilososami/AlphaReimagined/releases/latest').then(r => r.ok ? r.json() : null).then(r => {

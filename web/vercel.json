@@ -7,6 +7,7 @@
   "ignoreCommand": "git diff --quiet HEAD^ HEAD -- .",
   "trailingSlash": true,
   "redirects": [{ "source": "/en/", "destination": "/", "permanent": true }],
+  "rewrites": [{ "source": "/download/", "destination": "/api/apk" }],
   "headers": [
     { "source": "/(cam|font|img|snd|video)/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800, stale-while-revalidate=2592000" }] },
     { "source": "/(.*)", "headers": [{ "key": "X-Content-Type-Options", "value": "nosniff" }, { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }, { "key": "X-Frame-Options", "value": "SAMEORIGIN" }] }
