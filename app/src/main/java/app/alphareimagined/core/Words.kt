@@ -19,7 +19,7 @@ fun speak(t: Tongue) { if (tongue != t) tongue = t }
  * Todo lo que la app le dice al usuario. Tono neutro: describe el estado o la acción, nunca en primera persona.
  * Los nombres de los menús son los de la guía oficial de la ZV-E10 en cada idioma.
  */
-interface Words : StudioWords, CardWords, TidyWords {
+interface Words : StudioWords, CardWords, TidyWords, UpdateWords {
     val locale: Locale
 
     // General
@@ -352,7 +352,7 @@ interface Words : StudioWords, CardWords, TidyWords {
     val clearPreviews: String
     val noPreviews: String
     fun previews(size: String): String
-    fun about(version: String): String
+    val about: String
     val whereToSave: String
     val folderDefault: String
     val folderPictures: String
@@ -407,7 +407,7 @@ private fun time(s: Long, tail: String, before: String = "") = before + when {
     else -> "${s / 3600} h ${s % 3600 / 60} min"
 } + tail
 
-object English : Words, StudioWords by EnglishStudio, CardWords by EnglishCard, TidyWords by EnglishTidy {
+object English : Words, StudioWords by EnglishStudio, CardWords by EnglishCard, TidyWords by EnglishTidy, UpdateWords by EnglishUpdate {
     override val locale: Locale = Locale.forLanguageTag("en-GB")
 
     override val back = "Back"
@@ -731,7 +731,7 @@ object English : Words, StudioWords by EnglishStudio, CardWords by EnglishCard, 
     override val clearPreviews = "Clear previews"
     override val noPreviews = "No storage in use"
     override fun previews(size: String) = "$size in use"
-    override fun about(version: String) = "Alpha Reimagined $version. Independent project, not affiliated with Sony."
+    override val about = "Independent project, not affiliated with Sony."
     override val whereToSave = "Save location"
     override val folderDefault = "Recommended. Appears as its own album in the gallery"
     override val folderPictures = "Same album, stored in the Pictures folder"
@@ -779,7 +779,7 @@ object English : Words, StudioWords by EnglishStudio, CardWords by EnglishCard, 
     override val cannotWriteFolder = "The selected folder does not allow new files"
 }
 
-object Spanish : Words, StudioWords by SpanishStudio, CardWords by SpanishCard, TidyWords by SpanishTidy {
+object Spanish : Words, StudioWords by SpanishStudio, CardWords by SpanishCard, TidyWords by SpanishTidy, UpdateWords by SpanishUpdate {
     override val locale: Locale = Locale.forLanguageTag("es-ES")
 
     override val back = "Atrás"
@@ -1103,7 +1103,7 @@ object Spanish : Words, StudioWords by SpanishStudio, CardWords by SpanishCard, 
     override val clearPreviews = "Borrar vistas previas"
     override val noPreviews = "No ocupan espacio"
     override fun previews(size: String) = "Ocupan $size"
-    override fun about(version: String) = "Alpha Reimagined $version. Proyecto independiente, sin relación con Sony."
+    override val about = "Proyecto independiente, sin relación con Sony."
     override val whereToSave = "Ubicación de guardado"
     override val folderDefault = "Recomendada. Aparece como álbum propio en la galería"
     override val folderPictures = "El mismo álbum, dentro de la carpeta de imágenes"

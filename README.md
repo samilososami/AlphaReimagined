@@ -87,6 +87,8 @@ Tested on a real ZV-E10, by cable and over Wi-Fi. If yours doesn’t connect, se
 2. Open it on your phone and allow the installation.
 3. Connect the camera.
 
+From 1.9 on, later versions install from the app itself, in Settings.
+
 Android 10 or later. Photo recognition needs a 64-bit phone.
 
 ## Build it

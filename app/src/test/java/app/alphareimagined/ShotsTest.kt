@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -80,6 +81,13 @@ class ShotsTest {
     @Test fun bajandoWifi() = shoot("tr_wifi", 3000, true) { TransferView(tr(3, .35f, Link.WIFI), sample, {}, {}, {}, {}) }
     @Test fun hecho() = shoot("tr_done", 3000, true) { TransferView(tr(42, 0f, state = Transfer.State.DONE), sample, {}, {}, {}, {}) }
     @Test fun ajustes() = shoot("settings", 500) { SettingsView(Settings(), 318, 84_000_000, {}, {}, {}, {}, {}) }
+    @Test fun actualizar() {
+        speak(Tongue.SPANISH); val e = app.alphareimagined.core.Edition("1.10", "", 85_300_000, null)
+        shoot("update_es", 500, true) { androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(14.dp), androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+            for (u in listOf(null, Updating.Checking, Updating.Latest, Updating.Fresh(e), Updating.Loading(e, 36_000_000), Updating.Installing(e), Updating.Ready(e), Updating.Failed(say.updateOffline)))
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp)).background(tones.surface)) { UpdateRow(u, false, {}) {} }
+        } }
+    }
     @Test fun ajustesEspanol() { speak(Tongue.SPANISH); shoot("settings_es_d", 500, true) { SettingsView(Settings(language = Tongue.SPANISH), 318, 84_000_000, {}, {}, {}, {}, {}) } }
 
     private fun month(): List<Shot> = (1..23).flatMap { d ->

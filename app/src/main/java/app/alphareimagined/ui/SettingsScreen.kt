@@ -4,6 +4,7 @@ import androidx.compose.runtime.produceState
 import app.alphareimagined.data.SavedCamera
 import app.alphareimagined.data.Squeeze
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.graphics.vector.ImageVector
 import app.alphareimagined.data.UsbAccess
 import app.alphareimagined.core.Tongue
@@ -14,6 +15,7 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +29,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -34,6 +38,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -46,10 +51,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.alphareimagined.Hub
+import app.alphareimagined.Tidying
+import app.alphareimagined.Updating
 import app.alphareimagined.data.PairMode
 import app.alphareimagined.data.Settings
 import app.alphareimagined.data.ThemeMode
@@ -92,7 +102,7 @@ fun SettingsScreen(hub: Hub, back: () -> Unit, tidy: () -> Unit, albums: () -> U
     SettingsView(s, count, cache, back, { f -> hub.prefs.update(f) }, { on ->
         if (!on) hub.prefs.update { it.copy(matchGallery = false) }
         else media.launch(if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO) else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE))
-    }, hub::forgetSaved, { scope.launch { withContext(Dispatchers.IO) { hub.images.clear() }; cache = 0 } }, sample, Recognition(hub.curator.able, glances.size, hub::recognize, hub.curator::forget, lessons.size, hub.curator::forgetLessons), tidy) { gathering = true }
+    }, hub::forgetSaved, { scope.launch { withContext(Dispatchers.IO) { hub.images.clear() }; cache = 0 } }, sample, Recognition(hub.curator.able, glances.size, hub::recognize, hub.curator::forget, lessons.size, hub.curator::forgetLessons), tidy, { Updates(hub) }) { gathering = true }
 }
 
 /** El reconocimiento de fotos: si este móvil puede, cuántas lleva, y cómo encenderlo o borrarlo. */
@@ -100,7 +110,7 @@ class Recognition(val able: Boolean = true, val count: Int = 0, val turn: (Boole
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsView(s: Settings, count: Int, cache: Long, back: () -> Unit, set: ((Settings) -> Settings) -> Unit, match: (Boolean) -> Unit, forget: () -> Unit, clearCache: () -> Unit, sample: Squeeze.Sample? = null, eyes: Recognition = Recognition(), tidy: () -> Unit = {}, gather: () -> Unit = {}) {
+fun SettingsView(s: Settings, count: Int, cache: Long, back: () -> Unit, set: ((Settings) -> Settings) -> Unit, match: (Boolean) -> Unit, forget: () -> Unit, clearCache: () -> Unit, sample: Squeeze.Sample? = null, eyes: Recognition = Recognition(), tidy: () -> Unit = {}, update: @Composable () -> Unit = { UpdateRow(null, false, {}, {}) }, gather: () -> Unit = {}) {
     val t = tones
     val context = LocalContext.current
     var folders by remember { mutableStateOf(false) }
@@ -152,8 +162,9 @@ fun SettingsView(s: Settings, count: Int, cache: Long, back: () -> Unit, set: ((
                 SwitchRow(say.sounds, say.soundsNote, s.sounds, Icons.Sound) { v -> set { it.copy(sounds = v) } }
                 Row2(say.shareLog, say.shareLogNote, rememberReport(), Icons.Log)
                 Row2(say.clearPreviews, if (cache == 0L) say.noPreviews else say.previews(sizeText(cache)), clearCache, Icons.Trash, {})
+                update()
             }
-            T(say.about(app.alphareimagined.BuildConfig.VERSION_NAME), Type.small, t.soft, Modifier.padding(start = 8.dp, top = 26.dp))
+            T(say.about, Type.small, t.soft, Modifier.padding(start = 8.dp, top = 26.dp))
             Credits()
         }
     }
@@ -167,6 +178,54 @@ fun SettingsView(s: Settings, count: Int, cache: Long, back: () -> Unit, set: ((
                 Row2(path, note, { set { it.copy(folder = path) }; folders = false }) { if (s.folder == path) Icon(Icons.Check, null, Modifier.size(22.dp), tint = t.accentInk) }
             Row2(say.folderOther, if (s.isTree) s.folderLabel else say.folderOtherNote, { folders = false; pick.launch(null) }) {
                 Icon(if (s.isTree) Icons.Check else Icons.Next, null, Modifier.size(22.dp), tint = if (s.isTree) t.accentInk else t.soft)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Updates(hub: Hub) {
+    val s by hub.updater.flow.collectAsStateWithLifecycle()
+    val copying by hub.transfers.active.collectAsStateWithLifecycle()
+    val tidying by hub.tidier.flow.collectAsStateWithLifecycle()
+    DisposableEffect(Unit) { hub.updater.near(true); onDispose { hub.updater.near(false) } }
+    UpdateRow(s, copying || tidying is Tidying.Working, hub.updater::next, hub.updater::stop)
+}
+
+/** La versión y, en la misma fila, todo lo que pasa al actualizarla. */
+@Composable
+fun UpdateRow(s: Updating?, busy: Boolean, next: () -> Unit, stop: () -> Unit) {
+    val t = tones
+    val e = when (s) { is Updating.Fresh -> s.edition; is Updating.Loading -> s.edition; is Updating.Ready -> s.edition; is Updating.Installing -> s.edition; is Updating.Failed -> s.edition; else -> null }
+    val note = when (s) {
+        null -> say.updateCheck
+        Updating.Checking -> say.updateChecking
+        Updating.Latest -> say.updateLatest
+        is Updating.Fresh -> say.updateGet(sizeText(s.edition.size))
+        is Updating.Loading -> say.updateLoading("${s.done / 1_000_000}", sizeText(s.edition.size))
+        is Updating.Ready -> if (busy) say.updateBusy else say.updateReady
+        is Updating.Installing -> say.updateInstalling
+        is Updating.Failed -> s.why
+    }
+    val still = s == Updating.Checking || s is Updating.Loading
+    Row(Modifier.fillMaxWidth().clickable(enabled = !still, onClick = next).animateContentSize().semantics { liveRegion = LiveRegionMode.Polite }.heightIn(min = 68.dp).padding(start = 18.dp, end = if (s is Updating.Loading) 8.dp else 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        // La propia α, que se pone en marcha mientras hay algo que esperar.
+        Box(Modifier.padding(end = 16.dp).size(24.dp)) { if (still || s is Updating.Installing) AlphaLoader(Modifier.fillMaxSize(), 1.05f) else AlphaMark(Modifier.fillMaxSize(), t.soft) }
+        Column(Modifier.weight(1f).padding(vertical = 14.dp)) {
+            T(if (s is Updating.Fresh) say.versionOut(s.edition.name) else say.version(e?.name ?: app.alphareimagined.BuildConfig.VERSION_NAME), Type.label)
+            T(note, Type.small, if (s is Updating.Failed) t.accentInk else t.soft, Modifier.padding(top = 2.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        // Todo cabe en el mismo hueco, para que la fila no se mueva al cambiar.
+        Box(Modifier.heightIn(min = 24.dp).widthIn(min = 24.dp), Alignment.CenterEnd) {
+            when (s) {
+                null -> Icon(Icons.Next, null, Modifier.size(20.dp), tint = t.soft)
+                Updating.Checking, is Updating.Installing -> {}
+                Updating.Latest -> Icon(Icons.Check, null, Modifier.size(22.dp), tint = t.accentInk)
+                is Updating.Fresh -> Icon(Icons.Download, null, Modifier.size(24.dp), tint = t.accent)
+                is Updating.Loading -> T("${(s.fraction * 100).toInt()} %", Type.num, modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = say.updateStop, role = Role.Button, onClick = stop).padding(horizontal = 10.dp, vertical = 13.dp))
+                is Updating.Ready -> if (!busy) Icon(Icons.Check, null, Modifier.size(22.dp), tint = t.accent)
+                is Updating.Failed -> Icon(Icons.Sync, null, Modifier.size(22.dp), tint = t.soft)
             }
         }
     }

@@ -116,6 +116,7 @@ class Hub(val app: Application) {
     /** Las fotos apartadas, en su .zip. */
     val attic = Attic(File(app.filesDir, "aside"))
     val tidier = Tidier(this)
+    val updater = Updater(this)
 
     private val _phase = MutableStateFlow<Phase>(Phase.Offline)
     val phase: StateFlow<Phase> = _phase

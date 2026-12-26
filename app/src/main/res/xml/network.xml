@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- Las alphas antiguas sirven las fotos por HTTP dentro de su propia red. La app no habla con internet. -->
+    <!-- Las alphas antiguas sirven las fotos por HTTP dentro de su propia red. -->
     <base-config cleartextTrafficPermitted="true" />
+    <!-- Las actualizaciones, siempre cifradas. -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">github.com</domain>
+        <domain includeSubdomains="true">githubusercontent.com</domain>
+    </domain-config>
 </network-security-config>

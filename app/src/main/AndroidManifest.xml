@@ -27,6 +27,9 @@
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <!-- Solo para actualizarse a sí misma desde Ajustes -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
@@ -74,6 +77,9 @@
         </activity>
         <service android:name=".BondService" android:exported="false" android:foregroundServiceType="connectedDevice|location" />
         <service android:name=".TransferService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <receiver android:name=".UpdateReceiver" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
+        </receiver>
         <service android:name=".TidyService" android:exported="false" android:foregroundServiceType="dataSync" />
         <!-- ONNX Runtime trae activada la telemetría de Microsoft y arranca con la app: fuera -->
         <provider android:name="ai.onnxruntime.TelemetryInitializer" android:authorities="${applicationId}.onnxruntime_telemetry_initializer" tools:node="remove" />

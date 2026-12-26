@@ -54,6 +54,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         handle(intent)
+        // Con la app ya abierta, el aviso de que se ha actualizado sobra, haya llegado o no.
+        Updater.arrived(this)
+        getSystemService(android.app.NotificationManager::class.java).cancel(Updater.NOTICE)
         setContent {
             val s by hub.prefs.flow.collectAsStateWithLifecycle()
             val copying by hub.transfers.active.collectAsStateWithLifecycle()

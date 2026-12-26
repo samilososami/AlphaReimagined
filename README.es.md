@@ -87,6 +87,8 @@ Probada con una ZV-E10 real, por cable y por Wi-Fi. Si una cámara no conecta, s
 2. Abrirlo en el móvil y permitir la instalación.
 3. Conectar la cámara.
 
+A partir de la 1.9, las siguientes se instalan desde la propia app, en Ajustes.
+
 Android 10 o posterior. El reconocimiento de fotos necesita un móvil de 64 bits.
 
 ## Compilar
