@@ -18,24 +18,26 @@ const TEXT = {
     h1: 'Your Sony Alpha deserves a better app',
     lead: 'Tired of how unintuitive Imaging Edge Mobile and Creators’ App are, and of how they look? Me too, so I made my own. Alpha Reimagined is free, it’s for Android, it copies your photos to your phone by cable or Wi-Fi, and it controls the camera from there.',
     cableH: 'Cable is the fastest way',
-    cableP: 'Plug the camera into your phone and the card opens by itself. It works with any Alpha, and even videos over 4 GB copy. Nothing on the card changes unless you ask it to. If it doesn’t open, set the camera’s USB connection to Mass Storage.',
+    cableP: 'Plug the camera into your phone and the card opens by itself. It works with any Alpha, and even videos over 4 GB copy.',
     wifiH: 'Over Wi-Fi, by scanning a QR code',
-    wifiP: 'The camera shows a QR code, you scan it with the app and your phone joins its network. If the connection drops, it reconnects and carries on. Older models like the a6000 only send JPGs. The ones that require Creators’ App, like the a7 IV, need the cable.',
+    wifiP: 'The camera shows a QR code, you scan it with the app and your phone joins its network. If the connection drops, it reconnects and carries on.',
     tourH: 'Inside the app',
-    tourP: 'Take a look before you install it; it comes in English and Spanish, with light and dark themes.',
+    tourP: 'Available in English and Spanish, with light and dark themes.',
     checkH: 'Checks that no photo arrives cut off',
-    checkP: 'Some cameras occasionally send a photo with part of it missing, and because the file size looks right, you’d never know. It happened with a real ZV-E10. The app checks each photo as it copies and, if anything’s missing, asks for it again.',
+    checkP: 'Some cameras occasionally send a photo with part of it missing, and because the file size looks right, you’d never know. The app checks each photo as it copies and, if anything’s missing, asks for it again.',
     wallH: 'Find photos without going through the whole card',
-    wallP: 'The app recognizes what’s in your photos and groups them by subject: people, landscape, city, food and so on. You can also search with words, and it gathers near-identical shots to point out the sharpest. Everything runs on your phone, with nothing uploaded. It sorted these 60 itself.',
+    wallP: 'The app recognizes what’s in your photos and groups them by subject: people, landscape, city, food and so on. You can also search with words, and it gathers near-identical shots to point out the sharpest. Everything runs on your phone, with nothing uploaded.',
     wallTip: 'Tap a photo to see similar ones',
     calH: 'The days you still need to copy',
-    calP: 'Days are orange when they’re fully on your phone, gray when they’re partly there and white when nothing’s been copied. Drag to select several and sync them in one go; only what’s missing gets downloaded.',
-    sqH: 'Keep photos from filling up your phone',
-    sqP: 'Turn a ring like the one on a lens to set the JPG quality. On Original they’re saved exactly as the camera made them; lower it and they take up far less space. RAW files and videos are never touched. Give it a turn and see how many photos fit in the same space.',
+    calP: 'The calendar shows which days are fully on your phone, which are partly there and which are missing. Drag to select several and sync them in one go; only what’s missing gets downloaded.',
     getH: 'Download it free for Android',
-    getP: 'It’s on GitHub, source code included, for Android 10 or later. Since it isn’t from Google Play, your phone will ask you to allow the install. So far I’ve only tested it on a ZV-E10. On a computer, scan the QR code with your phone.',
+    getP: 'It’s on GitHub, source code included. On a computer, scan the QR code with your phone.',
     shootH: 'Shoot the camera from your phone',
-    shootP: 'See what the camera sees on your phone, tap to focus, change the settings and shoot. It works over Wi-Fi or cable, and each photo can reach your phone right away. It also works as a webcam, and over Bluetooth you can turn on the camera’s Wi-Fi without touching it.',
+    shootP: 'See what the camera sees on your phone, tap to focus, change the settings, take photos and record video, over Wi-Fi or cable. There’s also a timer, an intervalometer and a webcam mode.',
+    blueH: 'Connect over Bluetooth without touching the camera',
+    blueP: 'The app turns on the camera’s Wi-Fi and connects to it, even when the camera is off. It also adds the location to your photos and works as a remote to shoot, record and zoom.',
+    freeH: 'Free up space on the card',
+    freeP: 'Delete from the camera what’s already on your phone, once each copy has been checked. It can also remove near-identical shots and keep only the sharpest of each series.',
     shootAlt: 'The phone controlling the camera, with the live picture, the focus point and the ISO ring',
     skip: 'Skip to content',
     sections: 'Sections',
@@ -44,9 +46,9 @@ const TEXT = {
     auto: 'System',
     light: 'Light',
     dark: 'Dark',
-    navLink: 'Cable and Wi-Fi',
+    navLink: 'Connection',
     navApp: 'The app',
-    navWall: 'Recognition',
+    navWall: 'Search',
     navCal: 'Calendar',
     navShoot: 'Remote control',
     navGet: 'Download',
@@ -58,10 +60,9 @@ const TEXT = {
     next: 'Next',
     shotAlt: 'A photo being copied, arriving with a gap and then completed',
     subject: 'Subject',
-    comp: 'JPG quality',
-    each: 'per photo on average',
-    sound: 'Ring clicks',
-    basis: 'Average of 10 unedited 24-megapixel photos taken with Sony cameras.',
+    navBlue: 'Bluetooth',
+    blueAlt: 'The app’s Bluetooth screen, connected to a ZV-E10',
+    freeAlt: 'The app works out how much space can be freed on the card',
     code: 'View the code',
     latest: 'Latest version on GitHub',
     made: 'Made with',
@@ -73,29 +74,31 @@ const TEXT = {
   },
   es: {
     title: 'Alpha Reimagined: tu Sony Alpha se merece una app mejor',
-    desc: 'App gratis para Android que pasa las fotos de tu Sony Alpha al móvil por cable o Wi-Fi y dispara a distancia. La alternativa a Imaging Edge Mobile y Creators’ App.',
+    desc: 'App gratuita para Android: copia las fotos de tu Sony Alpha por cable o Wi-Fi y controla la cámara a distancia. Alternativa a Imaging Edge Mobile y Creators’ App.',
     h1: 'Tu Sony Alpha se merece una app mejor',
-    lead: '¿Cansado de lo poco intuitivas que son Imaging Edge Mobile y Creators’ App, y de su diseño? Yo también, así que me hice la mía. Alpha Reimagined es gratis, es para Android, pasa tus fotos al móvil por cable o por Wi-Fi y maneja la cámara desde él.',
-    cableH: 'El cable es lo más rápido',
-    cableP: 'Enchufas la cámara al móvil y la tarjeta se abre sola. Va con cualquier Alpha y pasan hasta los vídeos de más de 4 GB. No toca nada de la tarjeta si no se lo pides tú. Si no se abre, pon la conexión USB de la cámara en «Almac.masivo».',
-    wifiH: 'Por Wi-Fi, escaneando un QR',
-    wifiP: 'La cámara enseña un QR, lo escaneas con la app y el móvil entra en su red. Si se corta la conexión, se reconecta y sigue. Con las más antiguas, como la a6000, solo pasan los JPG. Las que exigen Creators’ App, como la a7 IV, van por cable.',
+    lead: 'Imaging Edge Mobile y Creators’ App son poco intuitivas y tienen un diseño mejorable. Alpha Reimagined es una alternativa gratuita para Android que copia las fotos al móvil por cable o por Wi-Fi y permite controlar la cámara a distancia.',
+    cableH: 'Por cable, a máxima velocidad',
+    cableP: 'Al conectar la cámara al móvil, la tarjeta se abre automáticamente. Funciona con cualquier Sony Alpha y admite vídeos de más de 4 GB.',
+    wifiH: 'Por Wi-Fi, con un código QR',
+    wifiP: 'La cámara muestra un código QR y, al escanearlo con la app, el móvil se conecta a su red. Si la conexión se interrumpe, se restablece y la copia continúa.',
     tourH: 'La app por dentro',
-    tourP: 'Échale un vistazo antes de instalarla; la tienes en español y en inglés, con tema claro y oscuro.',
-    checkH: 'Revisa que ninguna foto llegue cortada',
-    checkP: 'Algunas cámaras entregan a veces una foto cortada y, como el archivo pesa lo que debe, ni te enteras. Pasó con una ZV-E10 real. La app mira cada foto mientras la copia y, si le falta algo, la vuelve a pedir ella sola.',
-    wallH: 'Encuentra fotos sin repasar la tarjeta entera',
-    wallP: 'La app reconoce qué sale en tus fotos y las agrupa por tema: gente, paisaje, ciudad, comida... También puedes buscar con palabras, y junta las casi iguales para señalarte la más nítida. Todo pasa en el móvil, sin subir nada a internet. Estas 60 las ha clasificado la app.',
-    wallTip: 'Toca una foto y salen las parecidas',
-    calH: 'Los días que te faltan por pasar',
-    calP: 'Cada día sale en naranja si lo tienes entero en el móvil, en gris si te falta una parte y en blanco si no has pasado nada. Arrastra para elegir varios y sincronízalos de golpe; solo baja lo que falta.',
-    sqH: 'Que las fotos no te llenen el móvil',
-    sqP: 'Giras un anillo como el de un objetivo y eliges la calidad de los JPG. En Original se guardan tal cual salieron de la cámara; si la bajas, ocupan mucho menos. Los RAW y los vídeos no se tocan. Gíralo y mira cuántas fotos caben en el mismo espacio.',
-    getH: 'Descárgala gratis para Android',
-    getP: 'La tienes en GitHub, con el código publicado, para Android 10 o posterior. Como no viene de Google Play, el móvil te pedirá permiso para instalarla. Por ahora solo la he probado con una ZV-E10. Si estás en el ordenador, escanea el QR con el móvil.',
-    shootH: 'Dispara la cámara desde el móvil',
-    shootP: 'Ves en el móvil lo que ve la cámara, tocas para enfocar, cambias los ajustes y disparas. Va por Wi-Fi o por cable, y cada foto te puede llegar al momento. También hace de webcam y, por Bluetooth, le enciendes el Wi-Fi sin tocarla.',
-    shootAlt: 'El móvil manejando la cámara, con la imagen en directo, el enfoque y el anillo de ISO',
+    tourP: 'Disponible en español y en inglés, con tema claro y oscuro.',
+    checkH: 'Comprueba que ninguna foto llegue incompleta',
+    checkP: 'En ocasiones, la cámara entrega una foto incompleta aunque el tamaño del archivo sea correcto. La app analiza cada foto mientras la copia y, si falta una parte, vuelve a solicitarla.',
+    wallH: 'Encuentra fotos sin recorrer toda la tarjeta',
+    wallP: 'La app reconoce el contenido de las fotos y las agrupa por tema: gente, paisaje, ciudad, comida... También permite buscar con palabras y reúne las tomas casi iguales para señalar la más nítida. Todo se procesa en el móvil, sin subir nada a internet.',
+    wallTip: 'Toca una foto para ver las parecidas',
+    calH: 'Los días que faltan por sincronizar',
+    calP: 'El calendario muestra qué días están completos en el móvil, cuáles a medias y cuáles faltan. Arrastra para seleccionar varios y sincronízalos a la vez; solo se descarga lo pendiente.',
+    getH: 'Descarga gratuita para Android',
+    getP: 'Disponible en GitHub, con el código fuente publicado. Desde un ordenador, basta con escanear el código QR con el móvil.',
+    shootH: 'Controla la cámara desde el móvil',
+    shootP: 'El móvil muestra la imagen de la cámara en directo y permite enfocar con un toque, cambiar los ajustes, hacer fotos y grabar vídeo, por Wi-Fi o por cable. Incluye temporizador, intervalómetro y modo webcam.',
+    blueH: 'Conecta por Bluetooth sin tocar la cámara',
+    blueP: 'La app enciende el Wi-Fi de la cámara y se conecta a ella, incluso con la cámara apagada. También añade la ubicación a las fotos y sirve de mando a distancia para disparar, grabar y hacer zoom.',
+    freeH: 'Libera espacio en la tarjeta',
+    freeP: 'Elimina de la cámara lo que ya está en el móvil, después de comprobar cada copia. También puede borrar las tomas casi iguales y conservar solo la más nítida de cada serie.',
+    shootAlt: 'El móvil controla la cámara, con la imagen en directo, el enfoque y el anillo de ISO',
     skip: 'Ir al contenido',
     sections: 'Secciones',
     langs: 'Idioma',
@@ -103,9 +106,9 @@ const TEXT = {
     auto: 'Sistema',
     light: 'Claro',
     dark: 'Oscuro',
-    navLink: 'Cable y Wi-Fi',
+    navLink: 'Conexión',
     navApp: 'La app',
-    navWall: 'Reconocimiento',
+    navWall: 'Búsqueda',
     navCal: 'Calendario',
     navShoot: 'Control remoto',
     navGet: 'Descargar',
@@ -115,12 +118,11 @@ const TEXT = {
     shots: 'Capturas de la app',
     prev: 'Anterior',
     next: 'Siguiente',
-    shotAlt: 'Una foto que se copia, llega con un hueco y se completa',
+    shotAlt: 'Una foto se copia, llega incompleta y se recupera',
     subject: 'Tema',
-    comp: 'Calidad de los JPG',
-    each: 'de media por foto',
-    sound: 'Clics del anillo',
-    basis: 'Media de 10 fotos de 24 megapíxeles sin retocar, hechas con cámaras Sony.',
+    navBlue: 'Bluetooth',
+    blueAlt: 'La pantalla de Bluetooth de la app, conectada a una ZV-E10',
+    freeAlt: 'La app calcula cuánto espacio se puede liberar en la tarjeta',
     code: 'Ver el código',
     latest: 'Última versión en GitHub',
     made: 'Hecho con',
@@ -133,23 +135,23 @@ const TEXT = {
 }
 /** Capturas del carrusel: archivo, título y explicación, en inglés y en español. */
 const SLIDES = [
-  ['home', ['Home', 'Inicio'], ['From here you connect the camera, shoot it, use it as a webcam or link it over Bluetooth.', 'Desde aquí conectas la cámara, la disparas, la usas de webcam o la enlazas por Bluetooth.']],
-  ['grid', ['The whole card', 'Toda la tarjeta'], ['Photos are grouped by day, with a mark on the ones you’ve already copied by cable or Wi-Fi.', 'Las fotos salen por días, con una marca en las que ya pasaste por cable o por Wi-Fi.']],
-  ['view', ['Full-screen photo', 'Foto en grande'], ['Open a photo full screen before deciding whether to download it.', 'Abre una foto a pantalla completa antes de decidir si la descargas.']],
-  ['shoot', ['Remote control', 'Control remoto'], ['Shoot, focus and change the settings while you watch the live picture.', 'Dispara, enfoca y cambia los ajustes viendo la imagen en directo.']],
-  ['webcam', ['Webcam', 'Webcam'], ['Record on your phone, keep it in a floating window or open it in OBS.', 'Graba en el móvil, déjala en una ventana flotante o ábrela en OBS.']],
-  ['topics', ['Folders by subject', 'Carpetas por tema'], ['The app sorts your photos into folders such as people, landscape, city or food.', 'La app reparte las fotos en carpetas como gente, paisaje, ciudad o comida.']],
-  ['find', ['Search', 'Buscar'], ['Type beach, dog or snow and you get the photos that show it.', 'Escribe playa, perro o nieve y salen las fotos donde aparece.']],
-  ['similar', ['Similar photos', 'Fotos parecidas'], ['Pick a photo and the app shows you the ones most like it.', 'Eliges una foto y la app te enseña las que más se le parecen.']],
-  ['alike', ['Grouped bursts', 'Ráfagas agrupadas'], ['Near-identical shots appear together, with the sharpest one marked.', 'Las fotos casi iguales salen juntas, con la más nítida señalada.']],
-  ['pick', ['Select several', 'Elegir varias'], ['Drag your finger across the photos to select them without tapping each one.', 'Arrastra el dedo por encima de las fotos y las marcas sin ir una a una.']],
-  ['days', ['Calendar', 'Calendario'], ['Each day’s color tells you whether you have all of its photos, some or none.', 'El color de cada día te dice si tienes todas sus fotos, algunas o ninguna.']],
-  ['activity', ['Your activity', 'Tu actividad'], ['See which days and hours you shoot most, and your longest streak.', 'Mira qué días y a qué horas haces más fotos, y cuál es tu racha más larga.']],
-  ['transfer', ['Download in progress', 'Descarga en marcha'], ['The ring fills up as photos copy, so you can see how much is left.', 'El anillo se va llenando y así ves cuánto queda.']],
-  ['clean', ['Free up the card', 'Liberar la tarjeta'], ['Deletes from the camera what’s already on your phone, and checks each copy first.', 'Borra de la cámara lo que ya tienes en el móvil, y antes comprueba cada copia.']],
-  ['blue', ['Bluetooth', 'Bluetooth'], ['Turns on the camera’s Wi-Fi without touching it and adds the location to your photos.', 'Le enciende el Wi-Fi a la cámara sin tocarla y pone la ubicación en las fotos.']],
-  ['albums', ['Albums', 'Álbumes'], ['Each album you make is a folder on your phone with its photos inside.', 'Cada álbum que haces es una carpeta del móvil con sus fotos dentro.']],
-  ['settings', ['Settings', 'Ajustes'], ['Change the language and JPG quality, or turn photo recognition off.', 'Cambia el idioma y la calidad de los JPG, o apaga el reconocimiento de fotos.']],
+  ['home', ['Home', 'Inicio'], ['From here you connect the camera, shoot it, use it as a webcam or link it over Bluetooth.', 'Acceso a la conexión por cable, Wi-Fi o Bluetooth, al control remoto y a la webcam.']],
+  ['grid', ['The whole card', 'Toda la tarjeta'], ['Photos are grouped by day, with a mark on the ones you’ve already copied by cable or Wi-Fi.', 'Fotos agrupadas por día, con una marca en las que ya están en el móvil.']],
+  ['view', ['Full-screen photo', 'Vista ampliada'], ['Open a photo full screen before deciding whether to download it.', 'Cada foto se puede ver a pantalla completa antes de descargarla.']],
+  ['shoot', ['Remote control', 'Control remoto'], ['Shoot, focus and change the settings while you watch the live picture.', 'Disparo, enfoque y ajustes con la imagen en directo.']],
+  ['webcam', ['Webcam', 'Webcam'], ['Record on your phone, keep it in a floating window or open it in OBS.', 'Grabación en el móvil, ventana flotante y emisión para OBS.']],
+  ['topics', ['Folders by subject', 'Carpetas por tema'], ['The app sorts your photos into folders such as people, landscape, city or food.', 'Las fotos se organizan en carpetas como gente, paisaje, ciudad o comida.']],
+  ['find', ['Search', 'Búsqueda'], ['Type beach, dog or snow and you get the photos that show it.', 'Al escribir playa, perro o nieve, aparecen las fotos que lo muestran.']],
+  ['similar', ['Similar photos', 'Fotos parecidas'], ['Pick a photo and the app shows you the ones most like it.', 'A partir de una foto, la app muestra las que más se le parecen.']],
+  ['alike', ['Grouped bursts', 'Ráfagas agrupadas'], ['Near-identical shots appear together, with the sharpest one marked.', 'Las tomas casi iguales aparecen juntas, con la más nítida señalada.']],
+  ['pick', ['Select several', 'Selección múltiple'], ['Drag your finger across the photos to select them without tapping each one.', 'Al deslizar el dedo sobre las fotos, se seleccionan varias a la vez.']],
+  ['days', ['Calendar', 'Calendario'], ['Each day’s color tells you whether you have all of its photos, some or none.', 'El color de cada día indica si están todas sus fotos en el móvil, algunas o ninguna.']],
+  ['activity', ['Your activity', 'Actividad'], ['See which days and hours you shoot most, and your longest streak.', 'Los días y las horas con más fotos, y la racha más larga.']],
+  ['transfer', ['Download in progress', 'Descarga en curso'], ['The ring fills up as photos copy, so you can see how much is left.', 'El anillo indica el progreso y el tiempo restante.']],
+  ['clean', ['Free up the card', 'Liberar la tarjeta'], ['Deletes from the camera what’s already on your phone, and checks each copy first.', 'Elimina de la cámara lo que ya está en el móvil, tras comprobar cada copia.']],
+  ['blue', ['Bluetooth', 'Bluetooth'], ['Turns on the camera’s Wi-Fi without touching it and adds the location to your photos.', 'Enciende el Wi-Fi de la cámara a distancia y añade la ubicación a las fotos.']],
+  ['albums', ['Albums', 'Álbumes'], ['Each album you make is a folder on your phone with its photos inside.', 'Cada álbum es una carpeta del móvil con sus fotos.']],
+  ['settings', ['Settings', 'Ajustes'], ['Language, JPG quality and an option to gather the camera’s photos already on your phone.', 'Idioma, calidad de los JPG y una opción para reunir las fotos de la cámara que ya estaban en el móvil.']],
 ]
 /** Textos que arma el código: [inglés, español]. */
 const SAY = {
@@ -162,11 +164,8 @@ const SAY = {
   picked: [n => n == 1 ? '1 day selected' : `${n} days selected`, n => n == 1 ? '1 día seleccionado' : `${n} días seleccionados`],
   days: [n => n == 1 ? '1 day to go' : `${n} days to go`, n => n == 1 ? 'Falta 1 día' : `Faltan ${n} días`],
   of: [(a, b) => `${a} of ${b} synced`, (a, b) => `${a} de ${b} sincronizados`],
-  orig: ['Original', 'Original'], 
-    lcd: [['Smartphone', 'Connect'], ['Conex.', 'smartphone']], apk: [['Download', 'the app'], ['Descargar', 'la app']],
-  /*N*/ copying: ['Copying', 'Copiando'], bad: ['Part is missing, asking for it again', 'Falta un trozo, la pide otra vez'], again: ['Got it back', 'Recuperado'], good: ['Photo complete', 'Foto completa'],
-  qual: [q => `Quality ${q}`, q => `Calidad ${q}`], photos: [n => `${n} photos`, n => `${n} fotos`],
-  fits: [(q, n) => `At quality ${q}, ${n} times as many photos fit.`, (q, n) => `Con calidad ${q} caben ${n} veces más fotos.`], fits0: ['Saved exactly as they came out of the camera.', 'Tal cual salieron de la cámara.'],
+  lcd: [['Smartphone', 'Connect'], ['Conex.', 'smartphone']], apk: [['Download', 'the app'], ['Descargar', 'la app']],
+  copying: ['Copying', 'Copiando'], bad: ['Part is missing, asking for it again', 'Falta una parte, se solicita de nuevo'], again: ['Got it back', 'Parte recuperada'], good: ['Photo complete', 'Foto completa'],
 }
 const say = (k, ...a) => { const v = SAY[k][root.lang == 'es' ? 1 : 0]; return typeof v == 'function' ? v(...a) : v }
 const redraw = []           // lo que hay que rehacer al cambiar de idioma o de tema
@@ -512,15 +511,15 @@ function ring(c, p, { marks, major, mid, turn, text, tall, size }) {
 {
   const box = $('#months'), now = new Date, three = [0, -1, -2].map(k => new Date(now.getFullYear(), now.getMonth() + k, 1))
   let seed = 11; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647
-  // Los días más recientes, sin copiar; alguno a medias; los demás, ya en el móvil.
-  const days = new Map; let run = 0
+  // Repartidos por los tres meses: casi la mitad ya en el móvil, otros a medias y otros sin copiar.
+  const days = new Map
   for (const m of three) for (let d = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate(); d > 0; d--) {
-    const at = new Date(m.getFullYear(), m.getMonth(), d); if (at > now || rnd() > .52) continue
-    const n = 4 + Math.floor(rnd() * 60); run++; days.set(+at, { n, got: run < 5 ? 0 : run == 5 || run == 9 ? Math.ceil(n / 3) : run == 7 ? 0 : n })
+    const at = new Date(m.getFullYear(), m.getMonth(), d); if (at > now || rnd() > .74) continue
+    const n = 4 + Math.floor(rnd() * 60), luck = rnd(); days.set(+at, { n, got: luck < .4 ? n : luck < .64 ? Math.ceil(n * (.2 + rnd() * .6)) : 0 })
   }
   const kind = d => d.got == d.n ? 'all' : d.got ? 'some' : 'none', picked = new Set
   const size = n => { const mb = n * 11.4; return new Intl.NumberFormat(root.lang, { maximumFractionDigits: 1 }).format(mb > 999 ? mb / 1000 : Math.round(mb)) + (mb > 999 ? ' GB' : ' MB') }
-  const cell = new Map
+  const cell = new Map; let busy = false
   function build() {
     cell.clear(); box.replaceChildren(...[...three].reverse().map(m => {
       const e = document.createElement('div'); e.className = 'month'
@@ -535,84 +534,42 @@ function ring(c, p, { marks, major, mid, turn, text, tall, size }) {
     })); paint()
   }
   const left = l => l.reduce((s, d) => s + d.n - d.got, 0)
-  function paint() {
-    for (const [k, c] of cell) { const v = days.get(k); c.className = kind(v); c.ariaPressed = picked.has(k); c.ariaLabel = `${new Date(k).toLocaleDateString(root.lang, { day: 'numeric', month: 'long' })}, ${say('of', v.got, v.n)}` }
+  function paint(some = cell.keys()) {
+    for (const k of some) { const c = cell.get(k), v = days.get(k); c.className = v.fill ? v.tone : v.tone = kind(v); c.style.setProperty('--p', v.fill || 0); c.ariaPressed = picked.has(k); c.ariaLabel = `${new Date(k).toLocaleDateString(root.lang, { day: 'numeric', month: 'long' })}, ${say('of', v.got, v.n)}` }
     const all = [...days.values()], n = Object.groupBy ? Object.groupBy(all, kind) : all.reduce((o, d) => ((o[kind(d)] ??= []).push(d), o), {})
     $('#legend').replaceChildren(...['all', 'some', 'none'].map(s => { const e = document.createElement('span'); e.className = s; e.textContent = `${say(s)} ${n[s]?.length ?? 0}`; return e }))
     const mine = picked.size ? [...picked].map(k => days.get(k)) : all, miss = left(mine)
     $('#syncT').textContent = picked.size ? say('picked', picked.size) : left(all) ? say('days', all.filter(d => d.got < d.n).length) : say('done')
     $('#syncN').textContent = miss ? say('pend', miss, size(miss)) : picked.size ? say('done') : ''
-    $('#sync').disabled = !miss; $('#sync span').textContent = say(picked.size ? 'sync' : 'syncAll')
+    $('#sync').disabled = !miss || busy; $('#sync span').textContent = say(picked.size ? 'sync' : 'syncAll')
   }
   // Tocar elige; arrastrar amplía, igual que en la app.
   let base = null, start = 0, add = true, dragged = false
   const order = () => [...cell.keys()].sort((a, b) => a - b), over = e => +document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-k]')?.dataset.k
   function sweep(k) { const l = order(), a = l.indexOf(start), b = l.indexOf(k); picked.clear(); base.forEach(x => picked.add(x)); for (const x of l.slice(Math.min(a, b), Math.max(a, b) + 1)) add ? picked.add(x) : picked.delete(x); paint() }
-  box.onpointerdown = e => { const k = over(e); if (!k || e.button) return; start = k; add = !picked.has(k); base = new Set(picked); dragged = false; e.target.releasePointerCapture?.(e.pointerId) }
+  box.onpointerdown = e => { const k = over(e); if (!k || e.button || busy) return; start = k; add = !picked.has(k); base = new Set(picked); dragged = false; e.target.releasePointerCapture?.(e.pointerId) }
   addEventListener('pointermove', e => { if (!base) return; const k = over(e); if (k && (k != start || dragged)) { dragged = true; sweep(k) } })
   addEventListener('pointerup', () => setTimeout(() => base = null)); addEventListener('pointercancel', () => base = null)
-  box.onclick = e => { const k = +e.target.closest('[data-k]')?.dataset.k; if (!k) return; if (dragged) { dragged = false; return } picked.has(k) ? picked.delete(k) : picked.add(k); paint() }
-  $('#sync').onclick = async () => {
-    const l = (picked.size ? [...picked] : order()).filter(k => days.get(k).got < days.get(k).n).sort((a, b) => a - b); picked.clear(); $('#sync').disabled = true
-    for (const k of l) { const d = days.get(k); if (!still.matches) { d.got = Math.max(1, d.got); if (d.n > 1) { d.got = Math.min(d.n - 1, d.got); paint(); $('#sync').disabled = true; await new Promise(r => setTimeout(r, 130)) } } d.got = d.n; paint(); $('#sync').disabled = true }
-    paint()
+  box.onclick = e => { const k = +e.target.closest('[data-k]')?.dataset.k; if (!k || busy) return; if (dragged) { dragged = false; return } picked.has(k) ? picked.delete(k) : picked.add(k); paint() }
+  // Cada día se llena de abajo arriba, más despacio cuantas más fotos le faltan. Los meses avanzan a la vez.
+  $('#sync').onclick = () => {
+    const turn = {}, t0 = performance.now()
+    const l = (picked.size ? [...picked] : order()).filter(k => days.get(k).got < days.get(k).n).sort((a, b) => a - b).map(k => {
+      const d = days.get(k), m = new Date(k).getMonth(); turn[m] = (turn[m] ?? -1) + 1
+      return { k, d, had: d.got, wait: turn[m] * 210, last: 420 + (d.n - d.got) * 11 }
+    })
+    picked.clear(); busy = true; paint()
+    const run = t => {
+      let more = false
+      for (const o of l) {
+        const p = still.matches ? 1 : clamp((t - t0 - o.wait) / o.last); more ||= p < 1
+        o.d.got = Math.floor(mix(o.had, o.d.n, p)); o.d.fill = p < 1 ? p : 0; o.over = o.full; o.full = p == 1
+      }
+      busy = more; $('#syncN').ariaLive = more ? 'off' : 'polite'; paint(l.filter(o => t >= t0 + o.wait && !o.over).map(o => o.k)); if (more) requestAnimationFrame(run)
+    }
+    requestAnimationFrame(run)
   }
   redraw.push(build)
-}
-
-/* ---------- Anillo de calidad: inercia, topes y clics ---------- */
-{
-  const STEPS = SIZES, fitc = $('#fit')
-  const c = $('#dial'), last = STEPS.length - 1, SUB = 4, MAX = 22
-  let pos = 0, at = 0, line = 0, id = 0, wide = 1, audio = null, clips = {}
-  /** Cuánto gira el anillo por marca, en partes de su ancho. */
-  const step = () => .56 * Math.PI / 180 * 24.5 * (c.clientWidth > 520 ? .8 : 1)
-  const kb = b => new Intl.NumberFormat(root.lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(b / 1e6) + '\u00a0MB'
-  // El mismo hueco del móvil: cuanto menos ocupa cada foto, más caben. La superficie de cada una va con su peso real.
-  const pics = []
-  function mosaic() {
-    const [g, w, h] = fit(fitc), p = clamp(pos, 0, last), i = Math.min(last - 1, Math.floor(p)), byte = STEPS[i][1] ** (1 - p + i) * STEPS[i + 1][1] ** (p - i)
-    const side = w / 3 * Math.sqrt(byte / STEPS[0][1]), nx = Math.ceil(w / side / 2) + 1, ny = Math.ceil(h / side / 2) + 1; g.fillStyle = isDark() ? '#131415' : '#D9DADB'; g.fillRect(0, 0, w, h); g.imageSmoothingQuality = 'high'
-    for (let y = -ny; y <= ny; y++) for (let x = -nx; x <= nx; x++) { const im = pics[(((x + 2) * 7 + (y + 3) * 11) % 60 + 60) % 60]; if (im?.complete && im.width) g.drawImage(im, w / 2 + (x - .5) * side + 1, h * .44 + (y - .5) * side + 1, side - 2, side - 2) }
-  }
-  const looks = () => { if (pics.length) return; for (const p of PHOTOS) { const im = new Image; im.src = `/img/p/${p.i}.webp`; im.onload = () => { cancelAnimationFrame(looks.id); looks.id = requestAnimationFrame(mosaic) }; pics.push(im) } }
-  const draw = () => { ring(c, pos * SUB, { marks: last * SUB, major: SUB, turn: Math.PI / 180 * 24.5 / SUB * (c.clientWidth > 520 ? .8 : 1), text: i => i ? STEPS[i][0] : say('orig'), tall: .58, size: c.clientWidth > 520 ? 19 : 17 }); mosaic() }
-  // Los clics son los de la app. El sonido se abre con el primer gesto, nunca antes.
-  function open() {
-    if (audio || !$('#snd').checked) return; audio = new AudioContext
-    for (const n of ['tick', 'notch']) fetch(`/snd/${n}.wav`).then(r => r.arrayBuffer()).then(b => audio.decodeAudioData(b)).then(b => clips[n] = b).catch(() => { })
-  }
-  function click(strong) { const b = clips[strong ? 'notch' : 'tick']; if (!b || !$('#snd').checked) return; const s = audio.createBufferSource(); s.buffer = b; s.playbackRate.value = .97 + Math.random() * .06; s.connect(audio.destination); s.start() }
-  function label() {
-    const [q, b] = STEPS[at], n = STEPS[0][1] / b; $('#qN').textContent = kb(b); $('#qS').textContent = at ? say('fits', q, new Intl.NumberFormat(root.lang, { maximumFractionDigits: 1 }).format(n)) : say('fits0'); $('#fitN').textContent = say('photos', Math.round(20 * n)); $('#fitS').textContent = at ? say('qual', q) : say('orig'); c.ariaValueNow = at; c.ariaValueText = at ? say('qual', q) : say('orig')
-  }
-  function move(to) {
-    pos = to; const now = clamp(Math.round(to * SUB), 0, last * SUB)
-    if (now != line) { const a = Math.min(line, now), b = Math.max(line, now); let strong = false; for (let i = now > line ? a + 1 : a; i <= (now > line ? b : b - 1); i++) strong ||= i % SUB == 0; line = now; click(strong) }
-    const m = clamp(Math.round(to), 0, last); if (m != at) { at = m; label() } draw()
-  }
-  /** Va pegado al dedo; al soltarlo sigue con su impulso y se frena justo en una marca, sin rebotar. */
-  function glide(to, v = 0) {
-    cancelAnimationFrame(id); to = clamp(to, 0, last); if (still.matches) return move(to)
-    let was = performance.now(); const w = Math.sqrt(130)
-    const run = t => { const dt = Math.min(.032, (t - was) / 1000); was = t; for (let k = 0; k < 4; k++) { v += (-w * w * (pos - to) - 2 * w * v) * dt / 4; pos += v * dt / 4 } if (Math.abs(pos - to) < .002 && Math.abs(v) < .02) return move(to); move(clamp(pos, -.4, last + .4)); id = requestAnimationFrame(run) }
-    id = requestAnimationFrame(run)
-  }
-  let grab = null, speed = 0, stamp = 0, gone = 0
-  c.onpointerdown = e => { open(); cancelAnimationFrame(id); c.setPointerCapture(e.pointerId); grab = e.clientX; speed = 0; gone = 0; stamp = e.timeStamp; wide = c.clientWidth }
-  c.onpointermove = e => {
-    if (grab == null) return; const by = -(e.clientX - grab) / (wide * step()), dt = (e.timeStamp - stamp) / 1000; gone += Math.abs(e.clientX - grab); grab = e.clientX
-    if (dt > 0) speed = mix(speed, by / dt, .6); stamp = e.timeStamp
-    move(clamp(pos + ((pos < 0 && by < 0) || (pos > last && by > 0) ? by * .3 : by), -.4, last + .4))
-  }
-  c.onpointerup = c.onpointercancel = e => {
-    if (grab == null) return; grab = null
-    if (gone < 5 && e.type == 'pointerup') return glide(Math.round(pos + (e.clientX - c.getBoundingClientRect().left - wide / 2) / (wide * step())))
-    const v = e.timeStamp - stamp > 90 ? 0 : clamp(speed, -MAX, MAX); glide(Math.round(pos + v * .15), v)
-  }
-  c.onkeydown = e => { const to = { ArrowRight: at + 1, ArrowUp: at + 1, ArrowLeft: at - 1, ArrowDown: at - 1, Home: 0, End: last }[e.key]; if (to == null) return; e.preventDefault(); open(); glide(to) }
-  near(c, v => v && looks()); addEventListener('resize', draw)
-  redraw.push(() => { label(); draw() })
 }
 
 /* ---------- Descarga ---------- */
