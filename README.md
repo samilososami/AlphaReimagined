@@ -2,6 +2,8 @@
 
 **[alphareimagined.samilososami.com](https://alphareimagined.samilososami.com)**
 
+[![Vídeo de Alpha Reimagined](video/thumbnail.jpg)](video/alpha-reimagined.mp4)
+
 App Android para una Sony Alpha: pasa sus fotos y vídeos al móvil, por cable o por Wi-Fi, y la maneja desde él.
 Proyecto personal, sin relación con Sony. La app sale en inglés y se puede cambiar a español en sus ajustes.
 
