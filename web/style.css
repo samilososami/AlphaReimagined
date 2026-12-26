@@ -244,7 +244,7 @@ summary{min-height:44px;display:grid;place-items:center;cursor:pointer;text-deco
   .reel{--h:min(62svh,560px);perspective:1200px}
   .cap{grid-template-columns:48px minmax(0,1fr) 48px;gap:10px;min-height:128px;align-items:start}
   .arrow{width:48px;height:48px;border-radius:16px}
-  .dots{margin-top:8px}.dots button{width:22px}
+  .dots{display:none}
   .pin .duo{align-content:center;gap:20px;padding-top:62px}
   .pin p{font-size:16.5px;line-height:1.42}
   .pin #state{font-size:17px;margin-top:12px}
