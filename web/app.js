@@ -38,6 +38,8 @@ const TEXT = {
     blueP: 'The app turns on the camera’s Wi-Fi and connects to it, even when the camera is off. It also adds the location to your photos and works as a remote to shoot, record and zoom.',
     freeH: 'Free up space on the card',
     freeP: 'Delete from the camera what’s already on your phone, once each copy has been checked. It can also remove near-identical shots and keep only the sharpest of each series.',
+    filmH: 'The app in a minute and a half',
+    watch: 'Watch the video',
     shootAlt: 'The phone controlling the camera, with the live picture, the focus point and the ISO ring',
     skip: 'Skip to content',
     sections: 'Sections',
@@ -98,6 +100,8 @@ const TEXT = {
     blueP: 'La app enciende el Wi-Fi de la cámara y se conecta a ella, incluso con la cámara apagada. También añade la ubicación a las fotos y sirve de mando a distancia para disparar, grabar y hacer zoom.',
     freeH: 'Libera espacio en la tarjeta',
     freeP: 'Elimina de la cámara lo que ya está en el móvil, después de comprobar cada copia. También puede borrar las tomas casi iguales y conservar solo la más nítida de cada serie.',
+    filmH: 'La app en un minuto y medio',
+    watch: 'Ver el vídeo',
     shootAlt: 'El móvil controla la cámara, con la imagen en directo, el enfoque y el anillo de ISO',
     skip: 'Ir al contenido',
     sections: 'Secciones',
@@ -189,6 +193,18 @@ const refresh = () => { speak(); dress(); redraw.forEach(f => f()) }
 for (const b of $$('[data-lang]')) b.onclick = () => { keep('lang', root.lang = b.dataset.lang); history.replaceState(null, '', (root.lang == 'es' ? '/es/' : '/') + location.hash); refresh() }
 for (const b of $$('[data-theme-set]')) b.onclick = () => { keep('theme', root.dataset.theme = b.dataset.themeSet); refresh() }
 night.addEventListener('change', refresh)
+
+/* ---------- Vídeo ---------- */
+{
+  const v = $('#video'), box = $('#frame')
+  const turn = on => { box.classList.toggle('on', on); v.controls = on }
+  // Está en inglés: en la página en español salen los subtítulos, salvo que se hayan quitado a mano.
+  let was; const subs = () => { if (was == root.lang) return; was = root.lang; for (const t of v.textTracks) t.mode = was == 'es' && t.language == 'es' ? 'showing' : 'disabled' }
+  redraw.push(subs); subs(); turn(false)
+  v.onplay = () => turn(true)
+  v.onended = () => { if (document.fullscreenElement) document.exitFullscreen(); turn(false); v.load(); was = 0; subs() }
+  for (const b of $$('[data-watch]')) b.onclick = e => { e.preventDefault(); box.scrollIntoView({ block: 'center' }); v.play().catch(() => { }); v.focus({ preventScroll: true }) }
+}
 
 /* ---------- Dibujo ---------- */
 /** Ajusta el lienzo a su tamaño en pantalla y devuelve el contexto en píxeles CSS. */

@@ -1,243 +1,111 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/hero-en-dark.webp">
+  <img src="docs/img/hero-en-light.webp" alt="Your Sony Alpha deserves a better app" width="100%">
+</picture>
+
+<p align="center">
+  <a href="https://github.com/samilososami/AlphaReimagined/releases/latest"><b>Download for Android</b></a> &nbsp;·&nbsp;
+  <a href="https://alphareimagined.samilososami.com/">Website</a> &nbsp;·&nbsp;
+  <a href="https://alphareimagined.samilososami.com/#film-step">Watch the video</a> &nbsp;·&nbsp;
+  <a href="README.es.md">Español</a>
+</p>
+
 # Alpha Reimagined
 
-**[alphareimagined.samilososami.com](https://alphareimagined.samilososami.com)**
+A free Android app for Sony Alpha cameras. It copies your photos and videos to your phone by cable or Wi-Fi, and lets you control the camera from it. An alternative to Imaging Edge Mobile and Creators’ App.
 
-[![Vídeo de Alpha Reimagined](video/thumbnail.jpg)](video/alpha-reimagined.mp4)
+Available in English and Spanish, with light and dark themes.
 
-App Android para una Sony Alpha: pasa sus fotos y vídeos al móvil, por cable o por Wi-Fi, y la maneja desde él.
-Proyecto personal, sin relación con Sony. La app sale en inglés y se puede cambiar a español en sus ajustes.
+<a href="https://alphareimagined.samilososami.com/#film-step"><img src="docs/img/preview.webp" alt="Preview of the Alpha Reimagined video" width="100%"></a>
 
-## Qué cámaras
+<p align="center"><sub>Click to watch the full video with sound (1:24).</sub></p>
 
-| Conexión | Cómo lo hace | Cámaras |
-| --- | --- | --- |
-| Cable, en Almac.masivo o Automático | Lee la tarjeta directamente (SCSI, exFAT y FAT32). Solo escribe para borrar, si se le pide. Si la cámara no se deja, a través de Android | Cualquier alpha |
-| Cable, en MTP | PTP/MTP propio, con archivos de más de 4 GB | Las que tengan ese modo |
-| Wi-Fi moderno | PTP/IP con la sesión de transferencia de Sony | ZV-E10 y su generación |
-| Wi-Fi antiguo | DLNA. Solo entrega JPG, no el RAW | a6000, a6300, a7 II... |
-| Cable, en PC remoto | Control remoto: PTP con las órdenes de Sony | Las que tengan ese modo |
-| Cable, en Transm. por USB | Vídeo y sonido como una webcam (UVC) | ZV-E10 y las que tengan ese menú |
-| Bluetooth | Mando, ubicación, apagarla y encenderle el Wi-Fi | ZV-E10 y las que lo admitan |
-| Wi-Fi con Creators' App | No disponible: exige emparejar con la app oficial | a7 IV, ZV-E10 II... Usar el cable |
+## Copy by cable or Wi-Fi
 
-### Lo que hay que saber de la ZV-E10
+- **Cable:** plug the camera in and the card opens by itself. JPG, RAW and video, even files over 4 GB.
+- **Wi-Fi:** scan the QR code on the camera and you’re connected. If the connection drops, it picks up where it left off.
+- **Every photo is checked as it copies.** If part of it is missing, the app asks for it again.
+- What you already have isn’t copied twice.
 
-Probada con una de verdad, por cable y por Wi-Fi.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/cable-en-dark.webp">
+  <img src="docs/img/cable-en-light.webp" alt="A Sony Alpha camera connected by cable to a phone that shows its photos" width="100%">
+</picture>
 
-- **Tiene dos modos Wi-Fi con código QR.** Para explorar la tarjeta: Red, Conex. smartphone, Conexión.
-  «Enviar a smartphone» solo enseña lo que has marcado en la cámara. PC remoto no enseña nada.
-- **La sesión PTP normal no basta.** Suele dejar la cámara en control remoto y `GetStorageIDs` responde
-  `StoreNotAvailable`. Se prueba después de la de Sony, porque hay cuerpos y menús en los que es la única
-  que funciona. La de Sony se abre con `SDIO_OpenSession(1, 1)`, presentarse con `SDIO_Connect` 1, 2 y 3,
-  y pedir la tarjeta con `SDIO_SetContentsTransferMode(2, 1, 0)`.
-- `GetPartialObject` está anunciado pero responde `InvalidObjectHandle`; para leer trozos se usa
-  `SDIO_GetPartialLargeObject`. **No basta con contar los bytes que llegan**: en una ZV-E10 real las vistas
-  previas llegaban con el tamaño bueno y cortadas. Lo más probable es que rellene lo que no ha leído, así que solo cuentan
-  los bytes que declara en el primer parámetro de la respuesta. Se lee en
-  bloques que no cruzan múltiplos de 128 KB, y los archivos en bloques de 3 MB desde posiciones redondas, como la app
-  oficial.
-- Por cable la miniatura sale del EXIF, sin girar y con barras negras. Por Wi-Fi, Sony la manda ya de pie.
-- **Por cable contesta a lo pequeño y se cortó con lecturas grandes.** Se vio en una ZV-E10 real con órdenes de
-  128 KB, sin saber si el límite era de la cámara o de la memoria del móvil. Se empieza en órdenes de 64 KB y, si van
-  bien, se prueba con el doble hasta 1 MB, con poca paciencia y apuntándolo antes: si falla una vez, no se repite.
-  La segunda unidad (LUN 1, 64 MB) es memoria interna con programas de Sony: no se toca.
-- Sus fichas en el puerto 64321 contestan como las alphas antiguas, pero detrás no hay fotos.
-- No lleva NFC.
+## Control the camera from your phone
 
-Fuentes: guía de ayuda oficial de la ZV-E10 y los proyectos zv-e10-creators-app-patcher, alpha2go,
-SonyPhotoTransfer y libgphoto2. Para el control remoto y el Bluetooth, además, CameraSync, SonyGpsApp, sony-ble-remote,
-freemote, alpha-fairy, sony-camera-android y sony-alpha-webcam. Aquí no hay código suyo; los volcados de
-`app/src/test/resources/sony` son de alpha2go (Apache 2.0) y sony-alpha-webcam (MIT).
+- **Remote control:** live picture, tap to focus, aperture, shutter speed, ISO, video, timer and intervalometer.
+- **Webcam:** record on your phone, keep the picture in a floating window or open it in OBS.
+- **Bluetooth:** turn on the camera’s Wi-Fi without touching it, add the location to your photos and use the phone as a remote.
 
-## Disparar desde el móvil
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/remote-dark.webp">
+  <img src="docs/img/remote-light.webp" alt="A phone controlling the camera, next to a lens with the aperture closed to f/8" width="100%">
+</picture>
 
-La imagen en directo, los ajustes en el mismo anillo que el resto de la app y el disparador de la ZV-E10, con su palanca
-W/T. Se enfoca tocando, hay temporizador e intervalómetro, graba vídeo y cada foto puede copiarse al móvil al momento.
+## Find any photo
 
-El disparador tiene dos tiempos. Un toque hace la foto; mantenerlo enfoca y se queda así, y deslizar hacia arriba aprieta
-del todo. Sobre la imagen se ve dónde enfoca: son los recuadros que la propia cámara manda junto a cada fotograma y, si no
-los manda, los de la zona que tenga puesta. En el mando Bluetooth, sin imagen, lo dice el botón.
+- **By subject:** people, landscapes, city, food, animals and more, sorted automatically.
+- **With words:** type *mountain*, *dog* or *snow*.
+- **Bursts:** near-identical shots appear together, with the sharpest one marked.
 
-El resto de ajustes van en un dial de dos coronas, como el de encima de la cámara: la de dentro elige el ajuste y la de
-fuera, su valor. Deja la imagen a la vista, para ver el efecto mientras se gira. También está en la webcam por Wi-Fi.
+Recognition runs entirely on your phone. No photo is uploaded.
 
-- **La tarjeta y el control remoto son sesiones distintas.** Por Wi-Fi se pasa de una a otra sin soltar la red. Por cable
-  manda el modo en el que esté la cámara: PC remoto para manejarla, Almac.masivo para copiar.
-- La cámara describe sus propios ajustes (`0x9209`): solo se le mandan valores que ella ha ofrecido. En los cuerpos que no
-  aceptan un valor concreto se va paso a paso. Todo botón que se pulsa se suelta, aunque se corte a mitad.
-- Cada disparo deja una copia en la memoria de la cámara que hay que recoger, o deja de disparar.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/search-en-dark.webp">
+  <img src="docs/img/search-en-light.webp" alt="The app’s search, surrounded by the mountain photos it finds" width="100%">
+</picture>
 
-## Webcam
+## Know what’s left to copy
 
-A pantalla completa, sin nada encima: se graba en el móvil, se deja en una ventana flotante o se emite en la red local
-para abrirla en OBS o en un navegador. Por cable, hasta 720p a 30 fotogramas con el sonido de la cámara; por Wi-Fi, su
-imagen en directo con el micrófono del móvil.
+- **Calendar:** each day’s color shows whether its photos are on your phone. One tap copies what’s missing.
+- **Free up the card:** delete from the camera what’s already on your phone. Each copy is checked first.
+- **Albums and activity:** folders on your phone, busiest days and longest streak.
 
-Android no deja que una app haga de cámara para las demás: ni WhatsApp ni Instagram pueden elegirla. Lo más parecido es
-compartir la pantalla con la ventana.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/calendar-en-dark.webp">
+  <img src="docs/img/calendar-en-light.webp" alt="The app’s activity, calendar and free up card screens" width="100%">
+</picture>
 
-## Bluetooth
+## Cameras
 
-- **Conectar sin tocar la cámara.** Le enciende el Wi-Fi, lee su red y su contraseña y se conecta. Con «Conex. dur. APAG.»
-  activado, también con la cámara apagada.
-- **Ubicación en las fotos.** El móvil le dice dónde está cada cinco segundos y ella lo escribe en el EXIF.
-- **Mando a distancia** sin Wi-Fi, y **apagarla**. El mando y la ubicación no funcionan a la vez: es así en la cámara.
+| Connection | Works with |
+| --- | --- |
+| Cable, to copy | Any Alpha |
+| Wi-Fi, with JPG, RAW and video | ZV-E10 and cameras of its generation |
+| Wi-Fi, JPG only | Older models: a6000, a6300, a7 II... |
+| Remote control, webcam and Bluetooth | Cameras that have those modes |
 
-Con la app abierta el enlace se mantiene solo, y el icono de arriba lo dice. Lo que cuesta averiguar de estas cámaras:
+Newer cameras that pair through Creators’ App, such as the a7 IV or the ZV-E10 II, work by cable but not over Wi-Fi.
 
-- Deciden si admiten el mando **al conectar**. Si se activa en el menú con el móvil ya enlazado, siguen rechazando los
-  botones hasta que se vuelve a entrar. La app lo prueba nada más conectar, soltando un disparador que nadie ha apretado,
-  y si dice que no, corta y entra otra vez.
-- Al emparejar o al activar el mando ofrecen otra lista de servicios, y Android guarda la antigua. Hay que pedirla de cero
-  en cada conexión.
-- El primer byte de una orden cuenta los que la siguen. La de apagar que circula, `03 08 13`, está incompleta: le falta un
-  cero. Es una deducción por el formato, sin comprobar aún en todos los cuerpos.
-- Conectarse a una cámara apagada con «Conex. dur. APAG.» la despierta. Antes se mira su anuncio, que dice si está
-  encendida.
+Tested on a real ZV-E10, by cable and over Wi-Fi. If yours doesn’t connect, send the log from Settings, *Share log*, in an [issue](https://github.com/samilososami/AlphaReimagined/issues). It contains no passwords or photos.
 
-`BondTest` lo repite con una cámara simulada que tiene esas mismas manías.
+## Install
 
-## Liberar la tarjeta
+1. Download the APK from the [latest release](https://github.com/samilososami/AlphaReimagined/releases/latest).
+2. Open it on your phone and allow the installation.
+3. Connect the camera.
 
-Se borra lo seleccionado, un día, un álbum, lo que ya está copiado o las casi iguales menos la más nítida de cada serie.
+Android 10 or later. Photo recognition needs a 64-bit phone.
 
-- El botón es la propia tarjeta, llena hasta donde llega lo que ya está en el móvil, y dice cuánto se libera.
-- De entrada solo borra lo que tiene copia en el móvil, y antes la comprueba: que existe, que mide lo que debe y que se
-  abre entera. Avisa de lo que se perdería y de las copias comprimidas. El botón hay que mantenerlo pulsado.
-- Por cable escribe lo mínimo en la tarjeta: primero quita la ficha y después libera el sitio, y relee cada sector. Si se
-  tira del cable a mitad, como mucho queda espacio sin recuperar. `EraseTest` lo comprueba con `fsck` y cortando en cada
-  escritura; las tarjetas de prueba las hace `tools/cards.sh`.
-- Por Wi-Fi depende de que la cámara lo admita. Si no, lo dice.
+## Build it
 
-## Reunir lo que ya había
-
-En Ajustes, busca por todo el móvil las fotos hechas con una cámara Sony, por su EXIF y no por el nombre, y las lleva a la
-carpeta de la app. Cuentan como descargadas. Lo repetido se queda donde está.
-
-## Calendario y álbumes
-
-- **Calendario** por días, meses y años. Naranja, todo en el móvil; gris, una parte; blanco, nada. Tocar abre, mantener
-  selecciona y arrastrar amplía. Sincronizar descarga solo lo que falta.
-- **Actividad**: mapa de calor, día y mes más activos, racha más larga y horas a las que se dispara.
-- **Álbumes**: de días enteros (entran también las fotos que se hagan después) o de fotos sueltas. Cada uno es una
-  subcarpeta de la de la app. Al renombrar o eliminar un álbum las copias se mueven, nunca se borran.
-
-## Fotos enteras, siempre
-
-Cada archivo se inspecciona mientras se copia: la vista previa que lleva dentro tiene que acabar donde dice, y no puede
-haber un tramo largo de relleno. Si algo no cuadra se vuelve a pedir entero de una vez, y solo se acepta si pasa el examen
-o si llega idéntico dos veces. Las copias guardadas con versiones anteriores se repasan una vez al abrir la app; las
-incompletas figuran como no descargadas y se sustituyen al bajarlas otra vez.
-
-## Compresión
-
-Un anillo en Ajustes elige la calidad de los JPG. En «Original» se guarda el archivo de la cámara byte a byte. En los
-demás niveles se comprime después de comprobarlo, conservando el EXIF. RAW y vídeo no se tocan nunca.
-
-## Reconocimiento de fotos
-
-La app mira las fotos de la tarjeta dentro del móvil: las agrupa por tema, junta las que son casi iguales, marca la más
-nítida de cada serie y encuentra parecidas a una dada. No usa la red y no sale nada del teléfono. Se apaga en Ajustes.
-
-- **Modelo.** La mitad visual de [SigLIP 2](https://huggingface.co/google/siglip2-base-patch32-256), de Google, comprimida
-  a 4 bits: 58 MB dentro del APK, ejecutados con ONNX Runtime. `tools/vision.py` lo descarga, lo comprime y calcula las
-  frases que describen cada tema. Si cambian las frases o el modelo, basta con volver a ejecutarlo.
-- **Le basta la miniatura.** De cada foto se guarda una huella de 768 números. Se calcula con la miniatura de 160 px que
-  da la cámara, una sola vez, y sirve igual por cable que por Wi-Fi.
-- **Acierto.** Con 200 fotos etiquetadas a mano, vistas en miniatura, agrupa 175 y acierta en el 94 %. Las dudosas van a
-  «Sin tema claro».
-- **Buscar con palabras.** Más de trescientas cosas, en inglés y en español (`tools/words.tsv`), ya convertidas en huellas:
-  ocupan 0,3 MB, y así no hace falta llevar en la app la mitad que entiende texto, que pesa mil veces más. Con mil fotos de
-  COCO vistas en miniatura, casi 4 de cada 5 de las cinco primeras son lo que se pide. Falla con cosas pequeñas: un
-  cuchillo, un bolso.
-- **Aprende.** Si el tema de una foto está mal, se corrige en el visor y las que se le parecen mucho cambian con ella.
-- **Series.** Tomas seguidas de la misma escena. La nitidez se mide en la vista previa grande, y solo en ellas. No mira
-  caras ni ojos cerrados: la más nítida no siempre es la mejor.
-- Trabaja cuando la conexión está libre y se detiene durante las descargas, con el ahorro de batería o con el móvil
-  caliente. Necesita un móvil de 64 bits.
-
-## Conexión
-
-El icono de arriba a la derecha dice si la cámara está conectada y por dónde. Al tocarlo se abre su ficha, con
-Desconectar: se despide de la cámara, suelta su red y para la descarga si la hay. Entrar en Wi-Fi enseña siempre la
-pantalla de elegir; conectar sola con la última cámara es un ajuste y viene apagado.
-
-El escáner usa zxing-cpp, que localiza un QR aunque todavía no pueda leerlo. Con eso el recuadro se engancha al código,
-la cámara se acerca con el zoom y busca sola la exposición: una pantalla quemada no se lee por cerca que esté.
-
-## Estructura
-
-- `core/` protocolos, EXIF, cola de prioridades, filtros. Kotlin puro, con tests.
-- `core/Remote.kt` manejar la cámara, `core/Panel.kt` sus ajustes, `core/Sights.kt` los recuadros de enfoque, `core/Uvc.kt` el vídeo por USB, `core/Broadcast.kt` la
-  emisión, `core/Blue.kt` los mensajes de Bluetooth, `core/Pump.kt` leer y escribir a la vez.
-- `Studio.kt`, `Webcam.kt`, `Bond.kt`, `Sweeper.kt` y `Gatherer.kt`: disparar, webcam, Bluetooth, liberar y reunir.
-- `core/Albums.kt` álbumes, recuento por días y rachas.
-- `core/Inspector.kt` examen de cada archivo mientras pasa. `core/Aim.kt` luz y zoom del escáner.
-- `core/Glance.kt` temas, series, parecidas y nitidez. `core/Lexicon.kt` la búsqueda con palabras. `data/Eye.kt` el modelo. `Curator.kt` quien va mirando.
-- `core/Words*.kt` todos los textos, en inglés y en español. Tono neutro, nunca en primera persona.
-- `cpp/usbfs.c` lecturas USB con su código de error, lecturas largas y vídeo isócrono, desbloqueo de extremos y reinicio del
-  puerto: la API de Java no llega.
-- `link/` USB, Wi-Fi, y lectura de los QR y etiquetas NFC de la cámara.
-- `data/` ajustes, registro anti-duplicados, guardado en galería, caché de imágenes.
-- `ui/` pantallas en Compose.
-- `art/` la cámara, el móvil y el cable, modelados por código en Blender, y el icono, dibujado con `icon.py`.
-  `click.py` sintetiza los clics del anillo de calidad.
-- `web/` la página de la app, sin dependencias ni compilación: `index.html` en inglés y `es/` en español. Vercel la publica al
-  subir cambios a `main`.
-- `tools/fakecam.py` ZV-E10 simulada por Wi-Fi, con sus modos y sus manías, que también se deja manejar. Para probar sin
-  cámara.
-
-## Compilar
-
-JDK 17+, el SDK 36 de Android y el NDK 29 (Gradle lo descarga solo si las licencias están aceptadas).
+JDK 17 or later, the Android SDK 36 and the NDK 29.
 
 ```bash
 ./gradlew :app:assembleRelease
 ```
 
-La firma sale de `keystore.properties` y `alpha.keystore`, que no se suben al repositorio.
-Guárdalos: sin ellos no podrás actualizar la app instalada sin desinstalarla.
-
 ```bash
 ./gradlew :app:testDebugUnitTest
 ```
 
-## Cuando algo no conecta
+The [technical notes](docs/tecnica.md) (in Spanish) cover the protocols, the quirks of these cameras, the code structure and the Blender renders. `tools/fakecam.py` simulates a ZV-E10 over Wi-Fi, to test without a camera.
 
-Ajustes, Aplicación, Share log (Enviar registro). Guarda las últimas conexiones aunque la app se cierre, con lo que
-contestó la cámara y el error exacto del puerto USB. No lleva contraseñas ni fotos.
+## Credits
 
-## Renders
+Made by [Sami González Kamel](https://samilososami.com) with Claude.
 
-```bash
-pip install bpy
-python art/render.py piezas front && python art/render.py piezas phone
-# escena del cable: fotogramas 0 a 12 y «nocable»
-python art/scene.py escena 12
-# recorridos entre pantallas: 32 hacia la trasera, 24 hacia la mesa (el último ya es la escena del cable)
-python art/moves.py recorridos plan 32
-python art/moves.py recorridos wifi 0 32 1440 44 && python art/moves.py recorridos wifi 31 32 1440 44
-python art/moves.py recorridos wifi 1-30 32 760 28 && python art/moves.py recorridos cable 1-22 24 760 28
-python art/pack.py piezas app/src/main escena recorridos
-```
+Archivo typeface by Omnibus-Type (OFL 1.1), zxing-cpp and ZXing (Apache 2.0), SigLIP 2 by Google (Apache 2.0, modified) and ONNX Runtime by Microsoft (MIT). Full texts in [`licenses/`](licenses), and sources and test data in the [technical notes](docs/tecnica.md). Sample photos from Unsplash.
 
-Con un rango, la cámara se construye una vez. Blender se cuelga a veces a mitad: basta con repetir la orden, los
-fotogramas ya hechos se saltan.
-
-## Tipografía
-
-Archivo, de Omnibus-Type, con licencia SIL Open Font License 1.1 (`licenses/Archivo-OFL.txt`).
-
-## Lector de códigos
-
-[zxing-cpp](https://github.com/zxing-cpp/zxing-cpp) y ZXing, con licencia Apache 2.0.
-
-## Datos de prueba
-
-`prints.bin.gz` son huellas de 283 fotos de [COCO](https://cocodataset.org), con sus etiquetas (CC BY 4.0); las fotos no están.
-Los volcados de `sony/` vienen de alpha2go (Apache 2.0) y sony-alpha-webcam (MIT, `licenses/sony-alpha-webcam-MIT.txt`).
-
-## Modelo de visión
-
-SigLIP 2, de Google, con licencia Apache 2.0, modificado: solo la parte visual y a 4 bits. ONNX Runtime, de Microsoft, con
-licencia MIT. Las licencias completas están en `licenses/`.
+Independent project, not affiliated with Sony. Sony and Alpha are trademarks of Sony Group Corporation.

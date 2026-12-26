@@ -96,6 +96,17 @@ section:not(.step){padding-block:clamp(84px,12vh,150px)}
 section header{max-width:800px;margin-bottom:clamp(28px,4vh,44px)}
 .duo{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(32px,5vw,96px);align-items:center}
 
+/* Vídeo: el titular y el botón van en el hueco libre de la portada, que es siempre clara */
+section.film{background:var(--bg);padding-block:clamp(24px,5vh,60px) clamp(72px,11vh,130px)}
+.frame{position:relative;width:min(100%,calc((100svh - 130px)*16/9));margin-inline:auto}
+.frame video{display:block;width:100%;height:auto;aspect-ratio:16/9;border-radius:26px;background:#D9DADB;object-fit:cover}
+.frame .lead{position:absolute;left:5.6%;top:50%;translate:0 -50%;width:40%;color:#131314;transition:opacity .25s}
+.frame .lead h2{font-size:clamp(28px,3.4vw,60px)}
+.frame .btn{margin-top:clamp(18px,2.4vw,34px)}
+.frame.on .lead{opacity:0;visibility:hidden}
+.watch{background:color-mix(in srgb,var(--raised) 88%,var(--ink))}
+.home small{flex-basis:100%}
+
 /* Carrusel de capturas */
 section.tour{padding-block:clamp(72px,9vh,100px) clamp(40px,6vh,72px);background:radial-gradient(58vw 46vh at 50% 52%,var(--glow),transparent) var(--surface);overflow:hidden}
 .tour header{max-width:none;text-align:center;margin-bottom:0}
@@ -230,6 +241,9 @@ summary{min-height:44px;display:grid;place-items:center;cursor:pointer;text-deco
   .home p{max-width:none;margin-top:12px;font-size:16.5px;line-height:1.42}
   .home .go{max-width:none;margin-top:16px;gap:10px 16px}
   .home .btn{width:100%}
+  .home .go{display:grid;grid-template-columns:minmax(0,1fr) 56px}.home .watch{width:56px;padding:0;border-radius:18px}.home .watch span{display:none}.home small{grid-column:1/-1}
+  .frame video{border-radius:18px}.frame .lead{position:static;translate:none;width:auto;color:inherit;display:flex;flex-direction:column-reverse}
+  .frame{display:flex;flex-direction:column-reverse;gap:20px}.frame .lead h2{font-size:clamp(31px,3.9vw,66px)}.frame .btn{position:absolute;left:14px;bottom:14px;margin:0;width:56px;padding:0}.frame .btn span{display:none}.frame.on .lead{opacity:1;visibility:visible}.frame.on .btn{visibility:hidden}
   h1{font-size:clamp(30px,9.4vw,42px);line-height:1.03}
   #cable-step,#wifi-step{display:flex;flex-direction:column;justify-content:flex-end}
   #cable-step .say,#wifi-step .say{position:sticky;top:auto;bottom:34px;max-width:none}
