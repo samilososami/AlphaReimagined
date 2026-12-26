@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
@@ -71,5 +71,7 @@
         </activity>
         <service android:name=".BondService" android:exported="false" android:foregroundServiceType="connectedDevice|location" />
         <service android:name=".TransferService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <!-- ONNX Runtime trae activada la telemetría de Microsoft y arranca con la app: fuera -->
+        <provider android:name="ai.onnxruntime.TelemetryInitializer" android:authorities="${applicationId}.onnxruntime_telemetry_initializer" tools:node="remove" />
     </application>
 </manifest>
