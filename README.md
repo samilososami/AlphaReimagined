@@ -1,5 +1,7 @@
 # Alpha Reimagined
 
+**[alphareimagined.samilososami.com](https://alphareimagined.samilososami.com)**
+
 App Android para una Sony Alpha: pasa sus fotos y vídeos al móvil, por cable o por Wi-Fi, y la maneja desde él.
 Proyecto personal, sin relación con Sony. La app sale en inglés y se puede cambiar a español en sus ajustes.
 
@@ -156,6 +158,8 @@ la cámara se acerca con el zoom y busca sola la exposición: una pantalla quema
 - `ui/` pantallas en Compose.
 - `art/` la cámara, el móvil y el cable, modelados por código en Blender, y el icono, dibujado con `icon.py`.
   `click.py` sintetiza los clics del anillo de calidad.
+- `web/` la página de la app, sin dependencias ni compilación: `index.html` en inglés y `es/` en español. Vercel la publica al
+  subir cambios a `main`.
 - `tools/fakecam.py` ZV-E10 simulada por Wi-Fi, con sus modos y sus manías, que también se deja manejar. Para probar sin
   cámara.
 

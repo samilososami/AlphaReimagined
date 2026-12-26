@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Alpha Reimagined: your Sony Alpha deserves a better app</title>
+<meta name="description" content="Free Android app that copies Sony Alpha photos to your phone by cable or Wi-Fi and shoots remotely. The alternative to Imaging Edge Mobile and Creators’ App.">
+<link rel="canonical" href="https://alphareimagined.samilososami.com/">
+<link rel="alternate" hreflang="en" href="https://alphareimagined.samilososami.com/">
+<link rel="alternate" hreflang="es" href="https://alphareimagined.samilososami.com/es/">
+<link rel="alternate" hreflang="x-default" href="https://alphareimagined.samilososami.com/">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="author" content="Sami González Kamel">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Alpha Reimagined">
+<meta property="og:title" content="Your Sony Alpha deserves a better app">
+<meta property="og:description" content="Free Android app that copies Sony Alpha photos to your phone by cable or Wi-Fi and shoots remotely. The alternative to Imaging Edge Mobile and Creators’ App.">
+<meta property="og:url" content="https://alphareimagined.samilososami.com/">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="es_ES">
+<meta property="og:image" content="https://alphareimagined.samilososami.com/share-en.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A Sony Alpha camera next to a phone running the Alpha Reimagined app">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#D9DADB">
+<meta name="application-name" content="Alpha Reimagined">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<script>
+// Antes de pintar nada: idioma y tema. En /es/ manda la dirección. En la raíz, lo elegido antes o, si no, el navegador:
+// el primero de sus idiomas que sea español o inglés, y si no hay ninguno, inglés.
+(() => {
+  const d = document.documentElement, page = d.lang, get = k => { try { return localStorage[k] } catch { } }
+  const asked = (navigator.languages || [navigator.language || '']).map(l => l.slice(0, 2).toLowerCase())
+  d.lang = page == 'es' ? 'es' : get('lang') || asked.find(l => l == 'es' || l == 'en') || 'en'
+  d.dataset.theme = get('theme') || 'auto'
+  if (d.lang != page) { d.classList.add('wait'); history.replaceState(null, '', '/es/' + location.search + location.hash) }
+})()
+</script>
+<link rel="preload" href="/font/archivo-wide-bold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/font/archivo-regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://alphareimagined.samilososami.com/#web","url":"https://alphareimagined.samilososami.com/","name":"Alpha Reimagined","inLanguage":["en","es"],"publisher":{"@id":"https://samilososami.com/#sami"}},{"@type":"Person","@id":"https://samilososami.com/#sami","name":"Sami González Kamel","url":"https://samilososami.com","sameAs":["https://github.com/samilososami"]},{"@type":"MobileApplication","@id":"https://alphareimagined.samilososami.com/#app","name":"Alpha Reimagined","url":"https://alphareimagined.samilososami.com/","description":"Free Android app that copies Sony Alpha photos to your phone by cable or Wi-Fi and shoots remotely. The alternative to Imaging Edge Mobile and Creators’ App.","image":"https://alphareimagined.samilososami.com/icon-512.png","operatingSystem":"Android 10+","applicationCategory":"MultimediaApplication","applicationSubCategory":"Photography","softwareVersion":"1.6","fileSize":"85 MB","downloadUrl":"https://github.com/samilososami/AlphaReimagined/releases/download/v1.6/alpha-reimagined-1.6.apk","installUrl":"https://github.com/samilososami/AlphaReimagined/releases/latest","isAccessibleForFree":true,"inLanguage":["en","es"],"offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"},"author":{"@id":"https://samilososami.com/#sami"},"sameAs":["https://github.com/samilososami/AlphaReimagined"],"featureList":["Cable is the fastest way","Over Wi-Fi, by scanning a QR code","Shoot the camera from your phone","Checks that no photo arrives cut off","Find photos without going through the whole card","The days you still need to copy","Keep photos from filling up your phone"],"screenshot":[{"@type":"ImageObject","url":"https://alphareimagined.samilososami.com/img/shots/home-en-light.webp","caption":"Home. From here you connect the camera, shoot it, use it as a webcam or link it over Bluetooth."},{"@type":"ImageObject","url":"https://alphareimagined.samilososami.com/img/shots/grid-en-light.webp","caption":"The whole card. Photos are grouped by day, with a mark on the ones you’ve already copied by cable or Wi-Fi."},{"@type":"ImageObject","url":"https://alphareimagined.samilososami.com/img/shots/shoot-en-light.webp","caption":"Remote control. Shoot, focus and change the settings while you watch the live picture."},{"@type":"ImageObject","url":"https://alphareimagined.samilososami.com/img/shots/find-en-light.webp","caption":"Search. Type beach, dog or snow and you get the photos that show it."},{"@type":"ImageObject","url":"https://alphareimagined.samilososami.com/img/shots/days-en-light.webp","caption":"Calendar. Each day’s color tells you whether you have all of its photos, some or none."},{"@type":"ImageObject","url":"https://alphareimagined.samilososami.com/img/shots/transfer-en-light.webp","caption":"Download in progress. The ring fills up as photos copy, so you can see how much is left."}]}]}</script>
+</head>
+<body>
+<svg hidden>
+  <symbol id="i-mark" viewBox="-4 -4 8 8"><path d="M3.25-2.55C2.75-1.5 1.05 2.25-1 2.25-2.35 2.25-3.35 1.3-3.35 0S-2.35-2.25-1-2.25C1.05-2.25 2.75 1.5 3.25 2.55" fill="none" stroke="currentColor" stroke-width="1.05" stroke-linecap="round"/></symbol>
+  <symbol id="i-auto" viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16Z"/><path d="M12 4a8 8 0 0 1 0 16Z" fill="currentColor"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><path d="M12 8.4a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.2ZM12 3.5v1.6M12 18.9v1.6M3.5 12h1.6M18.9 12h1.6M6 6l1.1 1.1M16.9 16.9 18 18M6 18l1.1-1.1M16.9 7.1 18 6"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19 14.3A7.6 7.6 0 0 1 9.7 5a7.6 7.6 0 1 0 9.3 9.3Z"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7.3 10.6 12 15.3l4.7-4.7M5 19.5h14"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M8 16l8-8M9.2 8H16v6.8"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-sync" viewBox="0 0 24 24"><path d="M5 11.5a7 7 0 0 1 12.1-4.3L19.5 9.6M19.5 5v4.6h-4.6M19 12.5a7 7 0 0 1-12.1 4.3L4.5 14.4M4.5 19v-4.6h4.6"/></symbol>
+  <symbol id="i-cable" viewBox="0 0 24 24"><path d="M9.2 3.5h5.6v4.8H9.2ZM7.5 8.3h9v4.7a3 3 0 0 1-3 3h-3a3 3 0 0 1-3-3ZM12 16v4.5"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M3.5 9.5a12 12 0 0 1 17 0M6.7 13a7.5 7.5 0 0 1 10.6 0"/><path d="M12 15.2a1.9 1.9 0 1 0 0 3.8 1.9 1.9 0 0 0 0-3.8Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10A4.2 4.2 0 0 1 12 7.4 4.2 4.2 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10Z" fill="currentColor"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.6 4.6L19 7.4"/></symbol>
+</svg>
+<a class="skip" href="#main" data-t="skip">Skip to content</a>
+<header class="bar" id="bar">
+  <a class="brand" href="#main" aria-label="Alpha Reimagined"><svg class="mark"><use href="#i-mark"/></svg><b>Alpha Reimagined</b></a>
+  <nav aria-label="Sections" data-tl="sections"><a href="#cable-step" data-t="navLink">Cable and Wi-⁠Fi</a><a href="#app" data-t="navApp">The app</a><a href="#shoot" data-t="navShoot">Remote control</a><a href="#wall" data-t="navWall">Recognition</a><a href="#cal" data-t="navCal">Calendar</a><a href="#get" data-t="navGet">Download</a></nav>
+  <div class="seg" role="group" aria-label="Language" data-tl="langs"><button type="button" data-lang="es" lang="es" aria-label="Español">ES</button><button type="button" data-lang="en" lang="en" aria-label="English">EN</button></div>
+  <div class="seg" role="group" aria-label="Theme" data-tl="theme"><button type="button" data-theme-set="auto" title="System" aria-label="System" data-tl="auto"><svg><use href="#i-auto"/></svg></button><button type="button" data-theme-set="light" title="Light" aria-label="Light" data-tl="light"><svg><use href="#i-sun"/></svg></button><button type="button" data-theme-set="dark" title="Dark" aria-label="Dark" data-tl="dark"><svg><use href="#i-moon"/></svg></button></div>
+</header>
+
+<main id="main">
+  <!-- Una sola toma: cámara y móvil, los dos sobre la mesa con el cable, y la trasera con el código. -->
+  <div class="stage" id="stage">
+    <div class="set" aria-hidden="true">
+      <div id="face" class="warp"><img src="/img/shots/grid-en-light.webp" data-shot="grid" alt=""></div>
+      <canvas id="film"></canvas>
+      <canvas id="pile" class="warp" width="1500" height="672"></canvas>
+      <canvas id="lcd" class="warp" width="766" height="508"></canvas>
+      <div id="hand" class="phone"><canvas></canvas><img src="/img/shots/gridw-en-light.webp" data-shot="gridw" alt="" loading="lazy" width="824" height="1830"></div>
+    </div>
+    <section class="step home"><div class="say">
+      <h1 data-t="h1">Your Sony Alpha deserves a better app</h1>
+      <p data-t="lead">Tired of how unintuitive Imaging Edge Mobile and Creators’ App are, and of how they look? Me too, so I made my own. Alpha Reimagined is free, it’s for Android, it copies your photos to your phone by cable or Wi-⁠Fi, and it controls the camera from there.</p>
+      <div class="go"><a class="btn main" data-apk href="https://github.com/samilososami/AlphaReimagined/releases/download/v1.6/alpha-reimagined-1.6.apk"><svg><use href="#i-down"/></svg><span data-t="get">Download for Android</span></a><small><span data-t="ver">Version</span> <span data-ver>1.6</span>, <span data-size>85</span> MB<br><span data-t="min">Android 10 or later</span></small></div>
+    </div></section>
+    <section class="step" id="cable-step"><div class="say">
+      <h2 data-t="cableH">Cable is the fastest way</h2>
+      <p data-t="cableP">Plug the camera into your phone and the card opens by itself. It works with any Alpha, and even videos over 4 GB copy. Nothing on the card changes unless you ask it to. If it doesn’t open, set the camera’s USB connection to Mass Storage.</p>
+    </div></section>
+    <section class="step" id="wifi-step"><div class="say">
+      <h2 data-t="wifiH">Over Wi-⁠Fi, by scanning a QR code</h2>
+      <p data-t="wifiP">The camera shows a QR code, you scan it with the app and your phone joins its network. If the connection drops, it reconnects and carries on. Older models like the a6000 only send JPGs. The ones that require Creators’ App, like the a7 IV, need the cable.</p>
+    </div></section>
+  </div>
+
+  <section class="tour" id="app">
+    <header class="wrap"><h2 data-t="tourH">Inside the app</h2><p class="soft" data-t="tourP">Take a look before you install it; it comes in English and Spanish, with light and dark themes.</p></header>
+    <div class="reel" id="reel" role="group" aria-roledescription="carousel" tabindex="0" aria-label="App screenshots" data-tl="shots">
+      <div class="phone"><img src="/img/shots/home-en-light.webp" data-n="home" alt="Home. From here you connect the camera, shoot it, use it as a webcam or link it over Bluetooth." width="824" height="1830" loading="lazy" decoding="async" draggable="false"><i></i></div>
+      <div class="phone"><img src="/img/shots/grid-en-light.webp" data-n="grid" alt="The whole card. Photos are grouped by day, with a mark on the ones you’ve already copied by cable or Wi-Fi." width="824" height="1830" loading="lazy" decoding="async" draggable="false"><i></i></div>
+      <div class="phone"><img src="/img/shots/view-en-light.webp" data-n="view" alt="Full-screen photo. Open a photo full screen before deciding whether to download it." width="824" height="1830" loading="lazy" decoding="async" draggable="false"><i></i></div>
+      <div class="phone"><img src="/img/shots/shoot-en-light.webp" data-n="shoot" alt="Remote control. Shoot, focus and change the settings while you watch the live picture." width="824" height="1830" loading="lazy" decoding="async" draggable="false"><i></i></div>
+      <div class="phone"><img src="/img/shots/webcam-en-light.webp" data-n="webcam" alt="Webcam. Record on your phone, keep it in a floating window or open it in OBS." width="824" height="1830" loading="lazy" decoding="async" draggable="false"><i></i></div>
+      <div class="phone"><img src="/img/shots/topics-en-light.webp" data-n="topics" alt="Folders by subject. The app sorts your photos into folders such as people, landscape, city or food." width="824" height="1830" loading="lazy" decoding="async" draggable="false"><i></i></div>
+      <div class="phone"><img src="/img/shots/find-en-light.webp" data-n="find" alt="Search. Type beach, dog or snow and you get the photos that show it." width="824" height="1830" loading="lazy" decoding="async" draggable="false"><i></i></div>
+      <div class="phone"><img src="/img/shots/similar-en-light.webp" data-n="similar" alt="Similar photos. Pick a photo and the app shows you the ones most like it." width="824" height="1830" loading="lazy" decoding="async" draggable="false"><i></i></div>
+      <div class="phone"><img src="/img/shots/alike-en-light.webp" data-n="alike" alt="Grouped bursts. Near-identical shots appear together, with the sharpest one marked." width="824" height="1830" loading="lazy" decoding="async" draggable="false"><i></i></div>
+      <div class="phone"><img src="/img/shots/pick-en-light.webp" data-n="pick" alt="Select several. Drag your finger across the photos to select them without tapping each one." width="824" height="1830" loading="lazy" decoding="async" draggable="false"><i></i></div>
+      <div class="phone"><img src="/img/shots/days-en-light.webp" data-n="days" alt="Calendar. Each day’s color tells you whether you have all of its photos, some or none." width="824" height="1830" loading="lazy" decoding="async" draggable="false"><i></i></div>
+      <div class="phone"><img src="/img/shots/activity-en-light.webp" data-n="activity" alt="Your activity. See which days and hours you shoot most, and your longest streak." width="824" height="1830" loading="lazy" decoding="async" draggable="false"><i></i></div>
+      <div class="phone"><img src="/img/shots/transfer-en-light.webp" data-n="transfer" alt="Download in progress. The ring fills up as photos copy, so you can see how much is left." width="824" height="1830" loading="lazy" decoding="async" draggable="false"><i></i></div>
+      <div class="phone"><img src="/img/shots/clean-en-light.webp" data-n="clean" alt="Free up the card. Deletes from the camera what’s already on your phone, and checks each copy first." width="824" height="1830" loading="lazy" decoding="async" draggable="false"><i></i></div>
+      <div class="phone"><img src="/img/shots/blue-en-light.webp" data-n="blue" alt="Bluetooth. Turns on the camera’s Wi-Fi without touching it and adds the location to your photos." width="824" height="1830" loading="lazy" decoding="async" draggable="false"><i></i></div>
+      <div class="phone"><img src="/img/shots/albums-en-light.webp" data-n="albums" alt="Albums. Each album you make is a folder on your phone with its photos inside." width="824" height="1830" loading="lazy" decoding="async" draggable="false"><i></i></div>
+      <div class="phone"><img src="/img/shots/settings-en-light.webp" data-n="settings" alt="Settings. Change the language and JPG quality, or turn photo recognition off." width="824" height="1830" loading="lazy" decoding="async" draggable="false"><i></i></div>
+    </div>
+    <div class="cap wrap" id="cap">
+      <button type="button" class="arrow" id="prev" aria-label="Previous" data-tl="prev"><svg><use href="#i-prev"/></svg></button>
+      <div aria-live="polite"><h3>Home</h3><p>From here you connect the camera, shoot it, use it as a webcam or link it over Bluetooth.</p></div>
+      <button type="button" class="arrow" id="next" aria-label="Next" data-tl="next"><svg><use href="#i-next"/></svg></button>
+    </div>
+    <div class="dots" id="dots"></div>
+  </section>
+
+  <section class="shoot" id="shoot">
+    <div class="wrap duo">
+      <div><h2 data-t="shootH">Shoot the camera from your phone</h2><p data-t="shootP">See what the camera sees on your phone, tap to focus, change the settings and shoot. It works over Wi-⁠Fi or cable, and each photo can reach your phone right away. It also works as a webcam, and over Bluetooth you can turn on the camera’s Wi-⁠Fi without touching it.</p></div>
+      <div class="phone land"><img src="/img/shots/land-en-light.webp" data-shot="land" alt="The phone controlling the camera, with the live picture, the focus point and the ISO ring" data-tl="shootAlt" loading="lazy" decoding="async" width="1830" height="824"></div>
+    </div>
+  </section>
+
+  <section class="whole" id="check">
+    <div class="pin">
+      <div class="wrap duo">
+        <div><h2 data-t="checkH">Checks that no photo arrives cut off</h2><p data-t="checkP">Some cameras occasionally send a photo with part of it missing, and because the file size looks right, you’d never know. It happened with a real ZV-⁠E10. The app checks each photo as it copies and, if anything’s missing, asks for it again.</p></div>
+        <div class="proof"><canvas id="shot" width="1536" height="1024" role="img" aria-label="A photo being copied, arriving with a gap and then completed" data-tl="shotAlt"></canvas><p id="state" aria-hidden="true"><svg><use href="#i-check"/></svg><span></span></p></div>
+      </div>
+      <canvas id="barrel" aria-hidden="true"></canvas>
+    </div>
+  </section>
+
+  <section class="wall" id="wall">
+    <div class="wrap">
+      <header><h2 data-t="wallH">Find photos without going through the whole card</h2><p data-t="wallP">The app recognizes what’s in your photos and groups them by subject: people, landscape, city, food and so on. You can also search with words, and it gathers near-identical shots to point out the sharpest. Everything runs on your phone, with nothing uploaded. It sorted these 60 itself.</p></header>
+      <p class="hint" data-t="wallTip">Tap a photo to see similar ones</p>
+      <div class="chips" id="chips" role="group" aria-label="Subject" data-tl="subject"></div>
+    </div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <section class="cal" id="cal">
+    <div class="wrap">
+      <header><h2 data-t="calH">The days you still need to copy</h2><p data-t="calP">Days are orange when they’re fully on your phone, gray when they’re partly there and white when nothing’s been copied. Drag to select several and sync them in one go; only what’s missing gets downloaded.</p></header>
+      <div class="board" id="days">
+        <div class="legend" id="legend"></div>
+        <div id="months"></div>
+        <div class="syncbar"><span><b id="syncT"></b><i id="syncN" aria-live="polite"></i></span><button type="button" class="btn main" id="sync"><svg><use href="#i-sync"/></svg><span></span></button></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="squeeze" id="squeeze">
+    <div class="wrap duo">
+      <div>
+        <h2 data-t="sqH">Keep photos from filling up your phone</h2>
+        <p data-t="sqP">Turn a ring like the one on a lens to set the JPG quality. On Original they’re saved exactly as the camera made them; lower it and they take up far less space. RAW files and videos are never touched. Give it a turn and see how many photos fit in the same space.</p>
+        <p class="big"><b id="qN" aria-live="polite"></b><span data-t="each">per photo on average</span></p>
+        <p id="qS"></p>
+        <canvas id="dial" role="slider" tabindex="0" aria-label="JPG quality" data-tl="comp" aria-valuemin="0" aria-valuemax="8" aria-valuenow="0"></canvas>
+        <div class="under"><small data-t="basis">Average of 10 unedited 24-megapixel photos taken with Sony cameras.</small><label class="row"><span data-t="sound">Ring clicks</span><input type="checkbox" id="snd" class="lever" role="switch" checked></label></div>
+      </div>
+      <div class="phone tall"><div><canvas id="fit" aria-hidden="true"></canvas><p><b id="fitN"></b><i id="fitS"></i></p></div></div>
+    </div>
+  </section>
+
+  <section class="get" id="get">
+    <div class="wrap duo">
+      <div>
+        <h2 data-t="getH">Download it free for Android</h2>
+        <p data-t="getP">It’s on GitHub, source code included, for Android 10 or later. Since it isn’t from Google Play, your phone will ask you to allow the install. So far I’ve only tested it on a ZV-⁠E10. On a computer, scan the QR code with your phone.</p>
+        <div class="go"><a class="btn main" data-apk href="https://github.com/samilososami/AlphaReimagined/releases/download/v1.6/alpha-reimagined-1.6.apk"><svg><use href="#i-down"/></svg><span data-t="get">Download for Android</span></a><a class="btn" href="https://github.com/samilososami/AlphaReimagined"><span data-t="code">View the code</span><svg><use href="#i-out"/></svg></a></div>
+        <small><span data-t="ver">Version</span> <span data-ver>1.6</span>, <span data-size>85</span> MB. <span data-t="min">Android 10 or later</span>.</small>
+      </div>
+      <a class="scan" id="scan" href="https://github.com/samilososami/AlphaReimagined/releases/latest" aria-label="Latest version on GitHub" data-tl="latest"><img src="/cam/s/74.webp" alt="" loading="lazy" width="1500" height="938"><canvas class="warp" width="766" height="508"></canvas></a>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <svg class="mark"><use href="#i-mark"/></svg>
+  <p><span data-t="made">Made with</span> <svg class="heart" role="img" aria-label="love" data-tl="love"><use href="#i-heart"/></svg> <span data-t="by">by</span></p>
+  <b>Sami González Kamel</b>
+  <a href="https://samilososami.com" rel="author">@samilososami <svg><use href="#i-out"/></svg></a>
+  <p data-t="and">and Claude (Opus 5.6)</p>
+  <p class="fine" data-t="indep">Independent project, not affiliated with Sony. Sony and Alpha are trademarks of their owner.</p>
+  <details class="fine"><summary data-t="credits">Sample photos from Unsplash</summary>Afroz Nawaf, Alexander Dimitrov, Ali Inay, Andrew Coelho, Andrew Ridley, André Spieker, Anna Dziubinska, Annie Spratt, Bec Brown, Caleb George, Carli Jean, Danka & Peter, davide ragusa, Dietmar Becker, Glen Carrie, Greg Rakozy, Grzegorz Mleczek, jamie mink, Jay Ruzesky, Jeff Sheldon, Joanna Kosinska, Jordan McQueen, Joshua Earle, José Martín, Justin Leibow, kazuend, Leigh Kendell, Levi Saunders, Luca Zanon, Lucas Theis, Luke Pamer, Manuel Barroso Parejo, Michael Baird, Modestas Urbonas, Monika Majkowska, Nicola Perantoni, petradr, Piotr Kwiatkowski, POR7O, Rafael Fabricio, Ramiro Checchi, Samuel Scrimshaw, Samuel Zeller, Sarah Bürvenich, Simon Schmitt, Stefan Kunze, Stephen Radford, Steven Lewis, Steven Spassov, Sven Scheuermeier, Thomas Lefebvre, Thong Vo, Todd Quackenbush, Vashishtha Jogi, veeterzy, Webvilla, Wolfgang Lutz, Yair Hazout.</details>
+</footer>
+<script src="/data.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
