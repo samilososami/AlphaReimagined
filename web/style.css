@@ -157,8 +157,9 @@ section.wall{background:var(--surface);padding-bottom:0}
 .month>span,.month>button{aspect-ratio:1/.8;display:grid;place-items:center;border-radius:12px;font-weight:500;font-size:15px;font-feature-settings:"tnum"}
 .month>span{color:var(--soft);opacity:.95}
 .month>button{padding:0;position:relative}
-.month>button::before{content:"";position:absolute;inset:0;border-radius:12px;background:var(--c);transition:scale .25s cubic-bezier(.3,1.5,.5,1),background .35s}
-.month>button i{position:relative;color:var(--k)}
+.month>button::before{content:"";position:absolute;inset:0;border-radius:12px;background:var(--c);transition:scale .25s cubic-bezier(.3,1.5,.5,1)}
+.month>button::after{content:"";position:absolute;inset:0;border-radius:12px;background:linear-gradient(var(--accent),var(--accent)) bottom/100% calc(var(--p,0)*100%) no-repeat}
+.month>button i{position:relative;z-index:1;color:var(--k)}
 .month>button[aria-pressed=true]{box-shadow:inset 0 0 0 2.2px var(--ink)}
 .month>button[aria-pressed=true]::before{scale:.82}
 .all{--c:var(--accent);--k:#131314}.some{--c:var(--some);--k:var(--on-some)}.none{--c:var(--none);--k:#131314}
