@@ -9,7 +9,11 @@ import java.util.UUID
 import kotlin.math.roundToInt
 
 /** Lo que una Sony cuenta de sí misma por Bluetooth antes de conectarse. */
-data class Advert(val pairing: Boolean, val location: Boolean, val awake: Boolean, val wakes: Boolean) {
+data class Advert(
+    val pairing: Boolean, val location: Boolean, val awake: Boolean, val wakes: Boolean,
+    /** Si tiene activado el mando a distancia en su menú. null si no lo dice. */
+    val remote: Boolean? = null,
+) {
     companion object {
         const val SONY = 0x012D
 
@@ -25,7 +29,7 @@ data class Advert(val pairing: Boolean, val location: Boolean, val awake: Boolea
                 i += 3
             }
             val power = tags[0x21]; val link = tags[0x22] ?: 0
-            return Advert(link and 0x40 != 0, link and 0x20 != 0, power == null || power and 0x40 != 0, power != null && power and 0x80 != 0)
+            return Advert(link and 0x40 != 0, link and 0x20 != 0, power == null || power and 0x40 != 0, power != null && power and 0x80 != 0, if (link and 0x08 == 0) null else link and 0x04 != 0)
         }
     }
 }
@@ -40,7 +44,10 @@ object Blue {
 
     val ON = byteArrayOf(1); val OFF = byteArrayOf(0)
     val PAIR = bytes(0x06, 0x08, 0x01, 0, 0, 0, 0)
-    val SLEEP = bytes(0x03, 0x08, 0x13)
+    /** El primer byte cuenta los que van detrás: con tres, como circula en la documentación, falta uno y la cámara la rechaza. */
+    val SLEEP = bytes(0x03, 0x08, 0x13, 0x00)
+    /** Soltar un disparador que nadie ha apretado: no hace nada, y solo da error si la cámara no admite el mando. */
+    val PROBE = bytes(0x01, 0x06)
     /** Mientras se repita, la cámara no se apaga sola. */
     val STAY = bytes(0x03, 0x08, 0x10, 0x00)
 
@@ -49,6 +56,10 @@ object Blue {
     val MOVIE = bytes(0x01, 0x0F) to bytes(0x01, 0x0E)
     val TELE = bytes(0x02, 0x45, 0x40) to bytes(0x02, 0x44, 0x00)
     val WIDE = bytes(0x02, 0x47, 0x40) to bytes(0x02, 0x46, 0x00)
+
+    /** Lo que cuenta la cámara mientras se usa el mando: qué ha pasado y si empieza o termina. */
+    enum class Event(val code: Int) { FOCUS(0x3F), SHUTTER(0xA0), MOVIE(0xD5), REFUSED(0xC3) }
+    fun event(b: ByteArray): Pair<Event, Boolean>? = if (b.size < 3 || b[0].toInt() != 2) null else Event.entries.firstOrNull { it.code == b[1].toInt() and 0xFF }?.let { it to (b[2].toInt() and 0x20 != 0) }
 
     private fun bytes(vararg v: Int) = ByteArray(v.size) { v[it].toByte() }
 

@@ -8,6 +8,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -42,15 +45,30 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.alphareimagined.Copy
 import app.alphareimagined.Gatherer
@@ -80,6 +98,75 @@ internal fun heaps(chosen: List<Shot>, folder: Pair<String, List<Shot>>?, all: L
     if (all.isNotEmpty() && all.size > have.size) add(Heap(Icons.Image, say.sweepAll, null, all))
 }
 
+/** La silueta de una tarjeta SD: una esquina cortada y las demás redondas. */
+internal class Slab(private val cut: Dp, private val round: Dp) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline = with(density) {
+        val c = cut.toPx(); val r = round.toPx(); val w = size.width; val h = size.height; val k = r * .45f
+        Outline.Generic(Path().apply {
+            moveTo(r, 0f); lineTo(w - c - k, 0f); quadraticTo(w - c, 0f, w - c + k * .7f, k * .7f); lineTo(w - k * .7f, c - k * .7f); quadraticTo(w, c, w, c + k)
+            lineTo(w, h - r); quadraticTo(w, h, w - r, h); lineTo(r, h); quadraticTo(0f, h, 0f, h - r); lineTo(0f, r); quadraticTo(0f, 0f, r, 0f); close()
+        })
+    }
+}
+
+/** Una tarjeta tumbada, llena hasta donde llega lo que se puede liberar. */
+@Composable
+fun FreeStrip(size: Long, files: Int, share: Float, modifier: Modifier = Modifier, go: () -> Unit) {
+    val t = tones
+    var seen by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { seen = true }
+    val level by animateFloatAsState(if (seen) share.coerceIn(0f, 1f) else 0f, tween(1100), label = "level")
+    @Composable fun face(ink: Color, soft: Color, m: Modifier) = Row(
+        m.drawBehind {
+            // Los contactos, en el canto por el que entra en la cámara.
+            val x = 14.dp.toPx(); val long = 15.dp.toPx(); val e = 4.5.dp.toPx(); val step = (this.size.height - 24.dp.toPx()) / 5
+            for (i in 0..4) drawRoundRect(ink.copy(alpha = .4f), Offset(x, 12.dp.toPx() + step * (i + .5f) - e / 2), Size(long, e), CornerRadius(e / 2))
+        }.heightIn(min = 68.dp).padding(start = 44.dp, end = 20.dp, top = 11.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            T(if (size > 0) say.freeSize(sizeText(size)) else say.freeUp, Type.head, ink, lines = 1)
+            if (files > 0) T(say.freeNote(files), Type.small, soft, lines = 1)
+        }
+        Icon(Icons.Next, null, Modifier.size(20.dp), tint = soft)
+    }
+    Box(modifier.fillMaxWidth().graphicsLayer {}.clip(Slab(20.dp, 18.dp)).background(t.surface).press(go)) {
+        face(t.ink, t.soft, Modifier)
+        // La parte llena lleva su propio texto, en blanco: el borde pasa por en medio de las letras sin ensuciarlas.
+        face(Color.White, Color.White.copy(alpha = .9f), Modifier.matchParentSize().clearAndSetSemantics {}.drawWithContent { clipRect(right = this.size.width * level) { drawRect(t.accent); this@drawWithContent.drawContent() } })
+    }
+}
+
+/** La misma en pequeño, de pie y con lo que se libera escrito encima, para cuando aún queda algo que descargar. */
+@Composable
+fun FreeChip(size: Long, modifier: Modifier = Modifier, go: () -> Unit) {
+    val t = tones
+    Column(
+        modifier.graphicsLayer {}.clip(Slab(13.dp, 11.dp)).background(t.raised).press(go, depth = .93f).semantics(mergeDescendants = true) { contentDescription = if (size > 0) say.freeSize(sizeText(size)) else say.freeUp }
+            .heightIn(min = 56.dp).widthIn(min = 58.dp).padding(horizontal = 11.dp).padding(top = 8.dp, bottom = 7.dp), Arrangement.SpaceBetween, Alignment.CenterHorizontally,
+    ) {
+        Row(Modifier.align(Alignment.Start), Arrangement.spacedBy(4.dp)) { repeat(4) { Box(Modifier.size(4.dp, 12.dp).clip(RoundedCornerShape(2.dp)).background(t.ink.copy(alpha = .34f))) } }
+        if (size > 0) T(sizeText(size), Type.num.copy(fontSize = 13.5.sp), t.ink, Modifier.clearAndSetSemantics {}.padding(top = 5.dp), lines = 1) else Icon(Icons.Trash, null, Modifier.padding(top = 3.dp).size(20.dp), tint = t.ink)
+    }
+}
+
+/** Cuánto de la tarjeta se vacía con lo elegido. El nivel sube y baja al cambiar de montón. */
+@Composable
+private fun Gauge(freed: Long, total: Long) = Row(Modifier.padding(horizontal = 24.dp).padding(bottom = 14.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
+    val t = tones
+    val level by animateFloatAsState(if (total > 0) (freed / total.toFloat()).coerceIn(0f, 1f) else 0f, spring(.72f, 160f), label = "gauge")
+    Box(Modifier.size(70.dp, 90.dp).clip(Slab(18.dp, 11.dp)).background(t.raised).drawBehind {
+        val h = size.height * level.coerceIn(0f, 1f)
+        drawRect(t.accent, Offset(0f, size.height - h), Size(size.width, h))
+        val e = 6.dp.toPx(); val gap = 10.dp.toPx()
+        for (i in 0..3) drawRoundRect(lerp(t.ink, Color.White, ((level - .8f) * 8).coerceIn(0f, 1f)).copy(alpha = .42f), Offset(10.dp.toPx() + i * gap, 10.dp.toPx()), Size(e, 19.dp.toPx()), CornerRadius(e / 2))
+    })
+    Column(Modifier.weight(1f)) {
+        T(say.freeUp, Type.label, t.soft)
+        T(sizeText(freed), Type.huge.copy(fontSize = 42.sp, lineHeight = 46.sp), lines = 1)
+        if (total > 0) T(say.ofCard(sizeText(total)), Type.small, t.soft)
+    }
+}
+
 @Composable
 fun CleanSheet(hub: Hub, heaps: List<Heap>, close: () -> Unit) {
     val sweep by hub.sweeper.flow.collectAsStateWithLifecycle()
@@ -89,17 +176,17 @@ fun CleanSheet(hub: Hub, heaps: List<Heap>, close: () -> Unit) {
         if (now != null) Sweeping(now, shut)
         else {
             val copies by produceState<Map<String, Copy>?>(null, heaps) { value = hub.sweeper.copies(heaps.flatMap { it.shots }.distinctBy { it.key }) }
-            CleanCard(heaps, copies) { l, only -> hub.sweeper.start(l, only) }
+            CleanCard(heaps, copies, remember { hub.shots.value.sumOf { it.size } }) { l, only -> hub.sweeper.start(l, only) }
         }
     }
 }
 
 @Composable
-fun CleanCard(heaps: List<Heap>, copies: Map<String, Copy>?, go: (List<Shot>, Boolean) -> Unit) = Column(Modifier.heightIn(max = 720.dp).verticalScroll(rememberScrollState())) {
+fun CleanCard(heaps: List<Heap>, copies: Map<String, Copy>?, total: Long, go: (List<Shot>, Boolean) -> Unit) = Column(Modifier.heightIn(max = 720.dp).verticalScroll(rememberScrollState())) {
     val t = tones
     var at by remember { mutableIntStateOf(0) }
     var only by remember { mutableStateOf(true) }
-    T(say.freeUp, Type.title, modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 6.dp))
+    heaps.getOrNull(at)?.let { h -> Gauge(remember(h, copies, only) { h.shots.sumOf { if (only && copies?.get(it.key) == Copy.NONE) 0 else it.size } }, total) }
     for ((i, h) in heaps.withIndex()) Row(
         Modifier.padding(horizontal = 10.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (i == at) t.raised else t.surface).press({ at = i }, role = Role.RadioButton, depth = .99f).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {

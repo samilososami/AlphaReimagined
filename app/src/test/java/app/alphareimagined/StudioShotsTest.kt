@@ -63,10 +63,16 @@ class StudioShotsTest {
     @Test fun cuentaAtras() = shoot("st_count") { ShootView(Desk("ZV-E10", Link.WIFI, panel(), still(), pace = Pace(7, 12, 60), rhythm = Rhythm(10, 10, 60)), {}, Hands(), Knob.WB) }
     @Test fun sinPoderTocarlo() = shoot("st_fixed") { ShootView(Desk("ZV-E10", Link.WIFI, panel(2, extra = listOf(prop(0x5007, 280, state = 2), prop(0xD25B, 0, state = 2))), still()), {}, Hands(), Knob.APERTURE) }
     @Test @Config(qualifiers = "w915dp-h412dp-land-420dpi") fun apaisada() = shoot("st_land") { ShootView(Desk("ZV-E10", Link.USB, panel(), still(), last = taken(), grid = true), {}, Hands(), Knob.ISO) }
-    @Test fun opciones() { speak(Tongue.SPANISH); shoot("st_options_es") { Box(Modifier.background(tones.surface).padding(top = 40.dp)) { Options(panel(), Rhythm(2, 10, 30), true, true, {}, {}, {}) { _, _ -> } } } }
+    @Test fun opciones() { speak(Tongue.SPANISH); shoot("st_options_es", at = 2400) { ShootView(Desk("ZV-E10", Link.WIFI, panel(), still(), last = taken()), {}, Hands(), dial = notches(panel(), Rhythm(2, 10, 30), true, true, {}, {}, {}) { _, _ -> }) } }
+    private fun dial(name: String, first: String, land: Boolean = false, p: Panel = panel()) = shoot(name, at = 2400) { Box(Modifier.fillMaxSize(), androidx.compose.ui.Alignment.BottomCenter) { Crown(notches(p, Rhythm(), false, true, {}, {}, {}) { _, _ -> }, {}, start = first) } }
+    @Test fun dialEnfoque() { speak(Tongue.SPANISH); dial("st_dial_area_es", "AREA") }
+    @Test fun dialFormato() = dial("st_dial_format", "FORMAT")
+    @Test fun dialCopia() { speak(Tongue.SPANISH); dial("st_dial_copy_es", "copy") }
+    @Test @Config(qualifiers = "w915dp-h412dp-land-420dpi") fun dialApaisado() = shoot("st_dial_land", at = 2400) { ShootView(Desk("ZV-E10", Link.USB, panel(), still(), last = taken()), {}, Hands(), Knob.ISO, notches(panel(), Rhythm(), false, true, {}, {}, {}) { _, _ -> }) }
     @Test fun guia() { speak(Tongue.SPANISH); shoot("st_guide_es") { ShootGuide(null, false, true, {}, {}) {} } }
 
     @Test fun webcam() = shoot("wc_live") { WebcamView(still(), "ZV-E10", android.os.SystemClock.elapsedRealtime() - 83_000, OnAir(listOf("http://192.168.1.34:8088/k3h7pq"), 1), false, false, true, {}, Booth(float = {})) }
+    @Test @Config(qualifiers = "w915dp-h412dp-land-420dpi") fun webcamAjustes() { speak(Tongue.SPANISH); shoot("wc_dial_es", at = 2400) { WebcamView(still(), "ZV-E10", null, null, false, true, true, {}, Booth(float = {}, tune = {}), knobs(panel(), Knob.DIALS + Knob.LISTS) { _, _ -> }) } }
     @Test @Config(qualifiers = "w915dp-h412dp-land-420dpi") fun webcamApaisada() = shoot("wc_land") { WebcamView(still(), "ZV-E10", null, null, false, true, true, {}, Booth(float = {})) }
     @Test fun webcamGuia() { speak(Tongue.SPANISH); shoot("wc_guide_es") { WebcamGuide(false, null, {}, {}) {} } }
     @Test fun emitir() { speak(Tongue.SPANISH); shoot("wc_cast_es") { Box(Modifier.background(tones.surface).padding(vertical = 40.dp)) { CastCard(OnAir(listOf("http://192.168.1.34:8088/k3h7pq", "http://10.42.0.1:8088/k3h7pq"), 1), {}) {} } } }
@@ -74,6 +80,9 @@ class StudioShotsTest {
     private fun blue(name: String, camera: SavedBlue? = null, tie: Tie = Tie(), geo: Boolean = false, near: List<Nearby>? = null, dark: Boolean = false, on: Boolean = true) =
         shoot(name, dark) { BlueView(true, true, on, camera, tie, geo, near, null, null, {}, Ties()) }
     @Test fun bluetoothBuscando() = blue("bt_find", near = listOf(Nearby("1", "ZV-E10", Advert(true, true, true, true), -50), Nearby("2", "ILCE-7M4", Advert(false, true, true, true), -70)))
-    @Test fun bluetoothLista() { speak(Tongue.SPANISH); blue("bt_ready_es", SavedBlue("1", "ZV-E10"), Tie(true, 68, false, true, true, true, android.os.SystemClock.elapsedRealtime() - 3000, 6), true, dark = true) }
+    @Test fun bluetoothLista() { speak(Tongue.SPANISH); blue("bt_ready_es", SavedBlue("1", "ZV-E10"), Tie(true, 68, false, Commander.READY, true, true, android.os.SystemClock.elapsedRealtime() - 3000, 6), true, dark = true) }
+    @Test fun bluetoothMando() { speak(Tongue.SPANISH); blue("bt_remote_es", SavedBlue("1", "ZV-E10"), Tie(true, 68, commander = Commander.READY, taken = 3, focused = true)) }
+    @Test fun bluetoothRechazo() { speak(Tongue.SPANISH); blue("bt_refused_es", SavedBlue("1", "ZV-E10"), Tie(true, 68, commander = Commander.REFUSED, code = 144)) }
+    @Test fun bluetoothDesactivado() { speak(Tongue.SPANISH); blue("bt_off_es", SavedBlue("1", "ZV-E10"), Tie(true, 68, commander = Commander.OFF, wifi = true, location = true), dark = true) }
     @Test fun bluetoothEsperando() { speak(Tongue.SPANISH); blue("bt_wait_es", SavedBlue("1", "ZV-E10"), Tie(refusal = Spanish.locationOff), true) }
 }

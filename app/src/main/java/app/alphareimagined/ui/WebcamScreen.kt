@@ -11,6 +11,10 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.collectAsState
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -61,13 +65,14 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.alphareimagined.Hub
 import app.alphareimagined.OnAir
+import app.alphareimagined.core.Knob
 import app.alphareimagined.core.say
 import app.alphareimagined.link.UsbLink
 import kotlinx.coroutines.delay
 
 /** Lo que se puede hacer con la imagen. */
 class Booth(
-    val record: () -> Unit = {}, val cast: () -> Unit = {}, val mirror: () -> Unit = {}, val sound: () -> Unit = {}, val float: (() -> Unit)? = null, val fill: () -> Unit = {},
+    val record: () -> Unit = {}, val cast: () -> Unit = {}, val mirror: () -> Unit = {}, val sound: () -> Unit = {}, val float: (() -> Unit)? = null, val fill: () -> Unit = {}, val tune: (() -> Unit)? = null,
 )
 
 @Composable
@@ -84,7 +89,9 @@ fun WebcamScreen(hub: Hub, small: Boolean, back: () -> Unit, viaWifi: () -> Unit
     var fill by remember { mutableStateOf(false) }
     var sound by remember { mutableStateOf(true) }
     var casting by remember { mutableStateOf(false) }
-    BackHandler(onBack = back)
+    var tuning by remember { mutableStateOf(false) }
+    BackHandler { if (tuning) tuning = false else back() }
+    val panel = remote?.panel?.collectAsState()?.value
     // Para abrir una webcam por USB, Android pide el permiso de cámara además del del propio cable.
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) (hub.usb.flow.value as? UsbLink.State.Stream)?.let { hub.usb.ask(it.device) } }
     LaunchedEffect(usb) { (usb as? UsbLink.State.Stream)?.let { if (it.granted) hub.webcam.start(it) else camera.launch(Manifest.permission.CAMERA) } }
@@ -101,7 +108,9 @@ fun WebcamScreen(hub: Hub, small: Boolean, back: () -> Unit, viaWifi: () -> Unit
             WebcamView(still, feed!!.name, film, air, mirror, fill, sound, back, Booth(
                 record = { if (film != null) hub.webcam.stopRecording() else if (sound && !hub.webcam.canHear()) mic.launch(Manifest.permission.RECORD_AUDIO) else roll() },
                 cast = { if (air == null) hub.webcam.cast(); casting = true }, mirror = { mirror = !mirror }, sound = { sound = !sound }, float = float, fill = { fill = !fill },
-            ))
+                // Por Wi-Fi la cámara se deja manejar mientras manda la imagen. Por cable, como webcam, no.
+                tune = if (panel?.known == true) ({ tuning = !tuning }) else null,
+            ), if (tuning && panel != null) knobs(panel, Knob.DIALS + ON_AIR, hub.studio::turn) else null)
             val note = trouble ?: saved?.let { say.recordingSaved }
             if (note != null) Row(
                 Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 60.dp, start = 16.dp, end = 16.dp).clip(RoundedCornerShape(16.dp)).background(tones.raised).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically,
@@ -116,11 +125,11 @@ fun WebcamScreen(hub: Hub, small: Boolean, back: () -> Unit, viaWifi: () -> Unit
 }
 
 @Composable
-fun WebcamView(still: State<Still?>, name: String, film: Long?, air: OnAir?, mirror: Boolean, fill: Boolean, sound: Boolean, back: () -> Unit, b: Booth) {
+fun WebcamView(still: State<Still?>, name: String, film: Long?, air: OnAir?, mirror: Boolean, fill: Boolean, sound: Boolean, back: () -> Unit, b: Booth, dial: List<Notch>? = null) {
     var chrome by remember { mutableStateOf(true) }
     var touched by remember { mutableIntStateOf(0) }
     // Los mandos se quitan solos: lo que queda es la imagen limpia, para capturar o compartir pantalla.
-    LaunchedEffect(chrome, touched, film) { if (chrome) { delay(4500); chrome = false } }
+    LaunchedEffect(chrome, touched, film, dial != null) { if (chrome && dial == null) { delay(4500); chrome = false } }
     val soft = Color.White.copy(alpha = .75f)
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) { detectTapGestures { chrome = !chrome } }) {
@@ -131,6 +140,7 @@ fun WebcamView(still: State<Still?>, name: String, film: Long?, air: OnAir?, mir
             if (film != null) Clock(film, Modifier.align(Alignment.TopStart).systemBarsPadding().padding(start = 20.dp, top = if (chrome) 64.dp else 14.dp))
             AnimatedVisibility(chrome, Modifier.align(Alignment.TopCenter), enter = fadeIn(), exit = fadeOut()) {
                 TopBar(name, back, Modifier.background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .65f), Color.Transparent))).statusBarsPadding()) {
+                    if (b.tune != null) IconBtn(Icons.Settings, say.shootOptions, { touched++; b.tune() }, tint = if (dial != null) tones.accentInk else Color.White)
                     if (b.float != null) IconBtn(Icons.Minimize, say.floating, b.float)
                     IconBtn(Icons.Focal, say.fillScreen, { touched++; b.fill() }, tint = if (fill) tones.accentInk else Color.White)
                 }
@@ -143,13 +153,18 @@ fun WebcamView(still: State<Still?>, name: String, film: Long?, air: OnAir?, mir
                 // Abajo, el botón de grabar va en el centro.
                 if (even) Spacer(Modifier.size(48.dp))
             }
-            AnimatedVisibility(chrome, Modifier.align(if (wide) Alignment.CenterEnd else Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
+            AnimatedVisibility(chrome && dial == null, Modifier.align(if (wide) Alignment.CenterEnd else Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
                 if (wide) Column(Modifier.fillMaxHeight().background(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .6f)))).systemBarsPadding().padding(horizontal = 18.dp).padding(top = 56.dp, bottom = 10.dp), Arrangement.SpaceEvenly, Alignment.CenterHorizontally) { side(false) }
                 else Row(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .7f)))).systemBarsPadding().padding(horizontal = 14.dp, vertical = 18.dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) { side(true) }
             }
+            val last = remember { arrayOf(dial) }.apply { if (dial != null) this[0] = dial }
+            AnimatedVisibility(dial != null, Modifier.align(if (wide) Alignment.BottomEnd else Alignment.BottomCenter).then(if (wide) Modifier.width(420.dp) else Modifier), enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) { last[0]?.let { Crown(it, { b.tune?.invoke() }, whole = wide) } }
         }
     }
 }
+
+/** De los de lista, los que se notan en la imagen en directo. */
+private val ON_AIR = listOf(Knob.FOCUS, Knob.AREA, Knob.METER, Knob.DRO, Knob.EFFECT, Knob.LIVE_QUALITY)
 
 @Composable
 private fun Shoot(on: Boolean, go: () -> Unit) {

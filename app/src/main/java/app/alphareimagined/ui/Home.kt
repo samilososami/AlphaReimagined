@@ -102,7 +102,7 @@ fun HomeView(live: Phase.Online?, count: Int, hero: HeroState, open: (Screen) ->
                 Tile("Wi-Fi", say.wifiNote, R.drawable.tile_wifi, Modifier.weight(1f)) { open(if (live?.link == Link.WIFI && !live.remote) Screen.Gallery else Screen.Wifi) }
             }
             Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(10.dp)) {
-                Tool(Icons.Release, say.shoot, Modifier.weight(1f)) { open(Screen.Shoot) }
+                Tool(Icons.Shoot, say.shoot, Modifier.weight(1f)) { open(Screen.Shoot) }
                 Tool(Icons.Webcam, say.webcam, Modifier.weight(1f)) { open(Screen.Webcam) }
                 Tool(Icons.Bluetooth, "Bluetooth", Modifier.weight(1f)) { open(Screen.Blue) }
             }

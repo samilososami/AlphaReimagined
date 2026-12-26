@@ -86,6 +86,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.alphareimagined.Count
+import app.alphareimagined.Copy
 import app.alphareimagined.Hub
 import app.alphareimagined.Phase
 import app.alphareimagined.Transfer
@@ -247,17 +248,23 @@ fun GalleryScreen(hub: Hub, st: GalleryState, back: () -> Unit, view: (Int) -> U
             val n = if (chosen.isNotEmpty()) chosen else if (q.group == Group.ALIKE) sharpest else if (st.folder != null) keepPairs(showing.filter { it.key !in saved }, settings.pair) else fresh
             // Con todo ya en el móvil, lo que queda por hacer es liberar la tarjeta.
             val wipe = online && !busy && reading == null && shots.isNotEmpty() && hub.source?.canDelete == true
-            AnimatedVisibility(online && !busy && (chosen.isNotEmpty() || ((n.isNotEmpty() || wipe) && reading == null)), enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
+            // Lo que ya está en el móvil y se puede quitar de la tarjeta, comprobado en el propio móvil.
+            val loose by produceState(0 to 0L, wipe, shots, saved) { if (wipe) value = hub.sweeper.copies(shots.filter { it.key in saved }).let { c -> val l = shots.filter { s -> c[s.key].let { it != null && it != Copy.NONE } }; l.size to l.sumOf { it.size } } }
+            val total = remember(shots) { shots.sumOf { it.size } }
+            // Sin nada que descargar, la barra entera es la tarjeta por vaciar.
+            val clear = wipe && n.isEmpty()
+            AnimatedVisibility(clear, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) { FreeStrip(loose.second, loose.first, if (total > 0) loose.second / total.toFloat() else 0f, go = ::clean) }
+            AnimatedVisibility(!clear && online && !busy && (chosen.isNotEmpty() || (n.isNotEmpty() && reading == null)), enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(t.surface).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (chosen.isNotEmpty()) IconBtn(Icons.Close, say.clearSelection, { st.picked = emptySet() })
+                    val size = n.sumOf { it.size }
                     Column(Modifier.weight(1f).padding(start = if (chosen.isEmpty()) 14.dp else 2.dp)) {
-                        T(if (chosen.isNotEmpty()) say.picked(chosen.size) else if (n.isEmpty()) say.allOnPhone else if (q.group == Group.ALIKE) say.sharpest(n.distinctBy { it.stem }.size) else say.pending(n.size), Type.label, lines = 1)
-                        val size = n.sumOf { it.size }
+                        T(if (chosen.isNotEmpty()) say.picked(chosen.size) else if (q.group == Group.ALIKE) say.sharpest(n.distinctBy { it.stem }.size) else if (wipe) say.fresh(n.size) else say.pending(n.size), Type.label, lines = 1)
                         if (size > 0) T(sizeText(size), Type.small, t.soft)
                     }
                     if (chosen.isNotEmpty()) IconBtn(Icons.Album, say.addToAlbum, { shelving = true }, Modifier.padding(end = 4.dp))
-                    if (wipe && n.isNotEmpty()) IconBtn(Icons.Trash, say.freeUp, ::clean, Modifier.padding(end = 4.dp))
-                    if (n.isEmpty()) Quiet(say.freeUp, ::clean, icon = Icons.Trash) else Primary(if (chosen.isEmpty() && q.group != Group.ALIKE) say.downloadAll else say.download, { download(n); st.picked = emptySet() }, icon = Icons.Download)
+                    if (wipe) FreeChip(if (chosen.isNotEmpty()) size else loose.second, Modifier.padding(end = 6.dp), ::clean)
+                    Primary(if (chosen.isEmpty() && q.group != Group.ALIKE && !wipe) say.downloadAll else say.download, { download(n); st.picked = emptySet() }, icon = Icons.Download.takeIf { chosen.isEmpty() || !wipe })
                 }
             }
         }

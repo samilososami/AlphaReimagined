@@ -4,7 +4,10 @@ package app.alphareimagined.core
 interface CardWords {
     // Borrar de la tarjeta
     val freeUp: String
-    val allOnPhone: String
+    fun fresh(n: Int): String
+    fun freeSize(size: String): String
+    fun freeNote(n: Int): String
+    fun ofCard(size: String): String
     val sweepChosen: String
     val sweepAlike: String
     val sweepAlikeNote: String
@@ -68,7 +71,10 @@ interface CardWords {
 
 internal object EnglishCard : CardWords {
     override val freeUp = "Free up card"
-    override val allOnPhone = "All on the phone"
+    override fun fresh(n: Int) = "${English.number(n)} new"
+    override fun freeSize(size: String) = "Free up $size"
+    override fun freeNote(n: Int) = if (n == 1) "1 file already on the phone" else "${English.number(n)} files already on the phone"
+    override fun ofCard(size: String) = "of the $size on the card"
     override val sweepChosen = "Selected"
     override val sweepAlike = "Near-identical"
     override val sweepAlikeNote = "The sharpest of each set stays"
@@ -130,7 +136,10 @@ internal object EnglishCard : CardWords {
 
 internal object SpanishCard : CardWords {
     override val freeUp = "Liberar tarjeta"
-    override val allOnPhone = "Todo en el móvil"
+    override fun fresh(n: Int) = if (n == 1) "1 nuevo" else "${Spanish.number(n)} nuevos"
+    override fun freeSize(size: String) = "Liberar $size"
+    override fun freeNote(n: Int) = if (n == 1) "1 archivo que ya está en el móvil" else "${Spanish.number(n)} archivos que ya están en el móvil"
+    override fun ofCard(size: String) = "de los $size que hay en la tarjeta"
     override val sweepChosen = "Lo seleccionado"
     override val sweepAlike = "Casi iguales"
     override val sweepAlikeNote = "Se queda la más nítida de cada serie"

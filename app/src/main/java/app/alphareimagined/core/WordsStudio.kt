@@ -42,9 +42,10 @@ interface StudioWords {
     val howMany: String
     val noLimit: String
     val off: String
+    val on: String
     fun seconds(n: Int): String
     fun minutes(n: Int): String
-    val remoteCopy: String
+    val remoteCopyShort: String
     val remoteCopyNote: String
     val grid: String
     val bulb: String
@@ -110,6 +111,7 @@ interface StudioWords {
     val blueWaiting: String
     val wakeTitle: String
     val wakeNote: String
+    val wakeBlocked: String
     val wakeCard: String
     val wakeShoot: String
     val waking: String
@@ -130,9 +132,17 @@ interface StudioWords {
     val commander: String
     val commanderNote: String
     val commanderOff: String
+    val commanderChecking: String
+    fun commanderRefused(code: Int): String
+    val pairAgain: String
+    val blueChoose: String
+    val blueAsleep: String
+    val blueLinked: String
+    val blueUse: String
+    val unpairByHand: String
     val photoMode: String
     val videoMode: String
-    val blueButtonRefused: String
+    fun blueButtonRefused(code: Int): String
     val sleepCamera: String
     val sleepCameraNote: String
     val sleepRefused: String
@@ -189,10 +199,11 @@ internal object EnglishStudio : StudioWords {
     override val howMany = "Number of photos"
     override val noLimit = "No limit"
     override val off = "Off"
+    override val on = "On"
     override fun seconds(n: Int) = "$n s"
     override fun minutes(n: Int) = "$n min"
-    override val remoteCopy = "Copy each photo to the phone"
-    override val remoteCopyNote = "It is also kept on the card"
+    override val remoteCopyShort = "Copy to the phone"
+    override val remoteCopyNote = "Each photo is also kept on the card"
     override val grid = "Grid"
     override val bulb = "Bulb"
     override fun movieMode(letter: String?) = if (letter == null) "Movie" else "Movie $letter"
@@ -276,6 +287,7 @@ internal object EnglishStudio : StudioWords {
     override val blueWaiting = "Waiting for the camera"
     override val wakeTitle = "Connect without touching the camera"
     override val wakeNote = "Switches on its Wi-Fi and connects. With Cnct. while Power OFF enabled, it also works with the camera switched off."
+    override val wakeBlocked = "Not available while Bluetooth Rmt Ctrl is on in the camera."
     override val wakeCard = "Open card"
     override val wakeShoot = "Remote"
     override val waking = "Switching on the camera's Wi-Fi"
@@ -295,16 +307,24 @@ internal object EnglishStudio : StudioWords {
     override fun locationSent(ago: Int, within: Int) = "Sent " + (if (ago < 2) "just now" else "$ago s ago") + ", within $within m"
     override val commander = "Remote commander"
     override val commanderNote = "Shoots, records and zooms without Wi-Fi and using very little battery. There is no live view."
-    override val commanderOff = "Off on the camera. While it is on, location linking is not available."
+    override val commanderOff = "It is off on the camera. Once it is on, the app notices by itself."
+    override val commanderChecking = "Asking the camera if it allows it"
+    override fun commanderRefused(code: Int) = "The camera does not accept this phone as a remote, code $code. Pairing it again with Bluetooth Rmt Ctrl already on usually fixes it."
+    override val pairAgain = "Pair again"
+    override val blueChoose = "With Bluetooth Rmt Ctrl on, the phone works as a remote. With it off, it can add the location to photos and switch on the camera's Wi-Fi. The camera does not allow both at once."
+    override val blueAsleep = "Switched off"
+    override val blueLinked = "Connected by Bluetooth"
+    override val blueUse = "Remote and location"
+    override val unpairByHand = "Android did not remove the pairing. It can be deleted in the phone's Bluetooth settings."
     override val photoMode = "Photo"
     override val videoMode = "Video"
-    override val blueButtonRefused = "The camera did not accept the button. Bluetooth Rmt Ctrl must be on."
+    override fun blueButtonRefused(code: Int) = "The camera did not accept the button, code $code. Connecting again to find out why."
     override val sleepCamera = "Turn off the camera"
     override val sleepCameraNote = "The power lever stays at ON"
-    override val sleepRefused = "The camera did not turn off."
+    override val sleepRefused = "This camera did not accept being turned off over Bluetooth."
     override fun unpair(name: String) = "Remove $name"
     override val unpairAction = "Remove this camera"
-    override val unpairNote = "The app stops using it over Bluetooth. To delete the pairing completely, also remove it in the phone's Bluetooth settings."
+    override val unpairNote = "The phone forgets the pairing. To use it again, the camera has to be paired from its menu."
 }
 
 internal object SpanishStudio : StudioWords {
@@ -353,10 +373,11 @@ internal object SpanishStudio : StudioWords {
     override val howMany = "Número de fotos"
     override val noLimit = "Sin límite"
     override val off = "No"
+    override val on = "Sí"
     override fun seconds(n: Int) = "$n s"
     override fun minutes(n: Int) = "$n min"
-    override val remoteCopy = "Copiar cada foto al móvil"
-    override val remoteCopyNote = "En la tarjeta también se queda"
+    override val remoteCopyShort = "Copiar al móvil"
+    override val remoteCopyNote = "Cada foto se queda también en la tarjeta"
     override val grid = "Cuadrícula"
     override val bulb = "Bulb"
     override fun movieMode(letter: String?) = if (letter == null) "Vídeo" else "Vídeo $letter"
@@ -437,6 +458,7 @@ internal object SpanishStudio : StudioWords {
     override val blueWaiting = "Esperando a la cámara"
     override val wakeTitle = "Conectar sin tocar la cámara"
     override val wakeNote = "Le enciende el Wi-Fi y se conecta. Con Conex. dur. APAG. activado, funciona incluso con la cámara apagada."
+    override val wakeBlocked = "No disponible mientras M. a dist. Bluetooth esté activado en la cámara."
     override val wakeCard = "Abrir la tarjeta"
     override val wakeShoot = "Disparar"
     override val waking = "Encendiendo el Wi-Fi de la cámara"
@@ -456,14 +478,22 @@ internal object SpanishStudio : StudioWords {
     override fun locationSent(ago: Int, within: Int) = "Enviada " + (if (ago < 2) "ahora mismo" else "hace $ago s") + ", con $within m de margen"
     override val commander = "Mando a distancia"
     override val commanderNote = "Dispara, graba y hace zoom sin Wi-Fi y con muy poca batería. No hay imagen en directo."
-    override val commanderOff = "Desactivado en la cámara. Mientras esté activado, el vínculo de ubicación no funciona."
+    override val commanderOff = "Está desactivado en la cámara. Al activarlo, la app se entera sola."
+    override val commanderChecking = "Preguntando a la cámara si lo permite"
+    override fun commanderRefused(code: Int) = "La cámara no admite este móvil como mando, código $code. Suele arreglarse emparejándolo otra vez con M. a dist. Bluetooth ya activado."
+    override val pairAgain = "Emparejar"
+    override val blueChoose = "Con M. a dist. Bluetooth activado, el móvil hace de mando. Desactivado, puede poner la ubicación en las fotos y encender el Wi-Fi de la cámara. La cámara no permite las dos cosas a la vez."
+    override val blueAsleep = "Apagada"
+    override val blueLinked = "Conectada por Bluetooth"
+    override val blueUse = "Mando y ubicación"
+    override val unpairByHand = "Android no ha borrado el emparejamiento. Se puede quitar en los ajustes de Bluetooth del móvil."
     override val photoMode = "Foto"
     override val videoMode = "Vídeo"
-    override val blueButtonRefused = "La cámara no ha aceptado el botón. M. a dist. Bluetooth tiene que estar activado."
+    override fun blueButtonRefused(code: Int) = "La cámara no ha aceptado el botón, código $code. Se vuelve a conectar para saber por qué."
     override val sleepCamera = "Apagar la cámara"
     override val sleepCameraNote = "La palanca de encendido se queda en ON"
-    override val sleepRefused = "La cámara no se ha apagado."
+    override val sleepRefused = "Esta cámara no ha aceptado apagarse por Bluetooth."
     override fun unpair(name: String) = "Quitar $name"
     override val unpairAction = "Quitar esta cámara"
-    override val unpairNote = "La app deja de usarla por Bluetooth. Para borrar el emparejamiento del todo, hay que quitarla también en los ajustes de Bluetooth del móvil."
+    override val unpairNote = "El móvil olvida el emparejamiento. Para volver a usarla hay que emparejarla desde el menú de la cámara."
 }
