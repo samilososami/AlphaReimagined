@@ -16,7 +16,7 @@ const TEXT = {
     title: 'Alpha Reimagined: your Sony Alpha deserves a better app',
     desc: 'Free Android app that copies Sony Alpha photos to your phone by cable or Wi-Fi and shoots remotely. The alternative to Imaging Edge Mobile and Creators’ App.',
     h1: 'Your Sony Alpha deserves a better app',
-    lead: 'Tired of how unintuitive Imaging Edge Mobile and Creators’ App are, and of how they look? Me too, so I made my own. Alpha Reimagined is free, it’s for Android, it copies your photos to your phone by cable or Wi-Fi, and it controls the camera from there.',
+    lead: 'Imaging Edge Mobile and Creators’ App are unintuitive, and their design leaves room for improvement. Alpha Reimagined is a free alternative for Android that copies your photos to your phone by cable or Wi-Fi and lets you control the camera remotely.',
     cableH: 'Cable is the fastest way',
     cableP: 'Plug the camera into your phone and the card opens by itself. It works with any Alpha, and even videos over 4 GB copy.',
     wifiH: 'Over Wi-Fi, by scanning a QR code',
