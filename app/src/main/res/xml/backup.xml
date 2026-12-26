@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- El .zip de las apartadas no cabe en la copia de Google, que admite 25 MB, y la haría fallar entera. De un móvil a otro sí viaja. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="aside/" />
+    </cloud-backup>
+    <device-transfer />
+</data-extraction-rules>

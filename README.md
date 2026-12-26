@@ -59,7 +59,8 @@ Recognition runs entirely on your phone. No photo is uploaded.
 ## Know what’s left to copy
 
 - **Calendar:** each day’s color shows whether its photos are on your phone. One tap copies what’s missing.
-- **Free up the card:** delete from the camera what’s already on your phone. Each copy is checked first.
+- **Free up the card:** delete from the camera what’s already on your phone. Each copy is checked first. It can also remove the RAW files that have their JPG.
+- **Tidy up your phone:** remove repeated copies and keep the sharpest of near-identical shots. The rest go into a .zip inside the app and can be restored.
 - **Albums and activity:** folders on your phone, busiest days and longest streak.
 
 <picture>

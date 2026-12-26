@@ -52,6 +52,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.alphareimagined.ASIDE
 import app.alphareimagined.Hub
 import app.alphareimagined.core.Kind
 import app.alphareimagined.core.Meta
@@ -101,7 +102,7 @@ fun ViewerScreen(hub: Hub, st: GalleryState, start: Int, back: () -> Unit, downl
                     Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(10.dp)) {
                         val on = shot.key in st.picked
                         Quiet(if (on) say.selected else say.selectOne, { st.picked = if (on) st.picked - shot.key else st.picked + shot.key }, Modifier.weight(1f), if (on) Icons.Check else null)
-                        if (uri != null) Quiet(say.viewInGallery, { show(uri) }, Modifier.weight(1f)) else Primary(say.download, { download(shot) }, Modifier.weight(1f), Icons.Download)
+                        if (uri != null) Quiet(if (uri.startsWith(ASIDE)) say.viewAside else say.viewInGallery, { show(uri) }, Modifier.weight(1f)) else Primary(say.download, { download(shot) }, Modifier.weight(1f), Icons.Download)
                     }
                 }
             }

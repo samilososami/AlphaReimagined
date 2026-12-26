@@ -86,7 +86,7 @@ class GalleryShotsTest {
     @Before fun ingles() = speak(Tongue.ENGLISH)
 
     private fun GalleryState.with(q: Query) = apply { query = q }
-    @Composable private fun G(hub: Hub, st: GalleryState) = GalleryScreen(hub, st, {}, {}, {}, {}, {})
+    @Composable private fun G(hub: Hub, st: GalleryState) = GalleryScreen(hub, st, {}, {}, {}, {}, {}) {}
 
     @Test fun rejilla() = GalleryState().let { st -> shoot("g_grid") { G(it, st) } }
     @Test fun eligiendo() = GalleryState().let { st -> shoot("g_pick", true, before = { _, l -> st.picked = l.slice(2..8).map { it.key }.toSet() }) { G(it, st) } }
@@ -98,6 +98,8 @@ class GalleryShotsTest {
             hub.markSaved(s, android.content.ContentUris.withAppendedId(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id).toString()) }
     }
     @Test fun liberar() { speak(Tongue.SPANISH); GalleryState().let { st -> shoot("g_free_es", true, erasable = true, before = ::copied) { G(it, st) } } }
+    @Test fun liberarPorWifi() { speak(Tongue.SPANISH); GalleryState().let { st -> shoot("g_free_wifi_es", link = Link.WIFI, before = ::copied) { G(it, st) } } }
+    @Test fun liberarAlgoPorWifi() { speak(Tongue.SPANISH); GalleryState().let { st -> shoot("g_free_wifi_some_es", true, Link.WIFI, before = { h, l -> copied(h, l.take(30)) }) { G(it, st) } } }
     @Test fun liberarAlgo() { speak(Tongue.SPANISH); GalleryState().let { st -> shoot("g_free_some_es", erasable = true, before = { h, l -> copied(h, l.take(30)) }) { G(it, st) } } }
     @Test fun liberarElegidas() { speak(Tongue.SPANISH); GalleryState().let { st -> shoot("g_free_pick_es", erasable = true, before = { h, l -> copied(h, l.take(10)); st.picked = l.slice(2..18).map { it.key }.toSet() }) { G(it, st) } } }
     @Test fun carpetas() = GalleryState().with(Query(group = Group.DAY)).let { st -> shoot("g_days") { G(it, st) } }

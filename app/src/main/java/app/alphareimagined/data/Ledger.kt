@@ -14,7 +14,7 @@ import app.alphareimagined.core.Subject
 import java.time.LocalDate
 
 /** Memoria de la app: qué se ha guardado ya y qué metadatos conocemos de cada toma. */
-class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 5) {
+class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 6) {
     data class Saved(val key: String, val loose: String, val uri: String)
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -24,9 +24,39 @@ class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 5)
         audits(db)
         looks(db)
         lessons(db)
+        phone(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) { if (from < 2) albums(db); if (from < 3) audits(db); if (from < 4) looks(db); if (from < 5) lessons(db) }
+    override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) { if (from < 2) albums(db); if (from < 3) audits(db); if (from < 4) looks(db); if (from < 5) lessons(db); if (from < 6) phone(db) }
+
+    /** Lo que ya se sabe de un archivo del móvil, mientras no cambie. */
+    class Memo(val size: Long, val stamp: Long, val taken: Long, val camera: Boolean, val edited: Boolean, val print: Glance? = null, val crisp: Float? = null) {
+        fun with(print: Glance? = this.print, crisp: Float? = this.crisp) = Memo(size, stamp, taken, camera, edited, print, crisp)
+    }
+
+    private fun phone(db: SQLiteDatabase) { db.execSQL("CREATE TABLE phone(uri TEXT PRIMARY KEY, size INTEGER, stamp INTEGER, taken INTEGER, camera INTEGER, edited INTEGER, eye INTEGER, print BLOB, crisp REAL)") }
+
+    fun memos(eye: Int): HashMap<String, Memo> = readableDatabase.rawQuery("SELECT uri, size, stamp, taken, camera, edited, eye, print, crisp FROM phone", null).use { c ->
+        val out = HashMap<String, Memo>()
+        while (c.moveToNext()) out[c.getString(0)] = Memo(c.getLong(1), c.getLong(2), c.getLong(3), c.getInt(4) == 1, c.getInt(5) == 1,
+            if (c.isNull(7) || c.getInt(6) != eye) null else Glance(Glance.of(c.getBlob(7))), if (c.isNull(8)) null else c.getFloat(8))
+        out
+    }
+    fun putMemos(items: Map<String, Memo>, eye: Int) = writableDatabase.run {
+        beginTransaction()
+        try {
+            for ((u, m) in items) insertWithOnConflict("phone", null, ContentValues().apply {
+                put("uri", u); put("size", m.size); put("stamp", m.stamp); put("taken", m.taken); put("camera", if (m.camera) 1 else 0); put("edited", if (m.edited) 1 else 0); put("eye", eye); put("print", m.print?.bytes()); put("crisp", m.crisp)
+            }, SQLiteDatabase.CONFLICT_REPLACE)
+            setTransactionSuccessful()
+        } finally {
+            endTransaction()
+        }
+    }
+    fun dropMemos(uris: Collection<String>) = writableDatabase.run {
+        beginTransaction()
+        try { for (u in uris) delete("phone", "uri=?", arrayOf(u)); setTransactionSuccessful() } finally { endTransaction() }
+    }
 
     /** Lo que se ha corregido a mano: esta foto es de este tema. */
     private fun lessons(db: SQLiteDatabase) { db.execSQL("CREATE TABLE lesson(key TEXT PRIMARY KEY, eye INTEGER, subject TEXT, print BLOB)") }
@@ -65,7 +95,7 @@ class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 5)
             endTransaction()
         }
     }
-    fun forgetGlances() { writableDatabase.delete("glance", null, null) }
+    fun forgetGlances() { writableDatabase.delete("glance", null, null); writableDatabase.delete("phone", null, null) }
 
     private fun albums(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE album(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT)")

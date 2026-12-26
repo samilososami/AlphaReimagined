@@ -36,6 +36,7 @@ import app.alphareimagined.core.Trace
 import app.alphareimagined.core.explain
 import app.alphareimagined.core.recover
 import app.alphareimagined.core.say
+import app.alphareimagined.data.Attic
 import app.alphareimagined.data.Images
 import app.alphareimagined.data.Ledger
 import app.alphareimagined.data.Prefs
@@ -93,6 +94,9 @@ data class Count(val done: Int, val total: Int)
 /** Para qué se conecta: la cámara enseña su tarjeta o se deja manejar, pero no las dos cosas a la vez. */
 enum class Purpose { CARD, REMOTE }
 
+/** Delante del nombre de una foto apartada, donde iría la dirección de su copia en la galería. */
+const val ASIDE = "aside:"
+
 /** Estado único de la app: la cámara conectada, lo que hay en su tarjeta y lo que ya tenemos. */
 class Hub(val app: Application) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -109,6 +113,9 @@ class Hub(val app: Application) {
     val bond = Bond(this)
     val sweeper = Sweeper(this)
     val gatherer = Gatherer(this)
+    /** Las fotos apartadas, en su .zip. */
+    val attic = Attic(File(app.filesDir, "aside"))
+    val tidier = Tidier(this)
 
     private val _phase = MutableStateFlow<Phase>(Phase.Offline)
     val phase: StateFlow<Phase> = _phase
@@ -149,6 +156,7 @@ class Hub(val app: Application) {
             _shelves.value = ledger.shelves()
             _metas.value = ledger.metas()
             _total.value = ledger.saved().size
+            attic.load()
             delay(3000)
             audit()
         }
@@ -540,16 +548,29 @@ class Hub(val app: Application) {
         }
     }
 
+    /** Las copias que siguen en el móvil. Las apartadas también cuentan: están en su .zip y no hace falta volver a traerlas. */
+    private suspend fun copies(): (Shot) -> String? = withContext(Dispatchers.IO) {
+        val all = ledger.saved()
+        val alive = saver.existing(all.map { it.uri })
+        val (ok, gone) = all.partition { it.uri in alive }
+        ledger.forget(gone.map { it.key })
+        _total.value = ok.size
+        attic.load()
+        val copies = Known(ok.map { it.key to it.uri }); val aside = Known(attic.items.value.map { it.shot.key to ASIDE + it.name })
+        ({ copies.find(it) ?: aside.find(it) })
+    }
+
+    /** Han cambiado las copias del móvil: se vuelve a mirar cuáles hay de lo que enseña la cámara. */
+    internal suspend fun recount() {
+        val find = copies()
+        val old = _saved.value; val still = withContext(Dispatchers.IO) { saver.existing(old.values.filter { !it.startsWith(ASIDE) }) }
+        val now = HashMap<String, String>()
+        for (s in _shots.value) (find(s) ?: old[s.key]?.takeIf { it in still })?.let { now[s.key] = it }
+        _saved.value = now
+    }
+
     private suspend fun read(s: CameraSource, quiet: Boolean) {
-        val rows = withContext(Dispatchers.IO) {
-            val all = ledger.saved()
-            val alive = saver.existing(all.map { it.uri })
-            val (ok, gone) = all.partition { it.uri in alive }
-            ledger.forget(gone.map { it.key })
-            _total.value = ok.size
-            ok
-        }
-        val copies = Known(rows.map { it.key to it.uri })
+        val copies = copies()
         // Los datos leídos por cable sirven también por Wi-Fi, y al revés.
         val facts = Known(_metas.value.map { it.key to it.value })
         val learnt = HashMap<String, Meta>()
@@ -567,7 +588,7 @@ class Hub(val app: Application) {
             for (shot in b.shots) {
                 list[shot.key] = shot
                 if (shot.key !in _metas.value) facts.find(shot)?.let { learnt[shot.key] = it }
-                val uri = copies.find(shot) ?: gallery["${shot.name.lowercase()}|${shot.size}"].takeIf { shot.size > 0 }
+                val uri = copies(shot) ?: gallery["${shot.name.lowercase()}|${shot.size}"].takeIf { shot.size > 0 }
                 if (uri != null) have[shot.key] = uri
             }
             if (!quiet) publish()

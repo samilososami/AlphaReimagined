@@ -85,6 +85,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.alphareimagined.ASIDE
 import app.alphareimagined.Count
 import app.alphareimagined.Copy
 import app.alphareimagined.Hub
@@ -139,7 +140,7 @@ class GalleryState {
 }
 
 @Composable
-fun GalleryScreen(hub: Hub, st: GalleryState, back: () -> Unit, view: (Int) -> Unit, download: (List<Shot>) -> Unit, openTransfer: () -> Unit, openCalendar: () -> Unit) {
+fun GalleryScreen(hub: Hub, st: GalleryState, back: () -> Unit, view: (Int) -> Unit, download: (List<Shot>) -> Unit, openTransfer: () -> Unit, openCable: () -> Unit = {}, openCalendar: () -> Unit) {
     val t = tones
     val shots by hub.shots.collectAsStateWithLifecycle()
     val metas by hub.metas.collectAsStateWithLifecycle()
@@ -189,7 +190,9 @@ fun GalleryScreen(hub: Hub, st: GalleryState, back: () -> Unit, view: (Int) -> U
 
     // Las que sobran de cada serie: todas menos la más nítida, y solo si ya se sabe cuál es.
     val spare = remember(dirs, open) { if (q.group != Group.ALIKE) emptyList() else (open?.let(::listOf) ?: dirs).filter { it.best.isNotEmpty() }.flatMap { d -> val stems = d.shots.filter { it.key in d.best }.map { it.stem }.toSet(); d.shots.filter { it.stem !in stems } } }
-    fun clean() { cleaning = heaps(shots.filter { it.key in st.picked }, open?.takeIf { q.group != Group.ALIKE }?.let { it.title to it.shots }, shots, saved.keys, spare) }
+    // Las apartadas no son una copia: en el móvil ya no están enteras.
+    val here = remember(saved) { saved.filterValues { !it.startsWith(ASIDE) }.keys }
+    fun clean() { cleaning = heaps(shots.filter { it.key in st.picked }, open?.takeIf { q.group != Group.ALIKE }?.let { it.title to it.shots }, shots, here, spare, q.kinds == setOf(Kind.RAW)) }
 
     fun group(g: Group) { st.query = q.copy(group = if (q.group == g) Group.NONE else g, like = null); st.folder = null }
     fun leave() { when { st.picked.isNotEmpty() -> st.picked = emptySet(); st.folder != null -> st.folder = null; q.like != null -> st.leaveLike(); else -> back() } }
@@ -247,12 +250,14 @@ fun GalleryScreen(hub: Hub, st: GalleryState, back: () -> Unit, view: (Int) -> U
             if (busy) TransferPill(hub, openTransfer)
             val n = if (chosen.isNotEmpty()) chosen else if (q.group == Group.ALIKE) sharpest else if (st.folder != null) keepPairs(showing.filter { it.key !in saved }, settings.pair) else fresh
             // Con todo ya en el móvil, lo que queda por hacer es liberar la tarjeta.
-            val wipe = online && !busy && reading == null && shots.isNotEmpty() && hub.source?.canDelete == true
+            val able = hub.source?.canDelete == true
+            // Por Wi-Fi no se puede borrar, pero sí decir cuánto se liberaría con el cable.
+            val wipe = online && !busy && reading == null && shots.isNotEmpty() && (able || (phase as Phase.Online).link == Link.WIFI)
             // Lo que ya está en el móvil y se puede quitar de la tarjeta, comprobado en el propio móvil.
-            val loose by produceState(0 to 0L, wipe, shots, saved) { if (wipe) value = hub.sweeper.copies(shots.filter { it.key in saved }).let { c -> val l = shots.filter { s -> c[s.key].let { it != null && it != Copy.NONE } }; l.size to l.sumOf { it.size } } }
+            val loose by produceState(0 to 0L, wipe, shots, saved) { if (wipe) value = hub.sweeper.copies(shots.filter { it.key in here }).let { c -> val l = shots.filter { s -> c[s.key].let { it != null && it != Copy.NONE } }; l.size to l.sumOf { it.size } } }
             val total = remember(shots) { shots.sumOf { it.size } }
             // Sin nada que descargar, la barra entera es la tarjeta por vaciar.
-            val clear = wipe && n.isEmpty()
+            val clear = wipe && n.isEmpty() && (able || loose.first > 0)
             AnimatedVisibility(clear, enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) { FreeStrip(loose.second, loose.first, if (total > 0) loose.second / total.toFloat() else 0f, go = ::clean) }
             AnimatedVisibility(!clear && online && !busy && (chosen.isNotEmpty() || (n.isNotEmpty() && reading == null)), enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut()) {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(t.surface).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -263,7 +268,7 @@ fun GalleryScreen(hub: Hub, st: GalleryState, back: () -> Unit, view: (Int) -> U
                         if (size > 0) T(sizeText(size), Type.small, t.soft)
                     }
                     if (chosen.isNotEmpty()) IconBtn(Icons.Album, say.addToAlbum, { shelving = true }, Modifier.padding(end = 4.dp))
-                    if (wipe) FreeChip(if (chosen.isNotEmpty()) size else loose.second, Modifier.padding(end = 6.dp), ::clean)
+                    if (wipe && (able || (chosen.isEmpty() && loose.first > 0))) FreeChip(if (chosen.isNotEmpty()) size else loose.second, Modifier.padding(end = 6.dp), ::clean)
                     Primary(if (chosen.isEmpty() && q.group != Group.ALIKE && !wipe) say.downloadAll else say.download, { download(n); st.picked = emptySet() }, icon = Icons.Download.takeIf { chosen.isEmpty() || !wipe })
                 }
             }
@@ -274,7 +279,10 @@ fun GalleryScreen(hub: Hub, st: GalleryState, back: () -> Unit, view: (Int) -> U
         AlbumSheet(shelves, picked.mapNotNullTo(HashSet(), shelves::of), days = false, { shelving = false }) { id, name -> hub.addToAlbum(id, name, st.picked, emptySet()); st.picked = emptySet() }
     }
     if (searching && glances != null) SearchSheet(hub.curator.lexicon, remember(shots, glances) { shots.mapNotNull { s -> glances[s.key]?.let { s.key to it } }.toMap() }, looking != null || reading != null, { searching = false }) { st.query = q.copy(text = it, group = Group.NONE); st.folder = null }
-    cleaning?.let { h -> CleanSheet(hub, h) { cleaning = null; st.picked = emptySet() } }
+    cleaning?.let { h ->
+        if (hub.source?.canDelete == false && hub.sweeper.flow.value == null) Sheet({ cleaning = null }) { CableCard(remember(h) { h.filter { it.title == say.sweepCopied || it.partner.isNotEmpty() } }) { cleaning = null; openCable() } }
+        else CleanSheet(hub, h) { cleaning = null; st.picked = emptySet() }
+    }
     editing?.let { a -> EditAlbumSheet(a, shelves, { editing = null }, { hub.renameAlbum(a, it) }) { hub.dropAlbum(a) } }
     sheet?.let { s -> GallerySheet(s, st, shots, metas, indexing, sharp, glances) { sheet = null } }
 }

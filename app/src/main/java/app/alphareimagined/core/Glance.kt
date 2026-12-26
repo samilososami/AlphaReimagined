@@ -96,14 +96,19 @@ fun takes(shots: List<Shot>, glances: Map<String, Glance>): List<Take> =
  * Cada una se compara con la anterior y también con la primera, para que una serie larga no acabe lejos de donde empezó.
  */
 fun series(shots: List<Shot>, glances: Map<String, Glance>): List<List<Take>> {
+    return runs(takes(shots.filter { it.kind != Kind.VIDEO }, glances)).filter { it.size > 1 }
+}
+
+/** Reparte todos los disparos en series. La de uno solo es la de una foto que no se parece a sus vecinas. */
+fun runs(takes: List<Take>): List<List<Take>> {
     val out = ArrayList<MutableList<Take>>()
-    for (t in takes(shots.filter { it.kind != Kind.VIDEO }, glances).sortedBy { it.at }) {
+    for (t in takes.sortedBy { it.at }) {
         val run = out.lastOrNull()
         val gap = if (run == null) 0 else (t.at - run.last().at) / 1000
         val need = when { gap <= 90 -> .91f; gap <= 900 -> .95f; else -> 2f }
         if (run != null && t.glance.like(run.last().glance) >= need && t.glance.like(run.first().glance) >= need - .04f) run += t else out += mutableListOf(t)
     }
-    return out.filter { it.size > 1 }
+    return out
 }
 
 /** La más nítida de una serie, si ya se han medido todas. */

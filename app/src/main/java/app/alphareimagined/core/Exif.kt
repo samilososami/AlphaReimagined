@@ -10,7 +10,10 @@ import java.nio.ByteOrder
 object Exif {
     /** Dónde está la vista previa de 1616x1080 que Sony mete dentro de cada foto. */
     data class Preview(val offset: Long, val size: Int)
-    data class Result(val meta: Meta, val preview: Preview?, val thumb: Preview? = null, val model: String? = null, val make: String? = null, val taken: Long? = null)
+    data class Result(val meta: Meta, val preview: Preview?, val thumb: Preview? = null, val model: String? = null, val make: String? = null, val taken: Long? = null, val software: String? = null) {
+        /** La cámara firma con su modelo y su versión. Si firma otro, la foto ha pasado por un editor. */
+        val edited get() = software != null && model != null && !software.startsWith(model, true)
+    }
 
     fun parse(b: ByteArray): Result? = runCatching {
         if (b.isJpeg(0)) jpeg(b) else if (b.size > 8 && (b[0] == 'I'.code.toByte() || b[0] == 'M'.code.toByte())) tiff(b, 0, raw = true) else null
@@ -30,7 +33,7 @@ object Exif {
             if (marker == 0xE2 && b.ascii(body, "MPF")) preview = runCatching { mpf(b, body + 4) }.getOrNull()
             p += 2 + len
         }
-        return if (meta == null && preview == null) null else Result(meta ?: Meta(), preview, exif?.thumb, exif?.model, exif?.make, exif?.taken)
+        return if (meta == null && preview == null) null else Result(meta ?: Meta(), preview, exif?.thumb, exif?.model, exif?.make, exif?.taken, exif?.software)
     }
 
     private fun ByteArray.ascii(at: Int, s: String) =
@@ -108,7 +111,7 @@ object Exif {
             return if (n > 0) Preview((base + at).toLong() and 0xFFFFFFFFL, n) else null
         }
         val second = if (root.next > 0) runCatching { Ifd(bb, base, root.next) }.getOrNull() else null
-        return Result(meta, if (raw) picture(root) else null, picture(second) ?: if (raw) picture(root) else null, root.text(0x0110), root.text(0x010F), (exif?.text(0x9003) ?: root.text(0x0132))?.let(::date))
+        return Result(meta, if (raw) picture(root) else null, picture(second) ?: if (raw) picture(root) else null, root.text(0x0110), root.text(0x010F), (exif?.text(0x9003) ?: root.text(0x0132))?.let(::date), root.text(0x0131))
     }
 
     /** "2026:12:24 15:30:12", hora local de la cámara. */

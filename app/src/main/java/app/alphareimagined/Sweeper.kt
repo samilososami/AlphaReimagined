@@ -1,12 +1,16 @@
 package app.alphareimagined
 
+import app.alphareimagined.core.CameraSource
+import app.alphareimagined.core.Exif
 import app.alphareimagined.core.Kind
+import app.alphareimagined.core.Lane
 import app.alphareimagined.core.Shot
 import app.alphareimagined.core.Told
 import app.alphareimagined.core.Trace
 import app.alphareimagined.core.explain
 import app.alphareimagined.core.say
 import java.io.IOException
+import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -20,7 +24,7 @@ import kotlinx.coroutines.withContext
 enum class Copy { NONE, SMALLER, WHOLE }
 
 /** Un borrado, desde que se comprueban las copias hasta que se libera el sitio. */
-data class Sweep(val total: Int, val checked: Int = 0, val done: Int = 0, val gone: Int = 0, val freed: Long = 0, val kept: Int = 0, val state: State = State.CHECKING, val error: String? = null) {
+data class Sweep(val total: Int, val checked: Int = 0, val done: Int = 0, val gone: Int = 0, val freed: Long = 0, val kept: Int = 0, val state: State = State.CHECKING, val error: String? = null, val alone: Int = 0) {
     enum class State { CHECKING, DELETING, DONE }
     val fraction get() = if (total == 0) 0f else if (state == State.CHECKING) 0f else done / total.toFloat()
 }
@@ -41,21 +45,23 @@ class Sweeper(private val hub: Hub) {
         }
     }
 
-    fun start(shots: List<Shot>, onlyCopied: Boolean) {
+    /** [partner] es el JPG de cada RAW que se borra por tenerlo: entonces se comprueba que está en la tarjeta. */
+    fun start(shots: List<Shot>, onlyCopied: Boolean, partner: Map<Shot, Shot> = emptyMap()) {
         val source = hub.source ?: return
         if (job?.isActive == true || hub.transfers.active.value || shots.isEmpty()) return
         state.value = Sweep(shots.size)
         job = hub.scope.launch {
             hub.curator.stop()
             try {
-                val go = if (onlyCopied) proven(shots) else shots
-                val kept = shots.size - go.size
-                state.update { it?.copy(total = go.size, kept = kept, state = Sweep.State.DELETING) }
+                val paired = if (partner.isEmpty()) shots else paired(source, shots, partner)
+                val go = if (onlyCopied) proven(paired) else paired
+                val kept = paired.size - go.size
+                state.update { it?.copy(total = go.size, kept = kept, alone = shots.size - paired.size, state = Sweep.State.DELETING) }
                 if (go.isNotEmpty()) {
                     val gone = withContext(Dispatchers.IO) { source.delete(go) { n -> state.update { it?.copy(done = n) } } }
                     hub.erased(gone)
                     state.update { it?.copy(gone = gone.size, freed = go.filter { s -> s.key in gone }.sumOf { s -> s.size }, state = Sweep.State.DONE, error = if (gone.size < go.size) say.someNotDeleted(go.size - gone.size) else null) }
-                } else state.update { it?.copy(state = Sweep.State.DONE, error = say.nothingDeleted) }
+                } else state.update { it?.copy(state = Sweep.State.DONE, error = if (paired.isEmpty()) null else say.nothingDeleted) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {
@@ -86,6 +92,36 @@ class Sweeper(private val hub: Hub) {
             ok
         }
     }
+
+    /** De los RAW, los que de verdad tienen su JPG en la tarjeta: se abren los dos, dicen haberse hecho en el mismo instante y el JPG llega hasta el final. */
+    private suspend fun paired(source: CameraSource, raws: List<Shot>, partner: Map<Shot, Shot>): List<Shot> = withContext(Dispatchers.IO) {
+        raws.filterIndexed { i, r ->
+            state.update { it?.copy(checked = i + 1) }
+            val j = partner[r] ?: return@filterIndexed false
+            // Sin poder leer trozos queda lo que dice la lista: mismo nombre y mismo momento.
+            if (!source.canPeek) return@filterIndexed j.size > 0 && abs(j.takenAt - r.takenAt) <= 2000
+            suspend fun taken(s: Shot) = source.peek(s, 0, minOf(HEAD, s.size).toInt(), Lane.Priority.FETCH)?.let { Exif.parse(it)?.taken }
+            val at = taken(j)
+            val ok = at != null && at == taken(r) && ends(source, j)
+            if (!ok) Trace.add("${r.name}: kept on the card, its JPG could not be confirmed")
+            ok
+        }
+    }
+
+    /** Un JPG acaba con su marca. Detrás puede haber relleno, pero no más. */
+    private suspend fun ends(source: CameraSource, j: Shot): Boolean {
+        var to = j.size
+        repeat(6) {
+            val n = minOf(HEAD, to).toInt(); if (n < 4) return false
+            val b = source.peek(j, to - n, n, Lane.Priority.FETCH) ?: return false
+            for (i in b.size - 2 downTo 0) if (b[i] == 0xFF.toByte() && b[i + 1] == 0xD9.toByte()) return true
+            if (b.any { it != b[0] }) return false
+            to -= n - 1
+        }
+        return false
+    }
+
+    private companion object { const val HEAD = 64L * 1024 }
 
     fun seen() { if (state.value?.state == Sweep.State.DONE) state.value = null }
 }

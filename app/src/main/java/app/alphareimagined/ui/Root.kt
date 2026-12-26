@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.alphareimagined.ASIDE
 import app.alphareimagined.Hub
 import app.alphareimagined.Phase
 import app.alphareimagined.Purpose
@@ -44,6 +45,8 @@ sealed interface Screen {
     data object Shoot : Screen
     data object Webcam : Screen
     data object Blue : Screen
+    data object Tidy : Screen
+    data object Aside : Screen
 }
 
 /** Pantallas que son imagen: fondo negro y giran con el móvil. */
@@ -101,17 +104,19 @@ fun Root(hub: Hub, r: Router, nfc: NfcState, askNotify: () -> Unit, openWifi: ()
         when (s) {
             Screen.Home, Screen.Usb, Screen.Wifi -> StageScreens(hub, hero, s, r, nfc, ::open, openWifi, openNfc) { r.open(Screen.Albums) }
             Screen.Scan -> ScanScreen(r::back) { code -> r.back(); hub.connectWifi(code) }
-            Screen.Gallery -> GalleryScreen(hub, gallery, r::back, { r.open(Screen.Viewer(it)) }, ::download, { r.open(Screen.Transfer) }) { r.open(Screen.Calendar) }
+            Screen.Gallery -> GalleryScreen(hub, gallery, r::back, { r.open(Screen.Viewer(it)) }, ::download, { r.open(Screen.Transfer) }, { hub.disconnect(); r.reset(); open(Screen.Usb) }) { r.open(Screen.Calendar) }
             Screen.Calendar -> CalendarScreen(hub, calendar, { keepPairs(it, prefs.pair) }, r::back, { days ->
                 gallery.query = gallery.query.copy(days = days); gallery.folder = null; calendar.picked = emptySet(); r.back()
             }, ::download) { r.open(Screen.Transfer) }
-            Screen.Albums -> AlbumsScreen(hub, r::back, show)
-            is Screen.Viewer -> ViewerScreen(hub, gallery, s.index, r::back, { download(listOf(it)) }, show) { shot ->
+            Screen.Albums -> AlbumsScreen(hub, r::back, r::open, show)
+            Screen.Tidy -> TidyScreen(hub, r::back) { hub.tidier.close(); r.back(); r.open(Screen.Aside) }
+            Screen.Aside -> AsideScreen(hub, r::back)
+            is Screen.Viewer -> ViewerScreen(hub, gallery, s.index, r::back, { download(listOf(it)) }, { u -> if (u?.startsWith(ASIDE) == true) r.open(Screen.Aside) else show(u) }) { shot ->
                 // En toda la tarjeta, no solo en lo que se estaba viendo.
                 gallery.findLike(shot.key); r.back()
             }
             Screen.Transfer -> { val leave = { if (r.top == Screen.Transfer) r.back() }; TransferScreen(hub, leave, leave) { show(if (it.size == 1) it.first() else null) } }
-            Screen.Settings -> SettingsScreen(hub, r::back) { r.open(Screen.Albums) }
+            Screen.Settings -> SettingsScreen(hub, r::back, { r.open(Screen.Tidy) }) { r.open(Screen.Albums) }
             Screen.Shoot -> ShootScreen(hub, r::back, r::open) { show(it) }
             Screen.Webcam -> WebcamScreen(hub, small, r::back, { goal = Screen.Webcam; hub.want(Purpose.REMOTE); r.open(Screen.Wifi) }, float) { show(it) }
             Screen.Blue -> BlueScreen(hub, r::back) { goal = Screen.Shoot; r.open(it) }

@@ -86,7 +86,7 @@ fun folders(shots: List<Shot>, metas: Map<String, Meta>, group: Group, shelves: 
             .sortedBy { f -> when (f.id) { LATER -> 99; UNCLEAR -> 98; else -> Subject.valueOf(f.id).ordinal } }
         Group.ALIKE -> series(shots, glances).asReversed().map { run ->
             val first = run.first().shots.first()
-            Folder("s" + first.stem, seriesTitle(first.takenAt), run.flatMap { it.shots }, finest(run)?.shots?.mapTo(HashSet()) { it.key }.orEmpty())
+            Folder("s" + first.stem, momentTitle(first.takenAt), run.flatMap { it.shots }, finest(run)?.shots?.mapTo(HashSet()) { it.key }.orEmpty())
         }
         Group.DAY -> by { it.day.toString() to dayTitle(it.day) }
         Group.MONTH -> by { YearMonth.from(it.day).let { m -> m.toString() to monthTitle(m) } }
@@ -100,7 +100,7 @@ private const val LATER = "?"
 private const val UNCLEAR = "-"
 
 /** «Yesterday, 18:32» o «22 Dec, 18:32». */
-private fun seriesTitle(at: Long): String {
+fun momentTitle(at: Long): String {
     val t = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()); val d = t.toLocalDate(); val now = LocalDate.now()
     val day = if (ChronoUnit.DAYS.between(d, now) in 0..1) dayTitle(d, now) else shortDay(d, year = d.year != now.year)
     return day + ", " + "%02d:%02d".format(t.hour, t.minute)

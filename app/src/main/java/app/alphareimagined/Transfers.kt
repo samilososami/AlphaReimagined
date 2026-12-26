@@ -114,7 +114,7 @@ class Transfers(private val hub: Hub) {
         for ((i, original) in shots.withIndex()) {
             if (state.value?.state == Transfer.State.STOPPING) return finish(Transfer.State.STOPPED)
             state.update { it?.copy(index = i, itemBytes = 0, itemTotal = original.size) }
-            if (hub.prefs.now.skipDuplicates && original.key in hub.saved.value) {
+            if (hub.prefs.now.skipDuplicates && hub.saved.value[original.key]?.startsWith(ASIDE) == false) {
                 state.update { it?.copy(skipped = it.skipped + 1, bytes = it.bytes + original.size) }
                 continue
             }

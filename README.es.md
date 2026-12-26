@@ -59,7 +59,8 @@ El reconocimiento funciona dentro del móvil. No se sube ninguna foto.
 ## Saber qué falta por copiar
 
 - **Calendario:** el color de cada día indica si sus fotos están en el móvil. Con un toque se copia lo que falta.
-- **Liberar la tarjeta:** elimina de la cámara lo que ya está en el móvil, tras comprobar cada copia.
+- **Liberar la tarjeta:** elimina de la cámara lo que ya está en el móvil, tras comprobar cada copia. También los RAW que tienen su JPG.
+- **Ordenar el móvil:** quita las copias repetidas y, de las fotos casi iguales, deja la más nítida. Las demás van a un .zip dentro de la app y se pueden recuperar.
 - **Álbumes y actividad:** carpetas en el móvil, días con más fotos y racha más larga.
 
 <picture>

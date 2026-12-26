@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.MediaStore
 import androidx.test.core.app.ApplicationProvider
 import app.alphareimagined.core.*
+import app.alphareimagined.ui.heaps
 import java.io.File
 import java.io.RandomAccessFile
 import kotlinx.coroutines.runBlocking
@@ -27,7 +28,7 @@ import org.robolectric.annotation.GraphicsMode
 class HomeTest {
     private val app get() = ApplicationProvider.getApplicationContext<android.app.Application>()
     private val card = System.getenv("FAKECAM")?.let(::File)
-    private val cards = System.getenv("CARDS")?.let(::File)
+    private val cards = System.getenv("CARDS")?.let(::File); private val raws = cards?.let { File(it, "raws.img") }?.takeIf { it.exists() }
 
     @Before fun galeria() {
         GalleryProvider.dir = kotlin.io.path.createTempDirectory("galeria").toFile(); GalleryProvider.rows.clear()
@@ -58,6 +59,29 @@ class HomeTest {
         assertEquals((all - mine.drop(2).toSet()).map { it.key }.toSet(), hub.shots.value.map { it.key }.toSet())
         val p = ProcessBuilder("fsck.vfat", "-n", f.path).redirectErrorStream(true).start(); val text = p.inputStream.bufferedReader().readText(); assertEquals(text, 0, p.waitFor())
         assertEquals("las copias del móvil, intactas", 4, GalleryProvider.rows.size)
+        hub.disconnect(); settle(500) { false }
+    }
+
+    /** Fuera los RAW que tienen su JPG en la tarjeta. El que está solo se queda, y también el de un JPG que no se lee entero. */
+    @Test fun borrarLosRaw() {
+        assumeTrue(raws != null)
+        val f = File.createTempFile("tarjeta", ".img").apply { deleteOnExit() }; raws!!.copyTo(f, true)
+        val hub = Hub(app); hub.begin(DiskSource.open(FakeReader(listOf(RandomAccessFile(f, "rw")), writable = true)))
+        settle(20_000) { hub.shots.value.isNotEmpty() && hub.reading.value == null }
+        val all = hub.shots.value; val h = heaps(emptyList(), null, all, emptySet(), emptyList()).first(); assertEquals(say.sweepPaired, h.title)
+        val by = all.groupBy { it.name.substringBefore('.') }
+        // 1 y 2, con su JPG. 3, solo RAW. 4, su JPG se cortó. 5, el mismo nombre de otra foto. 6, solo JPG.
+        assertEquals(setOf("DSC00001", "DSC00002", "DSC00004", "DSC00005"), h.shots.map { it.name.substringBefore('.') }.toSet()); assertTrue(h.shots.all { it.kind == Kind.RAW })
+        hub.sweeper.start(h.shots, onlyCopied = false, partner = h.partner); settle(30_000) { hub.sweeper.flow.value?.state == Sweep.State.DONE }
+        val r = hub.sweeper.flow.value!!; assertEquals("$r", 2, r.gone); assertEquals(2, r.alone); assertNull(r.error)
+        val gone = listOf("DSC00001", "DSC00002").map { n -> by.getValue(n).first { it.kind == Kind.RAW } }; assertEquals(gone.sumOf { it.size }, r.freed)
+        assertEquals((all - gone.toSet()).map { it.key }.toSet(), hub.shots.value.map { it.key }.toSet())
+        val p = ProcessBuilder("fsck.vfat", "-n", f.path).redirectErrorStream(true).start(); val text = p.inputStream.bufferedReader().readText(); assertEquals(text, 0, p.waitFor())
+        // Lo que dice la tarjeta al volver a leerla.
+        hub.disconnect(); settle(500) { false }; hub.begin(DiskSource.open(FakeReader(listOf(RandomAccessFile(f, "rw")), writable = true))); settle(20_000) { hub.shots.value.isNotEmpty() && hub.reading.value == null }
+        assertEquals((all - gone.toSet()).map { it.name }.sorted(), hub.shots.value.map { it.name }.sorted())
+        // Pidiendo además que estén copiados, no sale ninguno.
+        val left = heaps(emptyList(), null, hub.shots.value, emptySet(), emptyList()).first(); hub.sweeper.seen(); hub.sweeper.start(left.shots, onlyCopied = true, partner = left.partner); settle(20_000) { hub.sweeper.flow.value?.state == Sweep.State.DONE }; assertEquals(0, hub.sweeper.flow.value!!.gone)
         hub.disconnect(); settle(500) { false }
     }
 

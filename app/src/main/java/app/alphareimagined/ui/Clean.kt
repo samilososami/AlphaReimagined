@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -76,22 +77,27 @@ import app.alphareimagined.Gathering
 import app.alphareimagined.Hub
 import app.alphareimagined.Sweep
 import app.alphareimagined.core.Shot
+import app.alphareimagined.core.rawWithJpeg
 import app.alphareimagined.core.say
 import kotlinx.coroutines.launch
 
-/** Un montón de fotos que se puede borrar de una vez. */
-class Heap(val icon: ImageVector, val title: String, val note: String?, val shots: List<Shot>)
+/** Un montón de fotos que se puede borrar de una vez. [partner], si son RAW que sobran por tener su JPG, dice cuál es el de cada uno. */
+class Heap(val icon: ImageVector, val title: String, val note: String?, val shots: List<Shot>, val partner: Map<Shot, Shot> = emptyMap())
 
 /**
  * Los montones que se ofrecen: lo elegido, lo que ya está en el móvil, las casi iguales menos la más nítida de cada serie,
- * la carpeta abierta y lo antiguo.
+ * la carpeta abierta, los RAW que tienen su JPG y lo antiguo. Con [raw], esos van los primeros.
  */
-internal fun heaps(chosen: List<Shot>, folder: Pair<String, List<Shot>>?, all: List<Shot>, saved: Set<String>, spare: List<Shot>): List<Heap> = buildList {
+internal fun heaps(chosen: List<Shot>, folder: Pair<String, List<Shot>>?, all: List<Shot>, saved: Set<String>, spare: List<Shot>, raw: Boolean = false): List<Heap> = buildList {
+    val pairs = rawWithJpeg(all)
+    fun raws() { if (pairs.isNotEmpty()) add(Heap(Icons.Pair, say.sweepPaired, say.sweepPairedNote, pairs.keys.toList(), pairs)) }
+    if (raw) raws()
     if (chosen.isNotEmpty()) add(Heap(Icons.Check, say.sweepChosen, null, chosen))
     if (folder != null && folder.second.isNotEmpty()) add(Heap(Icons.Folder, folder.first, null, folder.second))
     if (spare.isNotEmpty()) add(Heap(Icons.Alike, say.sweepAlike, say.sweepAlikeNote, spare))
     val have = all.filter { it.key in saved }
     if (have.isNotEmpty()) add(Heap(Icons.Phone, say.sweepCopied, null, have))
+    if (!raw) raws()
     val limit = System.currentTimeMillis() - 30L * 24 * 3600 * 1000
     val old = all.filter { it.takenAt in 1 until limit }
     if (old.isNotEmpty() && old.size < all.size) add(Heap(Icons.Clock, say.sweepOld, null, old))
@@ -176,35 +182,52 @@ fun CleanSheet(hub: Hub, heaps: List<Heap>, close: () -> Unit) {
         if (now != null) Sweeping(now, shut)
         else {
             val copies by produceState<Map<String, Copy>?>(null, heaps) { value = hub.sweeper.copies(heaps.flatMap { it.shots }.distinctBy { it.key }) }
-            CleanCard(heaps, copies, remember { hub.shots.value.sumOf { it.size } }) { l, only -> hub.sweeper.start(l, only) }
+            CleanCard(heaps, copies, remember { hub.shots.value.sumOf { it.size } }) { l, only, partner -> hub.sweeper.start(l, only, partner) }
         }
     }
 }
 
 @Composable
-fun CleanCard(heaps: List<Heap>, copies: Map<String, Copy>?, total: Long, go: (List<Shot>, Boolean) -> Unit) = Column(Modifier.heightIn(max = 720.dp).verticalScroll(rememberScrollState())) {
+fun CleanCard(heaps: List<Heap>, copies: Map<String, Copy>?, total: Long, go: (List<Shot>, Boolean, Map<Shot, Shot>) -> Unit) = Column(Modifier.heightIn(max = 720.dp).verticalScroll(rememberScrollState())) {
     val t = tones
     var at by remember { mutableIntStateOf(0) }
-    var only by remember { mutableStateOf(true) }
+    // Quien quita los RAW que tienen su JPG los quiere fuera estén o no en el móvil. Lo demás, solo si está copiado.
+    val picks = remember { mutableStateMapOf<Boolean, Boolean>() }
+    val lone = heaps.getOrNull(at)?.partner?.isEmpty() != false
+    val only = picks[lone] ?: lone
     heaps.getOrNull(at)?.let { h -> Gauge(remember(h, copies, only) { h.shots.sumOf { if (only && copies?.get(it.key) == Copy.NONE) 0 else it.size } }, total) }
-    for ((i, h) in heaps.withIndex()) Row(
-        Modifier.padding(horizontal = 10.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (i == at) t.raised else t.surface).press({ at = i }, role = Role.RadioButton, depth = .99f).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(h.icon, null, Modifier.padding(end = 16.dp).size(24.dp), tint = if (i == at) t.accentInk else t.soft)
-        Column(Modifier.weight(1f)) { T(h.title, Type.label); if (h.note != null) T(h.note, Type.small, t.soft, Modifier.padding(top = 1.dp)) }
-        Column(Modifier.padding(start = 12.dp), horizontalAlignment = Alignment.End) { T(say.number(h.shots.size), Type.num); T(sizeText(h.shots.sumOf { it.size }), Type.small, t.soft) }
-    }
+    for ((i, h) in heaps.withIndex()) HeapRow(h, i == at, Modifier.press({ at = i }, role = Role.RadioButton, depth = .99f))
     val heap = heaps.getOrNull(at) ?: return@Column
     val none = remember(heap, copies) { heap.shots.filter { copies?.get(it.key) == Copy.NONE } }
     val smaller = remember(heap, copies) { heap.shots.count { copies?.get(it.key) == Copy.SMALLER } }
     // Si están todas en el móvil no hay nada que decidir.
-    AnimatedVisibility(copies != null && none.isNotEmpty()) { Box(Modifier.padding(top = 6.dp)) { SwitchRow(say.onlyCopied, say.onlyCopiedNote(none.size), only, Icons.Phone) { only = it } } }
+    AnimatedVisibility(copies != null && none.isNotEmpty()) { Box(Modifier.padding(top = 6.dp)) { SwitchRow(say.onlyCopied, say.onlyCopiedNote(none.size), only, Icons.Phone) { picks[lone] = it } } }
     val list = if (only) heap.shots - none.toSet() else heap.shots
     val lost = if (only) 0 else none.size
-    val warning = when { copies == null -> say.checkingCopies; lost > 0 -> say.willBeLost(lost); smaller > 0 -> say.onlySmaller(smaller); list.isEmpty() -> say.nothingCopied; else -> say.copiesStay }
+    val warning = when { copies == null -> say.checkingCopies; lost > 0 -> say.willBeLost(lost); smaller > 0 -> say.onlySmaller(smaller); list.isEmpty() -> say.nothingCopied; lone -> say.copiesStay; else -> say.jpegStays }
     T(warning, Type.small, if (lost > 0 || smaller > 0) t.accentInk else t.soft, Modifier.padding(horizontal = 24.dp).padding(top = 14.dp))
     T(say.recoverNote, Type.small, t.soft, Modifier.padding(horizontal = 24.dp).padding(top = 6.dp, bottom = 16.dp))
-    Hold(if (list.isEmpty()) say.holdToDelete else say.holdToDelete + ", " + sizeText(list.sumOf { it.size }), copies != null && list.isNotEmpty(), Modifier.padding(horizontal = 16.dp)) { go(list, only) }
+    Hold(if (list.isEmpty()) say.holdToDelete else say.holdToDelete + ", " + sizeText(list.sumOf { it.size }), copies != null && list.isNotEmpty(), Modifier.padding(horizontal = 16.dp)) { go(list, only, heap.partner) }
+}
+
+@Composable
+private fun HeapRow(h: Heap, on: Boolean, modifier: Modifier = Modifier) {
+    val t = tones
+    Row(Modifier.padding(horizontal = 10.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (on) t.raised else t.surface).then(modifier).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(h.icon, null, Modifier.padding(end = 16.dp).size(24.dp), tint = if (on) t.accentInk else t.soft)
+        Column(Modifier.weight(1f)) { T(h.title, Type.label); if (h.note != null) T(h.note, Type.small, t.soft, Modifier.padding(top = 1.dp)) }
+        Column(Modifier.padding(start = 12.dp), horizontalAlignment = Alignment.End) { T(say.number(h.shots.size), Type.num); h.shots.sumOf { it.size }.let { if (it > 0) T(sizeText(it), Type.small, t.soft) } }
+    }
+}
+
+/** Por Wi-Fi se ve lo que se podría liberar, pero la cámara solo deja hacerlo con el cable. */
+@Composable
+fun CableCard(heaps: List<Heap>, go: () -> Unit) = Column {
+    T(say.cableToFree, Type.title, modifier = Modifier.padding(horizontal = 24.dp))
+    T(say.cableToFreeNote, Type.body, tones.soft, Modifier.padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 14.dp))
+    for (h in heaps) HeapRow(h, false)
+    Guide(say.menuUsb, modifier = Modifier.padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 14.dp))
+    Primary(say.connectCable, go, Modifier.fillMaxWidth().padding(horizontal = 16.dp), Icons.Cable)
 }
 
 /** Un botón que no se pulsa sin querer: hay que mantenerlo apretado hasta que se llena. */
@@ -247,6 +270,7 @@ fun Sweeping(s: Sweep, close: () -> Unit) = Column(Modifier.padding(bottom = 4.d
         when { !over && s.state == Sweep.State.CHECKING -> say.of(s.checked, s.total); !over -> say.doNotUnplug; s.gone > 0 -> say.filesDeleted(s.gone); else -> "" }, Type.body, t.soft, Modifier.padding(horizontal = 24.dp).padding(top = 6.dp),
     )
     if (over && s.kept > 0) T(say.keptBecause(s.kept), Type.small, t.soft, Modifier.padding(horizontal = 24.dp).padding(top = 6.dp))
+    if (over && s.alone > 0) T(say.keptAlone(s.alone), Type.small, t.soft, Modifier.padding(horizontal = 24.dp).padding(top = 6.dp))
     if (over && s.error != null) T(s.error, Type.small, t.accentInk, Modifier.padding(horizontal = 24.dp).padding(top = 6.dp))
     Spacer(Modifier.height(20.dp))
     if (!over) Barrel(if (s.state == Sweep.State.CHECKING) s.checked / s.total.coerceAtLeast(1).toFloat() else s.fraction) else Primary(say.done, close, Modifier.fillMaxWidth().padding(horizontal = 16.dp))

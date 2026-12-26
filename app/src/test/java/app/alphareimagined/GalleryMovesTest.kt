@@ -56,7 +56,7 @@ class GalleryMovesTest {
         settle { hub.shots.value.size == 48 && hub.shots.value.all { it.key in hub.curator.glances.value } && hub.curator.looking.value == null }
         val st = GalleryState()
         rule.mainClock.autoAdvance = false
-        rule.setContent { AlphaTheme(true) { GalleryScreen(hub, st, {}, {}, {}, {}, {}) } }
+        rule.setContent { AlphaTheme(true) { GalleryScreen(hub, st, {}, {}, {}, {}, {}) {} } }
         // Fotograma a fotograma, para pillar también los instantes en que la lista aún es la anterior.
         fun run(n: Int = 40) = repeat(n) { rule.mainClock.advanceTimeByFrame(); shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(3) }
         run(); assertEquals(48, st.visible.size)

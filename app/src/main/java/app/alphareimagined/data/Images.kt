@@ -104,14 +104,46 @@ class Images(context: Context, private val source: () -> CameraSource?, private 
 
     /** Cómo de nítida es, medido en la vista previa grande. null si la cámara no la da. */
     suspend fun crisp(shot: Shot): Float? = withContext(Dispatchers.IO) {
-        val b = embedded(shot, 1620, Lane.Priority.IDLE) ?: return@withContext null
+        embedded(shot, 1620, Lane.Priority.IDLE)?.let(::crisp)
+    }
+
+    private fun crisp(b: Bitmap): Float {
         val row = IntArray(b.width); val gray = ByteArray(b.width * b.height)
         for (y in 0 until b.height) {
             b.getPixels(row, 0, b.width, 0, y, b.width, 1)
             for (x in row.indices) { val c = row[x]; gray[y * b.width + x] = ((c shr 16 and 255) * 77 + (c shr 8 and 255) * 150 + (c and 255) * 29 shr 8).toByte() }
         }
-        crispness(gray, b.width, b.height)
+        return crispness(gray, b.width, b.height)
     }
+
+    // Lo mismo con archivos que ya están en el móvil. Aquí no hay cámara a la que esperar.
+
+    private fun slice(open: () -> InputStream, at: Long, size: Int): ByteArray? = open().use { i ->
+        var left = at
+        while (left > 0) { val n = i.skip(left); if (n <= 0) return null; left -= n }
+        ByteArray(size).takeIf { runCatching { DataInputStream(i).readFully(it) }.isSuccess }
+    }
+
+    /** La miniatura que lleva dentro, tratada igual que las de la cámara: así las huellas de unas y otras se pueden comparar. */
+    fun thumbOf(shot: Shot, head: ByteArray, open: () -> InputStream): Bitmap? {
+        val e = Exif.parse(head)
+        val t = e?.thumb?.let { p -> if (p.offset + p.size <= head.size) head.copyOfRange(p.offset.toInt(), p.offset.toInt() + p.size) else slice(open, p.offset, p.size) }
+        val b = t?.let { BitmapFactory.decodeByteArray(it, 0, it.size) } ?: return pictureOf(shot.kind, 420, open)
+        return upright(trimBars(b, shot), e?.meta?.orientation ?: 1)
+    }
+
+    /** La foto, reducida a unos [target] píxeles de largo. De un RAW, su vista previa. */
+    fun pictureOf(kind: Kind, target: Int, open: () -> InputStream): Bitmap? = runCatching {
+        val head = slice(open, 0, HEAD) ?: open().use { it.readBytes() }
+        val e = Exif.parse(head); val turn = e?.meta?.orientation ?: 1
+        if (kind == Kind.RAW) return e?.preview?.let { p -> slice(open, p.offset, p.size) }?.let { decode(it, target, turn) }
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        open().use { BitmapFactory.decodeStream(it, null, o) }
+        o.inSampleSize = sample(maxOf(o.outWidth, o.outHeight), target); o.inJustDecodeBounds = false
+        open().use { BitmapFactory.decodeStream(it, null, o) }?.let { turn(it, turn) }
+    }.getOrNull()
+
+    fun crispOf(kind: Kind, open: () -> InputStream): Float? = pictureOf(kind, 1620, open)?.let(::crisp)
 
     fun hasFull(shot: Shot): File? = File(full, hash(shot.key)).takeIf { it.exists() && (shot.size <= 0 || it.length() == shot.size) }
 

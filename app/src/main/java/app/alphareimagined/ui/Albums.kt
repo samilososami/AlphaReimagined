@@ -64,24 +64,26 @@ import kotlinx.coroutines.withContext
 data class Stack(val album: Album?, val uris: List<String>)
 
 @Composable
-fun AlbumsScreen(hub: Hub, back: () -> Unit, show: (String?) -> Unit) {
+fun AlbumsScreen(hub: Hub, back: () -> Unit, open: (Screen) -> Unit, show: (String?) -> Unit) {
+    val aside by hub.attic.items.collectAsStateWithLifecycle()
     val shelves by hub.shelves.collectAsStateWithLifecycle()
     val count by hub.savedCount.collectAsStateWithLifecycle()
     val saved by hub.saved.collectAsStateWithLifecycle()
     val stacks by produceState<List<Stack>?>(null, shelves, count, saved) { value = hub.stacks() }
     var edit by remember { mutableStateOf<Album?>(null) }
     BackHandler { back() }
-    AlbumsView(stacks, shelves, back, { edit = it }, show) { uris -> uris.take(3).forEachIndexed { i, u -> Copy(u, i) } }
+    AlbumsView(stacks, shelves, back, { edit = it }, show, { TidyStrip(aside.size, remember(aside) { hub.attic.length }, { open(Screen.Tidy) }) { open(Screen.Aside) } }) { uris -> uris.take(3).forEachIndexed { i, u -> Copy(u, i) } }
     edit?.let { a -> EditAlbumSheet(a, shelves, { edit = null }, { hub.renameAlbum(a, it) }) { hub.dropAlbum(a) } }
 }
 
 @Composable
-fun AlbumsView(stacks: List<Stack>?, shelves: Shelves, back: () -> Unit, edit: (Album) -> Unit, show: (String?) -> Unit, pile: @Composable androidx.compose.foundation.layout.BoxScope.(List<String>) -> Unit) {
+fun AlbumsView(stacks: List<Stack>?, shelves: Shelves, back: () -> Unit, edit: (Album) -> Unit, show: (String?) -> Unit, head: @Composable () -> Unit = {}, pile: @Composable androidx.compose.foundation.layout.BoxScope.(List<String>) -> Unit) {
     val t = tones
     Column(Modifier.fillMaxSize().background(t.bg).statusBarsPadding()) {
         TopBar(say.albums, back)
         if (stacks != null) LazyVerticalGrid(GridCells.Fixed(2), Modifier.weight(1f), contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 40.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            if (stacks.any { it.uris.isNotEmpty() }) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { head() }
             items(stacks, { it.album?.id ?: 0L }) { s ->
                 Column(Modifier.animateItem()) {
                     Box(Modifier.fillMaxWidth().aspectRatio(1.08f).press({ show(s.uris.firstOrNull()) }), Alignment.Center) {
