@@ -187,6 +187,20 @@ section.free{background:var(--surface)}
 .free p,.blue p{font-size:19px}
 .tall{height:min(76svh,740px);justify-self:center}
 
+/* Ordenar el móvil: una tira de película, con un aro a lápiz en la que se queda */
+section.tidy{background:var(--bg);overflow:hidden}
+.strip{overflow-x:auto;scrollbar-width:none;background:#171310}
+.strip::-webkit-scrollbar{display:none}
+.roll{--w:clamp(216px,24vw,420px);--hole:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='12'%3E%3Crect x='6' width='14' height='12' rx='3' fill='%233A332D'/%3E%3C/svg%3E");display:flex;gap:calc(var(--w)*.16);width:max-content;padding:42px var(--edge);background:var(--hole) 0 13px repeat-x,var(--hole) 0 calc(100% - 13px) repeat-x}
+.take{display:flex;gap:12px}
+.shot{position:relative;width:var(--w);padding:0;border-radius:4px}
+.shot img{display:block;width:100%;height:auto;border-radius:4px;opacity:.55;transition:opacity .35s}
+.shot[aria-pressed=true] img{opacity:1}
+.shot svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;z-index:1;pointer-events:none;stroke:var(--accent);stroke-width:5;stroke-linecap:round;stroke-linejoin:round;fill:none}
+.shot path{stroke-dasharray:1;stroke-dashoffset:1;opacity:0;transition:stroke-dashoffset .7s cubic-bezier(.5,0,.3,1),opacity 0s .7s}
+.seen .shot[aria-pressed=true] path{stroke-dashoffset:0;opacity:1;transition-delay:.15s,0s}
+.strip :focus-visible{outline-color:#fff}
+
 /* Bluetooth: la cámara al fondo y el móvil delante, sin nada que los una */
 section.blue{background:radial-gradient(60vw 54vw at 30% 52%,var(--glow),transparent) var(--bg);overflow:hidden}
 .blue .duo{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}

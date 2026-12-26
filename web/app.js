@@ -33,11 +33,14 @@ const TEXT = {
     getH: 'Download it free for Android',
     getP: 'It’s on GitHub, source code included. On a computer, scan the QR code with your phone.',
     shootH: 'Shoot the camera from your phone',
-    shootP: 'See what the camera sees on your phone, tap to focus, change the settings, take photos and record video, over Wi-Fi or cable. There’s also a timer, an intervalometer and a webcam mode.',
+    shootP: 'See what the camera sees on your phone, focus frames included. The shutter has two stages, like the one on the camera: hold it to focus and slide it up to take the photo. You can also record video and change the settings, over Wi-Fi or cable, and there’s a timer, an intervalometer and a webcam mode.',
     blueH: 'Connect over Bluetooth without touching the camera',
     blueP: 'The app turns on the camera’s Wi-Fi and connects to it, even when the camera is off. It also adds the location to your photos and works as a remote to shoot, record and zoom.',
     freeH: 'Free up space on the card',
-    freeP: 'Delete from the camera what’s already on your phone, once each copy has been checked. It can also remove near-identical shots and keep only the sharpest of each series.',
+    freeP: 'Delete from the camera what’s already on your phone, once each copy has been checked. It can also remove the RAW files that have their JPG and the near-identical shots, keeping only the sharpest of each series.',
+    tidyH: 'Tidy up the photos on your phone',
+    tidyP: 'The app removes exact copies and, from each series of near-identical photos, keeps the sharpest. The rest go into a .zip inside the app, where you can view and recover them.',
+    tidyTip: 'Tap a photo to change which one stays',
     filmH: 'The app in a minute and a half',
     watch: 'Watch the video',
     shootAlt: 'The phone controlling the camera, with the live picture, the focus point and the ISO ring',
@@ -95,11 +98,14 @@ const TEXT = {
     getH: 'Descarga gratuita para Android',
     getP: 'Disponible en GitHub, con el código fuente publicado. Desde un ordenador, basta con escanear el código QR con el móvil.',
     shootH: 'Controla la cámara desde el móvil',
-    shootP: 'El móvil muestra la imagen de la cámara en directo y permite enfocar con un toque, cambiar los ajustes, hacer fotos y grabar vídeo, por Wi-Fi o por cable. Incluye temporizador, intervalómetro y modo webcam.',
+    shootP: 'El móvil muestra la imagen de la cámara en directo, con los recuadros de enfoque. El disparador tiene dos tiempos, como el de la cámara: mantenerlo pulsado enfoca y deslizarlo hacia arriba hace la foto. También graba vídeo y cambia los ajustes, por Wi-Fi o por cable, e incluye temporizador, intervalómetro y modo webcam.',
     blueH: 'Conecta por Bluetooth sin tocar la cámara',
     blueP: 'La app enciende el Wi-Fi de la cámara y se conecta a ella, incluso con la cámara apagada. También añade la ubicación a las fotos y sirve de mando a distancia para disparar, grabar y hacer zoom.',
     freeH: 'Libera espacio en la tarjeta',
-    freeP: 'Elimina de la cámara lo que ya está en el móvil, después de comprobar cada copia. También puede borrar las tomas casi iguales y conservar solo la más nítida de cada serie.',
+    freeP: 'Elimina de la cámara lo que ya está en el móvil, después de comprobar cada copia. También puede borrar los RAW que tienen su JPG y las tomas casi iguales, y conservar solo la más nítida de cada serie.',
+    tidyH: 'Ordena las fotos del móvil',
+    tidyP: 'La app elimina las copias exactas y, de cada serie de fotos casi iguales, conserva la más nítida. Las demás pasan a un archivo .zip dentro de la app, donde se pueden ver y recuperar.',
+    tidyTip: 'Toca una foto para cambiar la que se conserva',
     filmH: 'La app en un minuto y medio',
     watch: 'Ver el vídeo',
     shootAlt: 'El móvil controla la cámara, con la imagen en directo, el enfoque y el anillo de ISO',
@@ -142,7 +148,8 @@ const SLIDES = [
   ['home', ['Home', 'Inicio'], ['From here you connect the camera, shoot it, use it as a webcam or link it over Bluetooth.', 'Acceso a la conexión por cable, Wi-Fi o Bluetooth, al control remoto y a la webcam.']],
   ['grid', ['The whole card', 'Toda la tarjeta'], ['Photos are grouped by day, with a mark on the ones you’ve already copied by cable or Wi-Fi.', 'Fotos agrupadas por día, con una marca en las que ya están en el móvil.']],
   ['view', ['Full-screen photo', 'Vista ampliada'], ['Open a photo full screen before deciding whether to download it.', 'Cada foto se puede ver a pantalla completa antes de descargarla.']],
-  ['shoot', ['Remote control', 'Control remoto'], ['Shoot, focus and change the settings while you watch the live picture.', 'Disparo, enfoque y ajustes con la imagen en directo.']],
+  ['shoot', ['Remote control', 'Control remoto'], ['Two-stage shutter, focus frames and the live picture.', 'Disparador de dos tiempos, recuadros de enfoque y la imagen en directo.']],
+  ['dial', ['Settings dial', 'Dial de ajustes'], ['Change the shooting settings without losing sight of the picture.', 'Los ajustes de disparo se cambian sin dejar de ver la imagen.']],
   ['webcam', ['Webcam', 'Webcam'], ['Record on your phone, keep it in a floating window or open it in OBS.', 'Grabación en el móvil, ventana flotante y emisión para OBS.']],
   ['topics', ['Folders by subject', 'Carpetas por tema'], ['The app sorts your photos into folders such as people, landscape, city or food.', 'Las fotos se organizan en carpetas como gente, paisaje, ciudad o comida.']],
   ['find', ['Search', 'Búsqueda'], ['Type beach, dog or snow and you get the photos that show it.', 'Al escribir playa, perro o nieve, aparecen las fotos que lo muestran.']],
@@ -152,7 +159,9 @@ const SLIDES = [
   ['days', ['Calendar', 'Calendario'], ['Each day’s color tells you whether you have all of its photos, some or none.', 'El color de cada día indica si están todas sus fotos en el móvil, algunas o ninguna.']],
   ['activity', ['Your activity', 'Actividad'], ['See which days and hours you shoot most, and your longest streak.', 'Los días y las horas con más fotos, y la racha más larga.']],
   ['transfer', ['Download in progress', 'Descarga en curso'], ['The ring fills up as photos copy, so you can see how much is left.', 'El anillo indica el progreso y el tiempo restante.']],
-  ['clean', ['Free up the card', 'Liberar la tarjeta'], ['Deletes from the camera what’s already on your phone, and checks each copy first.', 'Elimina de la cámara lo que ya está en el móvil, tras comprobar cada copia.']],
+  ['clean', ['Free up the card', 'Liberar la tarjeta'], ['Deletes from the camera what’s already on your phone, or the RAW files that have their JPG.', 'Elimina de la cámara lo que ya está en el móvil o los RAW que tienen su JPG.']],
+  ['tidy', ['Tidy up photos', 'Ordenar las fotos'], ['Removes exact copies and keeps the sharpest of each series.', 'Quita las copias exactas y deja la más nítida de cada serie.']],
+  ['aside', ['Set aside', 'Apartadas'], ['Photos set aside can be viewed, recovered, exported or deleted.', 'Las fotos apartadas se pueden ver, recuperar, exportar o eliminar.']],
   ['blue', ['Bluetooth', 'Bluetooth'], ['Turns on the camera’s Wi-Fi without touching it and adds the location to your photos.', 'Enciende el Wi-Fi de la cámara a distancia y añade la ubicación a las fotos.']],
   ['albums', ['Albums', 'Álbumes'], ['Each album you make is a folder on your phone with its photos inside.', 'Cada álbum es una carpeta del móvil con sus fotos.']],
   ['settings', ['Settings', 'Ajustes'], ['Language, JPG quality and an option to gather the camera’s photos already on your phone.', 'Idioma, calidad de los JPG y una opción para reunir las fotos de la cámara que ya estaban en el móvil.']],
@@ -162,6 +171,7 @@ const SAY = {
   subjects: ['Portraits,People,Sports and action,Landscapes,Sea and water,City,Interiors,Night,Sunset,Animals,Food,Flowers and detail,Vehicles,Objects'.split(','),
     'Retratos,Gente,Deporte y acción,Paisaje,Mar y agua,Ciudad,Interiores,Noche,Atardecer,Animales,Comida,Flores y detalle,Vehículos,Objetos'.split(',')],
   unsure: ['No clear subject', 'Sin tema claro'], like: [n => `Similar to ${n}`, n => `Parecidas a ${n}`], photo: ['Photo', 'Foto'],
+  frame: [(i, n) => `Photo ${i} of ${n}. Keep this one`, (i, n) => `Foto ${i} de ${n}. Conservar esta`],
   all: ['Synced', 'Sincronizado'], some: ['Partial', 'Parcial'], none: ['Pending', 'Pendiente'],
   sync: ['Sync', 'Sincronizar'], syncAll: ['Sync all', 'Sincronizar todo'], done: ['Everything is on the phone', 'Todo está en el móvil'],
   pend: [(n, s) => `${n} pending, ${s}`, (n, s) => `${n} ${n == 1 ? 'pendiente' : 'pendientes'}, ${s}`],
@@ -587,6 +597,26 @@ function ring(c, p, { marks, major, mid, turn, text, tall, size }) {
     requestAnimationFrame(run)
   }
   redraw.push(build)
+}
+
+/* ---------- Ordenar el móvil ---------- */
+{
+  const strip = $('#strip'), shots = $$('.shot', strip); let mine = false
+  /** El aro de la app: entre óvalo y rectángulo, no cierra donde empezó y sale distinto en cada foto. */
+  const wax = seed => 'M' + Array.from({ length: 73 }, (_, k) => {
+    const a = -2.2 - seed % 3 * .25 + k / 72 * (2 * Math.PI + .42), c = Math.cos(a), s = Math.sin(a), q = (Math.abs(c) ** 3.2 + Math.abs(s) ** 3.2) ** (-1 / 3.2)
+    const w = 1 + .022 * Math.sin(a * 3 + seed) + .014 * Math.sin(a * 5.3 + seed * 2) - .05 * (k / 72 - .5)
+    return `${(150 + 143 * c * q * w).toFixed(1)} ${(100 + 97 * s * q * w).toFixed(1)}`
+  }).join('L')
+  shots.forEach((b, i) => {
+    b.insertAdjacentHTML('beforeend', `<svg viewBox="0 0 300 200" aria-hidden="true"><path pathLength="1" d="${wax(i)}"/></svg>`)
+    b.onclick = () => { for (const x of b.parentNode.children) x.ariaPressed = x == b }
+  })
+  for (const t of $$('.take', strip)) new IntersectionObserver((l, o) => { if (l.at(-1).isIntersecting) { t.classList.add('seen'); o.disconnect() } }, { threshold: .4 }).observe(t)
+  // La tira corre con la página hasta que alguien la mueve o la toca.
+  for (const e of ['pointerdown', 'keydown', 'wheel']) strip.addEventListener(e, w => { if (e != 'wheel' || Math.abs(w.deltaX) > Math.abs(w.deltaY)) mine = true }, { passive: true })
+  live(strip, () => { if (mine) return; const r = strip.getBoundingClientRect(); strip.scrollLeft = (strip.scrollWidth - r.width) * clamp((innerHeight - r.top) / (innerHeight + r.height)) })
+  redraw.push(() => shots.forEach(b => { const l = [...b.parentNode.children]; b.ariaLabel = say('frame', l.indexOf(b) + 1, l.length) }))
 }
 
 /* ---------- Descarga ---------- */
