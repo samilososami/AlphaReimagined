@@ -103,7 +103,7 @@ class TidyTest {
         val card = hub.shots.value.first { it.name == whole.file }; assertEquals(ASIDE + whole.name, hub.saved.value[card.key]); assertEquals(Copy.NONE, runBlocking { hub.sweeper.copies(listOf(card)) }[card.key])
         // Recuperar: vuelve a la galería y sale del .zip.
         assertEquals(1, runBlocking { hub.tidier.restore(listOf(whole.name)) }); settle(300) { false }
-        assertTrue(whole.file in names()); assertEquals(away.size, hub.attic.items.value.size); assertFalse(hub.saved.value.getValue(card.key).startsWith(ASIDE)); assertEquals(Copy.WHOLE, runBlocking { hub.sweeper.copies(listOf(card)) }[card.key])
+        assertTrue(whole.file in names()); assertEquals(away.size, hub.attic.items.value.size); assertTrue("${hub.attic.length}", hub.attic.length < hub.attic.items.value.sumOf { it.size } + 100_000); assertFalse(hub.saved.value.getValue(card.key).startsWith(ASIDE)); assertEquals(Copy.WHOLE, runBlocking { hub.sweeper.copies(listOf(card)) }[card.key])
         // Otro arranque de la app lee lo mismo.
         val copy = Attic(hub.attic.file.parentFile!!).apply { load() }; assertEquals(hub.attic.items.value.map { it.name }, copy.items.value.map { it.name })
         runBlocking { hub.tidier.forget(hub.attic.items.value.map { it.name }) }; assertFalse(hub.attic.file.exists()); assertTrue(hub.attic.items.value.isEmpty())

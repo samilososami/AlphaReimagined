@@ -22,9 +22,9 @@ class ZipTest {
 
     /** Lo abre Python, que es estricto, y sale lo mismo que entró. */
     private fun check(f: File, all: Map<String, ByteArray>) {
-        val (code, text) = run("python3", "-I", "-c", "import zipfile,zlib,sys\nz=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None\nfor i in z.infolist(): print(i.filename,i.file_size,zlib.crc32(z.read(i)),i.date_time[0])", f.path)
+        val (code, text) = run("python3", "-I", "-c", "import zipfile,zlib,sys\nz=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None\nfor i in z.infolist(): print(i.filename,i.file_size,zlib.crc32(z.read(i)),sep='|')", f.path)
         assertEquals(text, 0, code)
-        val seen = text.trim().lines().filter { it.isNotEmpty() }.associate { it.split(' ').let { p -> p[0] to (p[1].toLong() to p[2].toLong()) } }
+        val seen = text.trim().lines().filter { it.isNotEmpty() }.associate { it.split('|').let { p -> p[0] to (p[1].toLong() to p[2].toLong()) } }
         assertEquals(all.mapValues { (_, b) -> b.size.toLong() to java.util.zip.CRC32().apply { update(b) }.value }, seen)
         Zip.open(f).use { z -> for ((n, b) in all) { assertTrue(z.sound(z[n]!!)); assertArrayEquals(b, z.open(z[n]!!).use { it.readBytes() }) } }
     }
@@ -88,7 +88,8 @@ class ZipTest {
         val two = put(whole); assertNotEquals(one, two); assertTrue(two.endsWith("DSC00001 (2).JPG")); assertEquals(two, put(small)); assertArrayEquals(whole, a.read(two).readBytes())
         a.add(s, "dsc00001.jpg|9000|5", 9000, ByteArrayInputStream(whole)); a.undo(); assertEquals(2, a.items.value.size)
         val b = Attic(dir).apply { load() }; assertEquals(a.items.value.map { it.name to it.shot }, b.items.value.map { it.name to it.shot }); assertEquals(s.key, b.items.value[0].shot.key)
-        b.remove(listOf(one)); assertEquals(listOf(two), b.items.value.map { it.name }); b.remove(listOf(two)); assertFalse(b.file.exists()); assertEquals(0L, b.length)
+        val (code, text) = run("unzip", "-lv", b.file.path); assertEquals(text, 0, code); assertFalse(text, "|" in text)
+        b.remove(listOf(one)); assertEquals(listOf(two), b.items.value.map { it.name }); check(b.file, mapOf(two to whole)); b.remove(listOf(two)); assertFalse(b.file.exists()); assertEquals(0L, b.length)
     }
 
     @Test fun algoEstropeadoSeNota() {

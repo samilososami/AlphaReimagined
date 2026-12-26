@@ -20,7 +20,7 @@ import java.util.zip.InflaterInputStream
  * qué tamaño se usan los campos de 64 bits; solo se cambia en las pruebas.
  */
 class Zip private constructor(private val file: File, private val io: RandomAccessFile, private val large: Long) : Closeable {
-    /** [at] es dónde empieza su cabecera; [packed] lo que ocupa dentro y [size] lo que ocupa fuera. [note] va solo en el índice. */
+    /** [at] es dónde empieza su cabecera; [packed] lo que ocupa dentro y [size] lo que ocupa fuera. [note] es solo nuestra: va en el índice, donde los demás programas no miran. */
     data class Entry(val name: String, val size: Long, val packed: Long, val crc: Long, val deflated: Boolean, val time: Int, val note: String, internal val at: Long)
 
     private val live = LinkedHashMap<String, Entry>()
@@ -81,13 +81,13 @@ class Zip private constructor(private val file: File, private val io: RandomAcce
         for (e in live.values) {
             val label = e.name.toByteArray(); val note = e.note.toByteArray()
             val extra = buildList { if (wide(e.size)) add(e.size); if (wide(e.packed)) add(e.packed); if (wide(e.at)) add(e.at) }
-            val room = if (extra.isEmpty()) 0 else 4 + extra.size * 8
-            out.write(ByteBuffer.allocate(46 + label.size + room + note.size).order(ByteOrder.LITTLE_ENDIAN).apply {
-                putInt(CENTRAL).putShort(45).putShort(if (room > 0) 45 else 20).putShort(UTF8).putShort(if (e.deflated) 8 else 0).putInt(e.time).putInt(e.crc.toInt())
+            val room = (if (extra.isEmpty()) 0 else 4 + extra.size * 8) + if (note.isEmpty()) 0 else 4 + note.size
+            out.write(ByteBuffer.allocate(46 + label.size + room).order(ByteOrder.LITTLE_ENDIAN).apply {
+                putInt(CENTRAL).putShort(45).putShort(if (extra.isNotEmpty()) 45 else 20).putShort(UTF8).putShort(if (e.deflated) 8 else 0).putInt(e.time).putInt(e.crc.toInt())
                 putInt(if (wide(e.packed)) -1 else e.packed.toInt()).putInt(if (wide(e.size)) -1 else e.size.toInt())
-                putShort(label.size.toShort()).putShort(room.toShort()).putShort(note.size.toShort()).putShort(0).putShort(0).putInt(0).putInt(if (wide(e.at)) -1 else e.at.toInt()).put(label)
-                if (room > 0) { putShort(1).putShort((extra.size * 8).toShort()); extra.forEach(::putLong) }
-                put(note)
+                putShort(label.size.toShort()).putShort(room.toShort()).putShort(0).putShort(0).putShort(0).putInt(0).putInt(if (wide(e.at)) -1 else e.at.toInt()).put(label)
+                if (extra.isNotEmpty()) { putShort(1).putShort((extra.size * 8).toShort()); extra.forEach(::putLong) }
+                if (note.isNotEmpty()) putShort(NOTE).putShort(note.size.toShort()).put(note)
             }.array())
         }
         val n = live.size; val size = out.size().toLong()
@@ -207,14 +207,15 @@ class Zip private constructor(private val file: File, private val io: RandomAcce
             val name = d.getShort(i + 28).u(); val extra = d.getShort(i + 30).u(); val note = d.getShort(i + 32).u()
             var packed = d.getInt(i + 20).u(); var full = d.getInt(i + 24).u(); var where = d.getInt(i + 42).u()
             val label = ByteArray(name).also { for (x in it.indices) it[x] = d.get(i + 46 + x) }
-            var x = i + 46 + name; val end = x + extra
+            var x = i + 46 + name; val end = x + extra; var words = ""
             while (x + 4 <= end) {
                 val tag = d.getShort(x).u(); val n = d.getShort(x + 2).u(); var y = x + 4
                 if (tag == 1) { if (full == 0xFFFFFFFFL) { full = d.getLong(y); y += 8 }; if (packed == 0xFFFFFFFFL) { packed = d.getLong(y); y += 8 }; if (where == 0xFFFFFFFFL) where = d.getLong(y) }
+                if (tag == NOTE.toInt()) words = String(ByteArray(n) { k -> d.get(y + k) })
                 x += 4 + n
             }
             if (where + 30 + packed > from) return false
-            val s = String(label); found[s] = Entry(s, full, packed, d.getInt(i + 16).u(), d.getShort(i + 10).u() == 8, d.getInt(i + 12), String(ByteArray(note) { k -> d.get(end + k) }), where)
+            val s = String(label); found[s] = Entry(s, full, packed, d.getInt(i + 16).u(), d.getShort(i + 10).u() == 8, d.getInt(i + 12), words, where)
             i = end + note
         }
         live.clear(); live.putAll(found)
@@ -228,6 +229,7 @@ class Zip private constructor(private val file: File, private val io: RandomAcce
         private const val UTF8: Short = 0x0800
         /** La que usa Android para alinear sus APK: todo el mundo la conoce y la salta. */
         private const val FILLER = 0xD935.toShort()
+        private const val NOTE: Short = 0x5341
         private const val EXTRA = 20
         private const val MOST = 256L shl 20
 

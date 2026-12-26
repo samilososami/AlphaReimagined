@@ -60,11 +60,11 @@ class Attic(private val dir: File) {
 
     @Synchronized fun remove(names: Collection<String>) { if (names.isNotEmpty()) { open().remove(names); settle() } }
 
-    /** Recupera el sitio de lo que ya no está. Rehacer el archivo cuesta: solo cuando lo que sobra pesa de verdad y caben los dos. */
+    /** Recupera el sitio de lo que ya no está. Rehacer uno pequeño es un momento; uno grande, solo cuando lo que sobra pesa de verdad. Y si caben los dos. */
     @Synchronized fun settle() {
         val z = zip ?: return
         if (z.entries.isEmpty()) { z.close(); zip = null; file.delete() }
-        else if (z.waste > maxOf(32L shl 20, z.used / 3) && room > z.used + (64L shl 20)) try { zip = z.tidy() } catch (e: IOException) { Trace.add("Set aside photos not compacted: ${e.message}"); runCatching { z.close() }; zip = null; open() }
+        else if (z.waste > (if (z.used < 200L shl 20) 64L shl 10 else maxOf(32L shl 20, z.used / 3)) && room > z.used + (64L shl 20)) try { zip = z.tidy() } catch (e: IOException) { Trace.add("Set aside photos not compacted: ${e.message}"); runCatching { z.close() }; zip = null; open() }
         tell()
     }
 
