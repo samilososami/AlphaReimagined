@@ -479,7 +479,7 @@ function ring(c, p, { marks, major, mid, turn, text, tall, size }) {
   const grid = $('#grid'), chips = $('#chips'); let pick = null          // null, {s: tema} o {k: foto}
   const cells = PHOTOS.map((p, k) => {
     const b = document.createElement('button'); b.type = 'button'
-    b.innerHTML = `<img src="img/p/${p.i}.webp" alt="" loading="lazy" width="420" height="420">`; b.onclick = () => set(pick?.k === k ? null : { k }); return b
+    b.innerHTML = `<img src="/img/p/${p.i}.webp" alt="" loading="lazy" width="420" height="420">`; b.onclick = () => set(pick?.k === k ? null : { k }); return b
   })
   grid.append(...cells)
   const themes = [...Array(14).keys()].filter(s => PHOTOS.some(p => p.s == s)).concat(-1)
