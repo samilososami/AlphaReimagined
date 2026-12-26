@@ -551,12 +551,13 @@ function ring(c, p, { marks, major, mid, turn, text, tall, size }) {
   addEventListener('pointermove', e => { if (!base) return; const k = over(e); if (k && (k != start || dragged)) { dragged = true; sweep(k) } })
   addEventListener('pointerup', () => setTimeout(() => base = null)); addEventListener('pointercancel', () => base = null)
   box.onclick = e => { const k = +e.target.closest('[data-k]')?.dataset.k; if (!k || busy) return; if (dragged) { dragged = false; return } picked.has(k) ? picked.delete(k) : picked.add(k); paint() }
-  // Cada día se llena de abajo arriba, más despacio cuantas más fotos le faltan. Los meses avanzan a la vez.
+  // Los días van de uno en uno y cada uno se llena de abajo arriba. Con pocos, más despacio, para que se vea.
   $('#sync').onclick = () => {
-    const turn = {}, t0 = performance.now()
-    const l = (picked.size ? [...picked] : order()).filter(k => days.get(k).got < days.get(k).n).sort((a, b) => a - b).map(k => {
-      const d = days.get(k), m = new Date(k).getMonth(); turn[m] = (turn[m] ?? -1) + 1
-      return { k, d, had: d.got, wait: turn[m] * 210, last: 420 + (d.n - d.got) * 11 }
+    const t0 = performance.now(), todo = (picked.size ? [...picked] : order()).filter(k => days.get(k).got < days.get(k).n).sort((a, b) => a - b), pace = clamp(2000 / todo.length, 40, 260)
+    let wait = 0
+    const l = todo.map(k => {
+      const d = days.get(k), o = { k, d, had: d.got, wait, last: cell.get(k).offsetParent ? pace * (.7 + (d.n - d.got) / 90) : 1 }   // en el móvil hay un mes que no se ve
+      wait += o.last; return o
     })
     picked.clear(); busy = true; paint()
     const run = t => {
