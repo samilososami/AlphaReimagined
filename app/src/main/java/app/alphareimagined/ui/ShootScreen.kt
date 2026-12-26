@@ -70,6 +70,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -113,10 +114,10 @@ fun ShootScreen(hub: Hub, back: () -> Unit, open: (Screen) -> Unit, show: (Strin
     val pace by hub.studio.pace.collectAsStateWithLifecycle()
     val notice by hub.studio.notice.collectAsStateWithLifecycle()
     var rhythm by remember { mutableStateOf(Rhythm()) }
-    var options by remember { mutableStateOf(false) }
+    var options by rememberSaveable { mutableStateOf(false) }
     val blue = s.blue != null
     val leave = { if (hub.phase.value.let { it is Phase.Offline || it is Phase.Failed }) { hub.clearFailure(); hub.want(Purpose.CARD) }; back() }
-    BackHandler(onBack = leave)
+    BackHandler { if (options) options = false else leave() }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         val r = remote
         if (r == null) {
@@ -143,11 +144,8 @@ fun ShootScreen(hub: Hub, back: () -> Unit, open: (Screen) -> Unit, show: (Strin
                 zoom = { way -> release(); if (way != 0) { val f = CompletableDeferred<Unit>(); finger = f; hub.studio.ask { it.zoom(way > 0) { f.await() }; true } } },
                 turn = hub.studio::turn,
                 aim = { p -> hub.studio.ask(say.aimRefused) { it.aim(p.x, p.y) } },
-                options = { options = true }, last = { last?.uri?.let(show) }, webcam = { open(Screen.Webcam) },
-            ))
-            if (options) Sheet({ options = false }) {
-                Options(panel, rhythm, s.grid, s.remoteCopy, { rhythm = it }, { v -> hub.prefs.update { it.copy(grid = v) } }, { v -> hub.prefs.update { it.copy(remoteCopy = v) } }, hub.studio::turn)
-            }
+                options = { options = !options }, last = { last?.uri?.let(show) }, webcam = { open(Screen.Webcam) },
+            ), dial = if (options) notches(panel, rhythm, s.grid, s.remoteCopy, { rhythm = it }, { v -> hub.prefs.update { it.copy(grid = v) } }, { v -> hub.prefs.update { it.copy(remoteCopy = v) } }, hub.studio::turn) else null)
             if (phase is Phase.Lost || phase is Phase.Connecting) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .72f))) { Waiting(phase, leave, hub::retry) }
         }
         notice?.let { n ->
@@ -193,7 +191,7 @@ internal fun Waiting(phase: Phase, back: () -> Unit, retry: () -> Unit) = Column
 }
 
 @Composable
-fun ShootView(d: Desk, back: () -> Unit, h: Hands, start: Knob? = null) {
+fun ShootView(d: Desk, back: () -> Unit, h: Hands, start: Knob? = null, dial: List<Notch>? = null) {
     val p = d.panel
     val free = remember(p) { Knob.DIALS.filter { k -> p[k]?.let { it.shown && Value.valid(k, it.now) } == true } }
     var knob by rememberSaveable { mutableStateOf(start ?: Knob.SHUTTER) }
@@ -201,32 +199,49 @@ fun ShootView(d: Desk, back: () -> Unit, h: Hands, start: Knob? = null) {
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).systemBarsPadding()) {
             if (maxWidth > maxHeight) Row(Modifier.fillMaxSize()) {
-                Finder(d, h, Modifier.weight(1f).fillMaxHeight(), back, tall = false)
-                Column(Modifier.width(340.dp).fillMaxHeight().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.SpaceBetween) {
-                    Readout(p, free, on) { knob = it }
-                    Turner(p, on, h.turn)
-                    Deck(d, h, 132)
+                Finder(d, h, Modifier.weight(1f).fillMaxHeight(), back, dial != null)
+                Under(dial, h.options, Modifier.width(340.dp).fillMaxHeight()) { m ->
+                    Column(m.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.SpaceBetween) {
+                        Readout(p, free, on) { knob = it }
+                        Turner(p, on, h.turn)
+                        Deck(d, h, 132)
+                    }
                 }
             } else Column(Modifier.fillMaxSize()) {
-                Status(d, back, h.options)
-                Finder(d, h, Modifier.fillMaxWidth().weight(1f), null, tall = true)
-                Column(Modifier.padding(horizontal = 14.dp).padding(bottom = 10.dp), Arrangement.spacedBy(12.dp)) {
-                    Readout(p, free, on) { knob = it }
-                    Turner(p, on, h.turn)
-                    Deck(d, h, 156)
+                Status(d, back, h.options, dial != null)
+                Finder(d, h, Modifier.fillMaxWidth().weight(1f), null)
+                Under(dial, h.options, Modifier.fillMaxWidth()) { m ->
+                    Column(m.padding(horizontal = 14.dp).padding(bottom = 10.dp), Arrangement.spacedBy(12.dp)) {
+                        Readout(p, free, on) { knob = it }
+                        Turner(p, on, h.turn)
+                        Deck(d, h, 156)
+                    }
                 }
             }
         }
     }
 }
 
+/** El dial sale desde abajo y tapa los mandos, que se quedan en su sitio: así la imagen no cambia de tamaño al abrirlo. */
 @Composable
-private fun Status(d: Desk, back: () -> Unit, options: () -> Unit) {
+private fun Under(dial: List<Notch>?, close: () -> Unit, modifier: Modifier, content: @Composable (Modifier) -> Unit) = Box(modifier, Alignment.BottomCenter) {
+    val up by animateFloatAsState(if (dial != null) 1f else 0f, spring(.86f, 380f), label = "dial")
+    // Mientras baja, se sigue viendo lo último que había en él.
+    val last = remember { arrayOf(dial) }.apply { if (dial != null) this[0] = dial }
+    content(if (up > .02f) Modifier.graphicsLayer { alpha = (1 - up * 1.6f).coerceIn(0f, 1f); val s = 1 - .05f * up; scaleX = s; scaleY = s }.then(if (dial != null) Modifier.clearAndSetSemantics {} else Modifier) else Modifier)
+    if (up > .02f) last[0]?.let { l ->
+        Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { close() } })
+        Crown(l, close, Modifier.graphicsLayer { translationY = (1 - up) * size.height; alpha = (up * 1.5f).coerceIn(0f, 1f) })
+    }
+}
+
+@Composable
+private fun Status(d: Desk, back: () -> Unit, options: () -> Unit, open: Boolean) {
     val soft = Color.White.copy(alpha = .66f)
     TopBar(null, back, Modifier) {
         Row(Modifier.padding(end = 4.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
             Facts(d, soft)
-            IconBtn(Icons.Settings, say.shootOptions, options)
+            IconBtn(Icons.Settings, say.shootOptions, options, tint = if (open) tones.accentInk else LocalContentColor.current)
         }
     }
 }
@@ -254,7 +269,7 @@ internal fun Cell(percent: Int) {
 
 /** La imagen en directo, y encima lo que hace falta ver al disparar: enfoque, tiempo y cuenta atrás. */
 @Composable
-private fun Finder(d: Desk, h: Hands, modifier: Modifier, back: (() -> Unit)?, tall: Boolean) {
+private fun Finder(d: Desk, h: Hands, modifier: Modifier, back: (() -> Unit)?, open: Boolean = false) {
     val t = tones
     var mark by remember { mutableStateOf<Offset?>(null) }
     val pop = remember { Animatable(0f) }
@@ -281,7 +296,7 @@ private fun Finder(d: Desk, h: Hands, modifier: Modifier, back: (() -> Unit)?, t
             drawPath(path, tint.copy(alpha = tint.alpha * seen), style = androidx.compose.ui.graphics.drawscope.Stroke(e, cap = StrokeCap.Round))
         }
         if (back != null) Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            IconBtn(Icons.Back, say.back, back); Row(verticalAlignment = Alignment.CenterVertically) { Facts(d, Color.White.copy(alpha = .8f)); IconBtn(Icons.Settings, say.shootOptions, h.options) }
+            IconBtn(Icons.Back, say.back, back); Row(verticalAlignment = Alignment.CenterVertically) { Facts(d, Color.White.copy(alpha = .8f)); IconBtn(Icons.Settings, say.shootOptions, h.options, tint = if (open) tones.accentInk else LocalContentColor.current) }
         }
         Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
             if (d.rolling) Badge { Box(Modifier.size(9.dp).clip(RoundedCornerShape(5.dp)).background(t.accent)); T(d.panel.recorded?.let(::clock) ?: say.recording, Type.num, Color.White) }
@@ -367,35 +382,33 @@ private fun Last(k: Taken?, open: () -> Unit) {
     }
 }
 
-/** Todo lo demás: lo que se elige de una lista, el temporizador y las copias. */
-@Composable
-fun Options(p: Panel, r: Rhythm, grid: Boolean, copy: Boolean, setRhythm: (Rhythm) -> Unit, setGrid: (Boolean) -> Unit, setCopy: (Boolean) -> Unit, turn: (Knob, Long) -> Unit) = Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
-    T(say.shootOptions, Type.title, modifier = Modifier.padding(horizontal = 24.dp))
-    Pick(Icons.Clock, say.selfTimer, listOf(0, 2, 5, 10), r.wait, { if (it == 0) say.off else say.seconds(it) }) { setRhythm(r.copy(wait = it)) }
-    Pick(Icons.Interval, say.interval, listOf(0, 2, 5, 10, 30, 60, 300), r.every, { if (it == 0) say.off else if (it < 60) say.seconds(it) else say.minutes(it / 60) }) { setRhythm(if (it == 0) r.copy(every = 0, times = 1) else r.copy(every = it, times = if (r.every == 0) 0 else r.times)) }
-    AnimatedVisibility(r.every > 0) { Pick(null, say.howMany, listOf(0, 10, 30, 60, 120, 300), r.times, { if (it == 0) say.noLimit else "$it" }) { setRhythm(r.copy(times = it)) } }
-    SwitchRow(say.remoteCopy, say.remoteCopyNote, copy, Icons.Phone, setCopy)
-    SwitchRow(say.grid, null, grid, Icons.Thirds, setGrid)
-    for (k in Knob.LISTS) {
-        val prop = p[k] ?: continue
-        if (!prop.shown) continue
-        val list = Panel.choices(k, prop).filter { it == prop.now || Value.named(k, it) }
-        if (!Value.named(k, prop.now) && list.size < 2) continue
-        if (prop.free && list.size > 1) Pick(iconOf(k), say.title(k), list, prop.now, { Value.text(k, it) }) { turn(k, it) }
-        else Row2(say.title(k), Value.text(k, prop.now), null, iconOf(k)) {}
-    }
+/** Lo que se ajusta en el dial al disparar: primero lo de la app, después lo de la cámara. */
+fun notches(p: Panel, r: Rhythm, grid: Boolean, copy: Boolean, setRhythm: (Rhythm) -> Unit, setGrid: (Boolean) -> Unit, setCopy: (Boolean) -> Unit, turn: (Knob, Long) -> Unit): List<Notch> = buildList {
+    fun <E> among(id: String, icon: ImageVector, name: String, list: List<E>, now: E, text: (E) -> String, note: String? = null, set: (E) -> Unit) = add(Notch(id, icon, name, list.map(text), list.indexOf(now).coerceAtLeast(0), note) { i -> if (list[i] != now) set(list[i]) })
+    val either: (Boolean) -> String = { if (it) say.on else say.off }
+    among("wait", Icons.Clock, say.selfTimer, listOf(0, 2, 5, 10), r.wait, { if (it == 0) say.off else say.seconds(it) }) { setRhythm(r.copy(wait = it)) }
+    among("every", Icons.Interval, say.interval, listOf(0, 2, 5, 10, 30, 60, 300), r.every, { if (it == 0) say.off else if (it < 60) say.seconds(it) else say.minutes(it / 60) }) { setRhythm(if (it == 0) r.copy(every = 0, times = 1) else r.copy(every = it, times = if (r.every == 0) 0 else r.times)) }
+    if (r.every > 0) among("times", Icons.Tally, say.howMany, listOf(0, 10, 30, 60, 120, 300), r.times, { if (it == 0) say.noLimit else "$it" }) { setRhythm(r.copy(times = it)) }
+    addAll(knobs(p, Knob.LISTS, turn))
+    among("copy", Icons.Phone, say.remoteCopyShort, listOf(false, true), copy, either, say.remoteCopyNote, setCopy)
+    among("grid", Icons.Thirds, say.grid, listOf(false, true), grid, either, null, setGrid)
 }
 
-@Composable
-private fun <E> Pick(icon: ImageVector?, title: String, options: List<E>, value: E, text: (E) -> String, set: (E) -> Unit) = Column(Modifier.padding(vertical = 10.dp)) {
-    Row(Modifier.padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) { if (icon != null) Lead(icon) else Spacer(Modifier.width(40.dp)); T(title, Type.label) }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(top = 9.dp, start = 40.dp), Arrangement.spacedBy(7.dp)) {
-        for (o in options) Chip(text(o), o == value, { if (o != value) set(o) })
-    }
+/** Los ajustes de la cámara que ahora mismo existen. Los que no deja tocar salen con su valor y el motivo. */
+fun knobs(p: Panel, which: List<Knob>, turn: (Knob, Long) -> Unit): List<Notch> = which.mapNotNull { k ->
+    val prop = p[k]?.takeIf { it.shown } ?: return@mapNotNull null
+    // Los de exposición son números. De los demás, solo los que tienen nombre.
+    val plain = k in Knob.DIALS
+    if (plain && !Value.valid(k, prop.now)) return@mapNotNull null
+    val list = Panel.choices(k, prop).filter { plain || it == prop.now || Value.named(k, it) }
+    if (!plain && !Value.named(k, prop.now) && list.size < 2) return@mapNotNull null
+    if (prop.free && list.size > 1) Notch(k.name, iconOf(k), say.title(k), list.map { Value.text(k, it) }, list.indexOf(prop.now).coerceAtLeast(0)) { i -> if (list[i] != prop.now) turn(k, list[i]) }
+    else Notch(k.name, iconOf(k), say.title(k), listOf(Value.text(k, prop.now)), 0, say.fixedBy(say.title(k), k))
 }
 
 internal fun iconOf(k: Knob): ImageVector = when (k) {
-    Knob.DRIVE -> Icons.Alike; Knob.FOCUS -> Icons.Focus; Knob.AREA -> Icons.Focus; Knob.METER -> Icons.Meter; Knob.FLASH -> Icons.Flash
-    Knob.FORMAT, Knob.PACKING -> Icons.Image; Knob.QUALITY -> Icons.Squeeze; Knob.SIZE -> Icons.Focal; Knob.ASPECT -> Icons.Wide
-    Knob.MOVIE_FORMAT, Knob.MOVIE_RATE -> Icons.Film; Knob.DRO, Knob.EFFECT -> Icons.Theme; Knob.COPY_SIZE -> Icons.Phone; Knob.LIVE_QUALITY -> Icons.Webcam; else -> Icons.Settings
+    Knob.MODE -> Icons.Camera; Knob.APERTURE -> Icons.Aperture; Knob.SHUTTER -> Icons.Shutter; Knob.ISO -> Icons.Iso; Knob.EV -> Icons.Expose; Knob.WB -> Icons.Sun; Knob.KELVIN -> Icons.Warmth
+    Knob.DRIVE -> Icons.Alike; Knob.FOCUS -> Icons.Focus; Knob.AREA -> Icons.Zone; Knob.METER -> Icons.Meter; Knob.FLASH -> Icons.Flash
+    Knob.FORMAT, Knob.PACKING -> Icons.Image; Knob.QUALITY -> Icons.Squeeze; Knob.SIZE -> Icons.Resize; Knob.ASPECT -> Icons.Wide
+    Knob.MOVIE_FORMAT -> Icons.Film; Knob.MOVIE_RATE -> Icons.Rate; Knob.DRO -> Icons.Curve; Knob.EFFECT -> Icons.Blend; Knob.COPY_SIZE -> Icons.Download; Knob.LIVE_QUALITY -> Icons.Webcam; Knob.SAVE_TO -> Icons.Card
 }

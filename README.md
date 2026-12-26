@@ -52,6 +52,9 @@ freemote, alpha-fairy, sony-camera-android y sony-alpha-webcam. Aquí no hay có
 La imagen en directo, los ajustes en el mismo anillo que el resto de la app y el disparador de la ZV-E10, con su palanca
 W/T. Se enfoca tocando, hay temporizador e intervalómetro, graba vídeo y cada foto puede copiarse al móvil al momento.
 
+El resto de ajustes van en un dial de dos coronas, como el de encima de la cámara: la de dentro elige el ajuste y la de
+fuera, su valor. Deja la imagen a la vista, para ver el efecto mientras se gira. También está en la webcam por Wi-Fi.
+
 - **La tarjeta y el control remoto son sesiones distintas.** Por Wi-Fi se pasa de una a otra sin soltar la red. Por cable
   manda el modo en el que esté la cámara: PC remoto para manejarla, Almac.masivo para copiar.
 - La cámara describe sus propios ajustes (`0x9209`): solo se le mandan valores que ella ha ofrecido. En los cuerpos que no
@@ -74,10 +77,25 @@ compartir la pantalla con la ventana.
 - **Ubicación en las fotos.** El móvil le dice dónde está cada cinco segundos y ella lo escribe en el EXIF.
 - **Mando a distancia** sin Wi-Fi, y **apagarla**. El mando y la ubicación no funcionan a la vez: es así en la cámara.
 
+Con la app abierta el enlace se mantiene solo, y el icono de arriba lo dice. Lo que cuesta averiguar de estas cámaras:
+
+- Deciden si admiten el mando **al conectar**. Si se activa en el menú con el móvil ya enlazado, siguen rechazando los
+  botones hasta que se vuelve a entrar. La app lo prueba nada más conectar, soltando un disparador que nadie ha apretado,
+  y si dice que no, corta y entra otra vez.
+- Al emparejar o al activar el mando ofrecen otra lista de servicios, y Android guarda la antigua. Hay que pedirla de cero
+  en cada conexión.
+- El primer byte de una orden cuenta los que la siguen. La de apagar que circula, `03 08 13`, está incompleta: le falta un
+  cero. Es una deducción por el formato, sin comprobar aún en todos los cuerpos.
+- Conectarse a una cámara apagada con «Conex. dur. APAG.» la despierta. Antes se mira su anuncio, que dice si está
+  encendida.
+
+`BondTest` lo repite con una cámara simulada que tiene esas mismas manías.
+
 ## Liberar la tarjeta
 
 Se borra lo seleccionado, un día, un álbum, lo que ya está copiado o las casi iguales menos la más nítida de cada serie.
 
+- El botón es la propia tarjeta, llena hasta donde llega lo que ya está en el móvil, y dice cuánto se libera.
 - De entrada solo borra lo que tiene copia en el móvil, y antes la comprueba: que existe, que mide lo que debe y que se
   abre entera. Avisa de lo que se perdería y de las copias comprimidas. El botón hay que mantenerlo pulsado.
 - Por cable escribe lo mínimo en la tarjeta: primero quita la ficha y después libera el sitio, y relee cada sector. Si se

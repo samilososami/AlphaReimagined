@@ -110,6 +110,10 @@ class MainActivity : ComponentActivity() {
         if (nfcState == NfcState.READY) nfc.enableReaderMode(this, ::onTag, NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_NFC_B or NfcAdapter.FLAG_READER_NFC_F or NfcAdapter.FLAG_READER_NFC_V, null)
     }
 
+    // Con la app abierta se mantiene el enlace Bluetooth, para que se vea arriba y responda al momento.
+    override fun onStart() { super.onStart(); hub.bond.near(true) }
+    override fun onStop() { super.onStop(); if (!isChangingConfigurations) hub.bond.near(false) }
+
     override fun onPause() {
         super.onPause()
         NfcAdapter.getDefaultAdapter(this)?.disableReaderMode(this)

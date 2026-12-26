@@ -131,6 +131,8 @@ class ShotsTest {
     @Test fun conexionUsb() { speak(Tongue.SPANISH); card("link_usb_es_d", Phase.Online(Link.USB, "ZV-E10"), true, true) }
     @Test fun conexionPerdida() = card("link_lost", Phase.Lost(Link.WIFI, "ZV-E10"), dark = true)
     @Test fun conexionNinguna() = card("link_none", Phase.Offline)
+    @Test fun inicioBluetooth() { speak(Tongue.SPANISH); stage("home_blue_es", 600, Pose.HOME) { androidx.compose.runtime.CompositionLocalProvider(LocalLinked provides Linked("ZV-E10", 68)) { HomeView(null, 318, it, {}, {}) } } }
+    @Test fun fichaBluetooth() { speak(Tongue.SPANISH); shoot("link_blue_es", 500, false) { androidx.compose.runtime.CompositionLocalProvider(LocalLinked provides Linked("ZV-E10", 68)) { androidx.compose.foundation.layout.Column(Modifier.background(tones.surface).padding(vertical = 40.dp)) { ConnectionCard(Phase.Offline, 0, false, {}, {}, {}) } } } }
     @Test fun inicioConectada() = stage("home_live", 600, Pose.HOME) { HomeView(Phase.Online(Link.WIFI, "ZV-E10"), 318, it, {}, {}) }
     @Test fun wifiYaEnSuRed() = stage("wifi_here", 2500, Pose.WIFI) { WifiView(Phase.Offline, listOf(SavedCamera("DIRECT-AB12:ZV-E10", "", "ZV-E10")), it, WifiWay.QR, {}, NfcState.NONE, {}, {}, {}, {}, {}, {}, {}, here = {}) }
 

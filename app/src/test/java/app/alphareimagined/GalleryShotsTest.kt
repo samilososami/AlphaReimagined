@@ -50,6 +50,9 @@ class FolderSource(private val dir: File, override val link: Link = Link.USB) : 
     override suspend fun peek(shot: Shot, offset: Long, size: Int, priority: Lane.Priority) =
         RandomAccessFile(File(dir, shot.name), "r").use { r -> r.seek(offset); ByteArray(size).also { r.readFully(it) } }
     override suspend fun fetch(shot: Shot, sink: Sink, priority: Lane.Priority) { File(dir, shot.name).readBytes().let { sink.begin(it.size.toLong()); sink.write(it, 0, it.size) } }
+    /** Como por cable: se puede borrar de la tarjeta. */
+    var erasable = false
+    override val canDelete get() = erasable
     override suspend fun ping() {}
     override fun close() {}
 }
@@ -62,12 +65,12 @@ class GalleryShotsTest {
     private val out = System.getenv("SHOTS")
     private val card = System.getenv("CARD")
 
-    private fun shoot(name: String, dark: Boolean = false, link: Link = Link.USB, stuck: Boolean = false, card: String? = this.card, smart: Boolean = false, slow: Long = 0, until: (Hub) -> Boolean = { true }, before: (Hub, List<Shot>) -> Unit = { _, _ -> }, ui: @Composable (Hub) -> Unit) {
+    private fun shoot(name: String, dark: Boolean = false, link: Link = Link.USB, stuck: Boolean = false, card: String? = this.card, smart: Boolean = false, slow: Long = 0, erasable: Boolean = false, until: (Hub) -> Boolean = { true }, before: (Hub, List<Shot>) -> Unit = { _, _ -> }, ui: @Composable (Hub) -> Unit) {
         assumeTrue(out != null && card != null)
         if (smart) org.robolectric.shadows.ShadowBuild.setSupportedAbis(arrayOf("arm64-v8a"))
         val hub = Hub(RuntimeEnvironment.getApplication())
         val src = FolderSource(File(card!!), link)
-        src.stuck = stuck; src.slow = slow
+        src.stuck = stuck; src.slow = slow; src.erasable = erasable
         hub.begin(src)
         fun spin(n: Int) = repeat(n) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(25); rule.mainClock.advanceTimeBy(40) }
         rule.mainClock.autoAdvance = false
@@ -87,6 +90,16 @@ class GalleryShotsTest {
 
     @Test fun rejilla() = GalleryState().let { st -> shoot("g_grid") { G(it, st) } }
     @Test fun eligiendo() = GalleryState().let { st -> shoot("g_pick", true, before = { _, l -> st.picked = l.slice(2..8).map { it.key }.toSet() }) { G(it, st) } }
+    /** Copias de verdad en el móvil, del tamaño que toca, para que se cuenten como ya copiadas. */
+    private fun copied(hub: Hub, l: List<Shot>) {
+        GalleryProvider.dir = kotlin.io.path.createTempDirectory("galeria").toFile(); GalleryProvider.rows.clear()
+        org.robolectric.Robolectric.setupContentProvider(GalleryProvider::class.java, android.provider.MediaStore.AUTHORITY)
+        l.forEachIndexed { i, s -> val id = i + 100L; GalleryProvider.rows[id] = android.content.ContentValues().apply { put("_display_name", s.name); put("relative_path", "DCIM/Alpha Reimagined/"); put("is_pending", 0) }; java.io.RandomAccessFile(GalleryProvider.file(id), "rw").use { it.setLength(s.size) }
+            hub.markSaved(s, android.content.ContentUris.withAppendedId(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id).toString()) }
+    }
+    @Test fun liberar() { speak(Tongue.SPANISH); GalleryState().let { st -> shoot("g_free_es", true, erasable = true, before = ::copied) { G(it, st) } } }
+    @Test fun liberarAlgo() { speak(Tongue.SPANISH); GalleryState().let { st -> shoot("g_free_some_es", erasable = true, before = { h, l -> copied(h, l.take(30)) }) { G(it, st) } } }
+    @Test fun liberarElegidas() { speak(Tongue.SPANISH); GalleryState().let { st -> shoot("g_free_pick_es", erasable = true, before = { h, l -> copied(h, l.take(10)); st.picked = l.slice(2..18).map { it.key }.toSet() }) { G(it, st) } } }
     @Test fun carpetas() = GalleryState().with(Query(group = Group.DAY)).let { st -> shoot("g_days") { G(it, st) } }
     @Test fun objetivos() = GalleryState().with(Query(group = Group.LENS)).let { st -> shoot("g_lens", true) { G(it, st) } }
     @Test fun visor() = GalleryState().let { st -> shoot("g_view", true, before = { _, l -> st.visible = l.filter { it.kind == Kind.JPEG } }) { ViewerScreen(it, st, 5, {}, {}, {}) {} } }

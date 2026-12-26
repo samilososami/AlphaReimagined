@@ -47,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.alphareimagined.Commander
 import app.alphareimagined.Hub
 import app.alphareimagined.Purpose
 import app.alphareimagined.Tie
@@ -92,7 +93,7 @@ fun BlueScreen(hub: Hub, back: () -> Unit, open: (Screen) -> Unit) {
             allow = { ask.launch(BlueLink.permissions().toTypedArray()) }, turnOn = { turnOn.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE)) },
             pair = { n -> pairing = n.address; scope.launch { hub.bond.pair(n); pairing = null } }, again = { round++ }, seen = { why = null; hub.bond.troubleSeen() },
             geotag = { v -> if (!v) hub.bond.geotag(false) else if (hub.bond.canLocate()) hub.bond.geotag(true) else locate.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) },
-            card = { hub.wake(Purpose.CARD); open(Screen.Wifi) }, steer = { hub.wake(Purpose.REMOTE); open(Screen.Shoot) }, sleep = hub.bond::sleep, forget = hub.bond::forget,
+            card = { hub.wake(Purpose.CARD); open(Screen.Wifi) }, steer = { hub.wake(Purpose.REMOTE); open(Screen.Shoot) }, sleep = hub.bond::sleep, forget = hub.bond::forget, renew = hub.bond::forget,
             down = { movie -> if (movie) hub.bond.roll() else hub.bond.shoot(hold()) }, up = ::release, zoom = { way -> release(); if (way != 0) hub.bond.zoom(way > 0, hold()) },
         ),
     )
@@ -100,7 +101,7 @@ fun BlueScreen(hub: Hub, back: () -> Unit, open: (Screen) -> Unit) {
 
 class Ties(
     val allow: () -> Unit = {}, val turnOn: () -> Unit = {}, val pair: (Nearby) -> Unit = {}, val again: () -> Unit = {}, val seen: () -> Unit = {}, val geotag: (Boolean) -> Unit = {},
-    val card: () -> Unit = {}, val steer: () -> Unit = {}, val sleep: () -> Unit = {}, val forget: () -> Unit = {}, val down: (movie: Boolean) -> Unit = {}, val up: () -> Unit = {}, val zoom: (Int) -> Unit = {},
+    val card: () -> Unit = {}, val steer: () -> Unit = {}, val sleep: () -> Unit = {}, val forget: () -> Unit = {}, val renew: () -> Unit = {}, val down: (movie: Boolean) -> Unit = {}, val up: () -> Unit = {}, val zoom: (Int) -> Unit = {},
 )
 
 @Composable
@@ -155,7 +156,8 @@ private fun Finding(near: List<Nearby>?, pairing: String?, d: Ties) {
     }
     if (pairing == null) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(t.surface).padding(18.dp), Arrangement.spacedBy(12.dp)) {
         T(say.bluePrepare, Type.label)
-        MenuPath(say.menuBlueOn); MenuPath(say.menuBluePair)
+        MenuPath(say.menuBlueOn); MenuPath(say.menuBlueRemote); MenuPath(say.menuBluePair)
+        T(say.blueChoose, Type.small, t.soft)
     }
 }
 
@@ -165,12 +167,15 @@ private fun Tied(c: SavedBlue, tie: Tie, geotag: Boolean, d: Ties, forget: () ->
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             T(c.name, Type.title)
-            T(if (tie.on) listOfNotNull(say.blueConnected, tie.battery?.let(say::battery)).joinToString(", ") else say.blueWaiting, Type.small, if (tie.on) t.accentInk else t.soft, Modifier.padding(top = 3.dp))
+            T(if (tie.on) listOfNotNull(say.blueConnected, tie.battery?.let(say::battery)).joinToString(", ") else if (tie.asleep) say.blueAsleep else say.blueWaiting, Type.small, if (tie.on) t.accentInk else t.soft, Modifier.padding(top = 3.dp))
         }
-        if (!tie.on) AlphaLoader(Modifier.size(30.dp))
+        if (!tie.on && !tie.asleep) AlphaLoader(Modifier.size(30.dp))
     }
-    // Lo mejor del Bluetooth: entrar en la cámara sin sacarla de la mochila.
-    Card(Icons.Wifi, say.wakeTitle, say.wakeNote) {
+    val handset = tie.on && tie.commander == Commander.READY
+    if (handset) Handset(tie, d)
+    // Lo mejor del Bluetooth: entrar en la cámara sin sacarla de la mochila. Con el mando activado, ella no lo permite.
+    if (tie.on && !tie.wifi) Card(Icons.Wifi, say.wakeTitle, say.wakeBlocked)
+    else Card(Icons.Wifi, say.wakeTitle, say.wakeNote) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Quiet(say.wakeShoot, d.steer, Modifier.weight(1f)); Primary(say.wakeCard, d.card, Modifier.weight(1f)) }
         if (!tie.on) { Spacer(Modifier.height(16.dp)); MenuPath(say.menuBlueSleep) }
     }
@@ -178,7 +183,7 @@ private fun Tied(c: SavedBlue, tie: Tie, geotag: Boolean, d: Ties, forget: () ->
         SwitchRow(say.geotag, say.geotagNote, geotag, Icons.Place, d.geotag)
         if (geotag) Sent(tie)
     }
-    if (tie.on) Commander(tie, d)
+    if (tie.on && !handset) Handset(tie, d)
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(t.surface).padding(vertical = 4.dp)) {
         Row2(say.sleepCamera, say.sleepCameraNote, if (tie.on) d.sleep else null, Icons.Power, {})
         Row2(say.unpairAction, null, forget, Icons.Close, {})
@@ -204,13 +209,29 @@ private fun Sent(tie: Tie) {
 
 /** El mando: el mismo disparador que en la toma remota, sin imagen pero sin Wi-Fi y con mucho menos gasto. */
 @Composable
-private fun Commander(tie: Tie, d: Ties) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(tones.surface).padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun Handset(tie: Tie, d: Ties) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(tones.surface).padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
     val t = tones
+    val tick = rememberTick()
     var movie by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Release, null, Modifier.padding(end = 14.dp).size(24.dp), tint = t.soft); T(say.commander, Type.head) }
-    T(if (tie.remote || !tie.on) say.commanderNote else say.commanderOff, Type.body, t.soft, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 14.dp))
-    if (tie.remote) {
-        Box(Modifier.clip(RoundedCornerShape(18.dp)).background(t.bg)) { Segments(listOf(Triple(false, say.photoMode, Icons.Image), Triple(true, say.videoMode, Icons.Film)), movie, { movie = it }) }
-        Release(movie, tie.rolling, true, Modifier.padding(top = 14.dp), width = 190.dp, down = { d.down(movie) }, up = d.up, pull = d.zoom)
-    } else if (tie.on) Box(Modifier.fillMaxWidth()) { MenuPath(say.menuBlueRemote) }
+    // Un toque cuando la cámara dice que la foto está hecha: con el móvil en la mano y sin imagen, es lo que lo confirma.
+    LaunchedEffect(tie.taken) { if (tie.taken > 0) tick(true) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Shoot, null, Modifier.padding(end = 14.dp).size(24.dp), tint = t.soft); T(say.commander, Type.head, modifier = Modifier.weight(1f))
+        if (tie.commander == Commander.CHECKING) AlphaLoader(Modifier.size(24.dp))
+    }
+    val note = when (tie.commander) { Commander.READY -> say.commanderNote; Commander.CHECKING -> say.commanderChecking; Commander.OFF -> say.commanderOff; Commander.REFUSED -> say.commanderRefused(tie.code) }
+    T(note, Type.body, t.soft, Modifier.fillMaxWidth().padding(top = 8.dp))
+    when (tie.commander) {
+        Commander.CHECKING -> {}
+        Commander.READY -> {
+            Box(Modifier.padding(top = 14.dp).clip(RoundedCornerShape(18.dp)).background(t.bg)) { Segments(listOf(Triple(false, say.photoMode, Icons.Image), Triple(true, say.videoMode, Icons.Film)), movie, { movie = it }) }
+            Release(movie, tie.rolling, true, Modifier.padding(top = 14.dp), width = 190.dp, down = { d.down(movie) }, up = d.up, pull = d.zoom)
+            if (tie.taken > 0) T(say.shotsDone(tie.taken), Type.num, if (tie.focused) t.accentInk else t.soft, Modifier.padding(top = 10.dp))
+        }
+        Commander.OFF -> Box(Modifier.fillMaxWidth().padding(top = 14.dp)) { MenuPath(say.menuBlueRemote) }
+        Commander.REFUSED -> {
+            Box(Modifier.fillMaxWidth().padding(top = 14.dp)) { MenuPath(say.menuBlueRemote) }
+            Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(8.dp)) { Quiet(say.shareLog, rememberReport(), Modifier.weight(1f)); Primary(say.pairAgain, d.renew, Modifier.weight(1f)) }
+        }
+    }
 }
