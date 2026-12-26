@@ -104,7 +104,7 @@ private class Turn(val ring: Ring) { var job: Job? = null; var due = -1; var put
  * Con [whole] se ve de canto a canto, sin salirse por los lados: es para ponerlo encima de una imagen.
  */
 @Composable
-fun Crown(items: List<Notch>, close: () -> Unit, modifier: Modifier = Modifier, start: String? = null, whole: Boolean = false) {
+fun Crown(items: List<Notch>, shut: () -> Unit, modifier: Modifier = Modifier, start: String? = null, whole: Boolean = false) {
     if (items.isEmpty()) return
     val t = tones
     val tick = rememberTick(); val click = rememberClick()
@@ -209,7 +209,7 @@ fun Crown(items: List<Notch>, close: () -> Unit, modifier: Modifier = Modifier, 
                         drawCircle(cap, hub, c)
                         drawCircle(Color.White.copy(alpha = .10f), hub - 1.dp.toPx(), c, style = Stroke(1.dp.toPx()))
                         // La marca fija del cuerpo, que muerde el canto.
-                        drawPath(Path().apply { val w = 7.dp.toPx(); moveTo(c.x - w, c.y - far - 12.dp.toPx()); lineTo(c.x + w, c.y - far - 12.dp.toPx()); lineTo(c.x, c.y - far + 5.dp.toPx()); close() }, t.accent)
+                        drawPath(Path().apply { val w = 7.dp.toPx(); moveTo(c.x - w, c.y - far - 12.dp.toPx()); lineTo(c.x + w, c.y - far - 12.dp.toPx()); lineTo(c.x, c.y - far + 5.dp.toPx()); this.close() }, t.accent)
                     }
                 },
             )
@@ -225,7 +225,7 @@ fun Crown(items: List<Notch>, close: () -> Unit, modifier: Modifier = Modifier, 
             // Para quien usa un lector de pantalla, dos controles deslizantes.
             Reader(say.shootOptions, item.name, on, items.lastIndex, Modifier.align(Alignment.TopCenter).padding(top = top + rim).height(band)) { go(inner, it) }
             if (item.marks.isNotEmpty()) Reader(item.name, item.marks[item.at.coerceIn(item.marks.indices)], item.at, item.marks.lastIndex, Modifier.align(Alignment.TopCenter).padding(top = top).height(rim)) { go(outer, it) }
-            IconBtn(Icons.Down, say.close, close, Modifier.align(Alignment.TopEnd), tint = if (whole) Color.White else t.soft, bg = if (whole) Color.Black.copy(alpha = .45f) else Color.Transparent)
+            IconBtn(Icons.Down, say.close, shut, Modifier.align(Alignment.TopEnd), tint = if (whole) Color.White else t.soft, bg = if (whole) Color.Black.copy(alpha = .45f) else Color.Transparent)
         }
     }
 }

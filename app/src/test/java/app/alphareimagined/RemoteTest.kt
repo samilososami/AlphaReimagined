@@ -80,6 +80,8 @@ class RemoteTest {
         assertTrue(withTimeout(5000) { r.live.first() }.isJpeg(0))
         var n = 0; val t = System.nanoTime(); val c = launch { r.live.collect { n++ } }; delay(2000); c.cancel(); println("en directo: ${n * 1e9 / (System.nanoTime() - t)} por segundo")
         assertTrue("fluida: $n", n > 10)
+        // Sin que cambie nada en la cámara no se avisa de nada: cada aviso rehace la pantalla entera.
+        delay(600); var news = 0; val calm = launch { r.panel.collect { news++ } }; delay(2500); calm.cancel(); assertEquals("solo el que ya había", 1, news)
         // Ajustes
         assertTrue(r.set(Knob.ISO, 1600)); assertEquals(1600, r.panel.value[Knob.ISO]!!.now); assertTrue(r.set(Knob.APERTURE, 400)); assertTrue(r.set(Knob.SHUTTER, 0x103E8)); assertTrue(r.set(Knob.EV, -1000)); assertEquals(-1000, r.panel.value[Knob.EV]!!.now)
         assertFalse("la cámara no lo admite", r.set(Knob.KELVIN, 3200))

@@ -30,12 +30,16 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** El dial de dos coronas, con el dedo girando alrededor de su centro. */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w412dp-h915dp-420dpi", application = Application::class)
 class CrownTest {
     @get:Rule val rule = createComposeRule()
+    /** Pinta la pantalla de verdad: sin esto, lo que pase al dibujar no lo ve nadie. */
+    private fun paint() = rule.runOnUiThread { val v = (rule.onRoot().fetchSemanticsNode().root as androidx.compose.ui.platform.ViewRootForTest).view; v.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888))) }
     private var a by mutableIntStateOf(1)
     private var b by mutableIntStateOf(0)
     private var more by mutableStateOf(true)
@@ -102,6 +106,12 @@ class CrownTest {
         turn(inner, 0f, step, 400); rule.waitForIdle(); shows("Temporizador")
         // Y si la cámara cambia el valor por su cuenta, la corona la sigue.
         a = 3; rule.waitForIdle(); tap(outer, 0f); rule.waitForIdle(); assertEquals(3, a)
+    }
+
+    /** Pintarlo no hace nada más que pintarlo. Una vez, cerrar el trazo de la marca llamaba a cerrar el dial. */
+    @Test fun pintarloNoLoCierra() {
+        repeat(3) { paint() }; assertEquals(0, closed); assertEquals(emptyList<String>(), saved)
+        turn(inner, 20f, 20f - step * 2, 300); paint(); rule.waitForIdle(); shows("Formato"); assertEquals(0, closed)
     }
 
     @Test fun conLectorDePantalla() {

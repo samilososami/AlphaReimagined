@@ -135,7 +135,7 @@ fun WebcamView(still: State<Still?>, name: String, film: Long?, air: OnAir?, mir
         BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) { detectTapGestures { chrome = !chrome } }) {
             val wide = maxWidth > maxHeight
             LiveImage(still, Modifier.fillMaxSize().semantics { contentDescription = say.liveView }, fill = fill, flip = mirror)
-            if (still.value == null) AlphaLoader(Modifier.align(Alignment.Center).size(56.dp))
+            if (still.shape() == null) AlphaLoader(Modifier.align(Alignment.Center).size(56.dp))
             // Grabando queda una luz, aunque no haya mandos.
             if (film != null) Clock(film, Modifier.align(Alignment.TopStart).systemBarsPadding().padding(start = 20.dp, top = if (chrome) 64.dp else 14.dp))
             AnimatedVisibility(chrome, Modifier.align(Alignment.TopCenter), enter = fadeIn(), exit = fadeOut()) {
