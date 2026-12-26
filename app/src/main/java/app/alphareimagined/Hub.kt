@@ -22,11 +22,14 @@ import app.alphareimagined.core.Known
 import app.alphareimagined.core.Lane
 import app.alphareimagined.core.Link
 import app.alphareimagined.core.Meta
+import app.alphareimagined.core.MovedError
 import app.alphareimagined.core.NoStoreError
 import app.alphareimagined.core.PtpIpTransport
 import app.alphareimagined.core.PtpSource
 import app.alphareimagined.core.PtpUsbTransport
 import app.alphareimagined.core.RefusedError
+import app.alphareimagined.core.Remote
+import app.alphareimagined.core.RemoteRefused
 import app.alphareimagined.core.Shot
 import app.alphareimagined.core.Told
 import app.alphareimagined.core.Trace
@@ -77,7 +80,8 @@ class App : Application() {
 sealed interface Phase {
     data object Offline : Phase
     data class Connecting(val link: Link, val what: String, val note: String? = null) : Phase
-    data class Online(val link: Link, val model: String) : Phase
+    /** Conectados. Con [remote], manejando la cámara en lugar de leyendo su tarjeta. */
+    data class Online(val link: Link, val model: String, val remote: Boolean = false) : Phase
     data class Lost(val link: Link, val model: String) : Phase
     data class Failed(val link: Link, val why: String) : Phase
     /** Android ha montado la tarjeta y falta que el usuario autorice su carpeta con [intent]. */
@@ -85,6 +89,9 @@ sealed interface Phase {
 }
 
 data class Count(val done: Int, val total: Int)
+
+/** Para qué se conecta: la cámara enseña su tarjeta o se deja manejar, pero no las dos cosas a la vez. */
+enum class Purpose { CARD, REMOTE }
 
 /** Estado único de la app: la cámara conectada, lo que hay en su tarjeta y lo que ya tenemos. */
 class Hub(val app: Application) {
@@ -97,6 +104,11 @@ class Hub(val app: Application) {
     val images = Images(app, { source }, ::learn)
     val transfers = Transfers(this)
     val curator = Curator(this)
+    val studio = Studio(this)
+    val webcam = Webcam(this)
+    val bond = Bond(this)
+    val sweeper = Sweeper(this)
+    val gatherer = Gatherer(this)
 
     private val _phase = MutableStateFlow<Phase>(Phase.Offline)
     val phase: StateFlow<Phase> = _phase
@@ -121,6 +133,9 @@ class Hub(val app: Application) {
     /** Los álbumes y lo que va en cada uno. */
     val shelves: StateFlow<Shelves> = _shelves
 
+    private val _purpose = MutableStateFlow(Purpose.CARD)
+    val purpose: StateFlow<Purpose> = _purpose
+
     @Volatile var source: CameraSource? = null; private set
     private var session: Job? = null
     private var connecting: Job? = null
@@ -142,6 +157,7 @@ class Hub(val app: Application) {
             usb.flow.collect {
                 if (it !is UsbLink.State.Ready) {
                     source?.takeIf { s -> s.link == Link.USB }?.close()
+                    studio.unplugged()
                     if (_phase.value is Phase.Grant) _phase.value = Phase.Offline
                 }
             }
@@ -183,7 +199,39 @@ class Hub(val app: Application) {
         openWifi(code)
     }
 
-    private fun connect(link: Link, open: suspend () -> CameraSource) {
+    /** Le enciende el Wi-Fi por Bluetooth y se conecta, sin tocar la cámara. */
+    fun wake(p: Purpose) {
+        _purpose.value = p
+        connect(Link.WIFI) {
+            _phase.value = Phase.Connecting(Link.WIFI, say.waking)
+            val code = bond.wake()
+            lastCode = code
+            openWifi(code)
+        }
+    }
+
+    /** Cambia de una cosa a la otra. Si ya hay cámara por Wi-Fi, se vuelve a entrar sin soltar la red. */
+    fun want(p: Purpose) {
+        // Con una descarga en marcha no se le quita la cámara.
+        if (_purpose.value == p || transfers.active.value) return
+        _purpose.value = p
+        val on = _phase.value as? Phase.Online
+        if (on != null && on.remote != (p == Purpose.REMOTE)) when (on.link) {
+            Link.WIFI -> connectWifi(lastCode)
+            // Por cable manda el modo en el que esté la cámara: compartiendo la tarjeta no se la puede manejar.
+            Link.USB -> usbReady()?.takeIf { !usb.isDisk(it) }?.let(::connectUsb)
+        }
+    }
+
+    /** Lo que hay al otro lado una vez dentro. */
+    private sealed interface Line {
+        class Card(val source: CameraSource) : Line
+        class Steer(val remote: Remote) : Line
+    }
+
+    private fun begin(line: Line) = when (line) { is Line.Card -> begin(line.source); is Line.Steer -> steer(line.remote) }
+
+    private fun connect(link: Link, open: suspend () -> Line) {
         connecting?.cancel()
         healing?.cancel()
         connecting = scope.launch {
@@ -210,9 +258,23 @@ class Hub(val app: Application) {
     /** Hace falta que el usuario autorice la carpeta de la tarjeta. */
     private class NeedsGrant(val volume: StorageVolume) : Told(say.grantTitle)
 
-    private suspend fun openUsb(device: UsbDevice): CameraSource {
+    private fun wire(device: UsbDevice, attempt: Int) = PtpUsbTransport(usb.open(device).also { p -> if (attempt > 0) p.recover() })
+
+    private suspend fun openUsb(device: UsbDevice): Line {
         usb.settle()
-        if (!usb.isDisk(device)) return insist { PtpSource.open(Link.USB, PtpUsbTransport(usb.open(device).also { p -> if (it > 0) p.recover() })) }
+        if (usb.isDisk(device)) { _purpose.value = Purpose.CARD; return Line.Card(openDisk(device)) }
+        if (_purpose.value == Purpose.REMOTE) try {
+            return Line.Steer(insist { Remote.open(Link.USB, wire(device, it)) })
+        } catch (_: RemoteRefused) { _purpose.value = Purpose.CARD }
+        return try {
+            Line.Card(insist { PtpSource.open(Link.USB, wire(device, it)) })
+        } catch (e: NoStoreError) {
+            // Sin tarjeta a la vista: seguramente está en «PC remoto», y para eso también servimos.
+            try { insist { Remote.open(Link.USB, wire(device, it)) } } catch (_: IOException) { throw e }.let { _purpose.value = Purpose.REMOTE; Line.Steer(it) }
+        }
+    }
+
+    private suspend fun openDisk(device: UsbDevice): CameraSource {
         val s = prefs.now
         val first = if (s.usb == UsbAccess.SYSTEM || (s.usb == UsbAccess.AUTO && s.viaAndroid)) ::openMounted else ::openDirect
         if (s.usb != UsbAccess.AUTO) return first(device)
@@ -227,7 +289,7 @@ class Hub(val app: Application) {
         }
     }
 
-    private suspend fun insist(open: suspend (Int) -> CameraSource): CameraSource = withContext(Dispatchers.IO) {
+    private suspend fun <T> insist(open: suspend (Int) -> T): T = withContext(Dispatchers.IO) {
         for (n in 0..1) try {
             return@withContext open(n)
         } catch (e: NoStoreError) {
@@ -242,7 +304,7 @@ class Hub(val app: Application) {
 
     /** La app habla con la tarjeta sin intermediarios. */
     private suspend fun openDirect(device: UsbDevice): CameraSource {
-        val source = insist { DiskSource.open(usb.open(device)) }
+        val source = insist { DiskSource.open(usb.open(device), prefs.now.reach) { r -> prefs.update { it.copy(reach = r) } } }
         if (prefs.now.viaAndroid) prefs.update { it.copy(viaAndroid = false) }
         return source
     }
@@ -277,10 +339,12 @@ class Hub(val app: Application) {
     fun useFolder(uri: Uri?) {
         val ask = _phase.value as? Phase.Grant ?: return
         if (uri == null) return
-        runCatching { app.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        // Con permiso de escritura si Android lo da: hace falta para poder borrar.
+        runCatching { app.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+            .recoverCatching { app.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         connect(Link.USB) {
             _phase.value = Phase.Connecting(Link.USB, say.cardOpening)
-            openTree(uri) ?: run {
+            openTree(uri)?.let { Line.Card(it) } ?: run {
                 runCatching { app.contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                 throw WrongFolder(ask.intent)
             }
@@ -289,13 +353,37 @@ class Hub(val app: Application) {
 
     private class WrongFolder(val intent: Intent) : Told(say.grantWrong)
 
-    private suspend fun openWifi(code: CamCode?): CameraSource {
+    private suspend fun openWifi(code: CamCode?): Line {
         _phase.value = Phase.Connecting(Link.WIFI, if (code == null) say.searching else say.joining(code.ssid))
-        val route = if (code != null) wifi.join(code) { source?.takeIf { it.link == Link.WIFI }?.close() }
+        val route = if (code != null) wifi.join(code) { source?.takeIf { it.link == Link.WIFI }?.close(); studio.remote.value?.takeIf { it.link == Link.WIFI }?.close() }
         else wifi.current() ?: throw Told(say.notOnCameraWifi)
         wifi.bind(route.network)
+        if (_purpose.value == Purpose.REMOTE) {
+            _phase.value = Phase.Connecting(Link.WIFI, say.remoteOpening)
+            return Line.Steer(steerHost(route.host).also { if (code != null) keep(code, it.model) })
+        }
         _phase.value = Phase.Connecting(Link.WIFI, say.cardOpening)
-        return openHost(route.host).also { s -> if (code != null) keep(code, s.model) }
+        return Line.Card(openHost(route.host).also { s -> if (code != null) keep(code, s.model) })
+    }
+
+    /** Entra en modo remoto. Recién soltada la tarjeta, la cámara tarda unos segundos en admitir otra conexión. */
+    internal suspend fun steerHost(host: String, port: Int = PtpIpTransport.PORT): Remote = withContext(Dispatchers.IO) {
+        val until = System.currentTimeMillis() + 30_000
+        var last: IOException? = null
+        var refused = 0
+        while (System.currentTimeMillis() < until) {
+            try {
+                return@withContext Remote.open(Link.WIFI, PtpIpTransport(host, port, timeoutMs = 2500))
+            } catch (e: RefusedError) {
+                throw e
+            } catch (e: IOException) {
+                Trace.add("Remote control at $host: ${e.javaClass.simpleName} ${e.message}")
+                last = e
+                if (e is RemoteRefused && ++refused >= 3) throw e
+            }
+            delay(900)
+        }
+        throw last as? Told ?: Told(say.noAnswer)
     }
 
     /**
@@ -341,13 +429,14 @@ class Hub(val app: Application) {
     /** Recupera la conexión a mitad de una descarga. */
     suspend fun reconnect(link: Link, limitMs: Long = 90_000): Boolean = withTimeoutOrNull(limitMs) {
         source?.close()
+        studio.remote.value?.close()
         while (true) {
             try {
                 val s = if (link == Link.USB) {
                     usb.scan()
                     openUsb((usb.flow.first { it is UsbLink.State.Ready } as UsbLink.State.Ready).device)
                 } else openWifi(lastCode)
-                begin(s, keepShots = true)
+                if (s is Line.Card) begin(s.source, keepShots = true) else begin(s)
                 break
             } catch (e: CancellationException) {
                 throw e
@@ -382,6 +471,7 @@ class Hub(val app: Application) {
     }
 
     fun disconnect() {
+        _purpose.value = Purpose.CARD
         connecting?.cancel()
         healing?.cancel()
         transfers.drop()
@@ -400,7 +490,24 @@ class Hub(val app: Application) {
         source = null
         _reading.value = null
         _indexing.value = null
-        return s?.let { scope.launch(Dispatchers.IO) { it.leave(); it.close() } }
+        val r = studio.end()
+        return if (s == null && r == null) null else scope.launch(Dispatchers.IO) { s?.let { it.leave(); it.close() }; r?.let { it.leave(); it.close() } }
+    }
+
+    /** Empieza a manejar la cámara. */
+    internal fun steer(r: Remote) {
+        session?.cancel()
+        _shots.value = emptyList()
+        _phase.value = Phase.Online(r.link, r.model, remote = true)
+        session = scope.launch {
+            launch {
+                r.alive.first { !it }
+                if (studio.remote.value !== r) return@launch
+                _phase.value = Phase.Lost(r.link, r.model)
+                if (r.link == Link.WIFI && wifi.current() != null) heal(Link.WIFI, 20_000) { _phase.value = Phase.Lost(r.link, r.model) }
+            }
+            studio.run(r)
+        }
     }
 
     // Sesión
@@ -476,7 +583,9 @@ class Hub(val app: Application) {
             val todo = _shots.value.filter { it.key !in _metas.value && it.kind != Kind.VIDEO }
             for ((i, shot) in todo.withIndex()) {
                 if (!s.canPeek) break
-                val head = s.peek(shot, 0, minOf(if (s.link == Link.USB) Images.HEAD.toLong() else 48L * 1024, shot.size).toInt(), Lane.Priority.IDLE) ?: continue
+                // Con una descarga en marcha, la cámara es toda para ella.
+                transfers.active.first { !it }
+                val head = try { s.peek(shot, 0, minOf(if (s.link == Link.USB) Images.HEAD.toLong() else 48L * 1024, shot.size).toInt(), Lane.Priority.IDLE) } catch (_: MovedError) { null } ?: continue
                 learn(shot, withContext(Dispatchers.Default) { Exif.parse(head)?.meta } ?: Meta())
                 if (i % 5 == 0) _indexing.value = Count(i, todo.size)
             }
@@ -542,6 +651,22 @@ class Hub(val app: Application) {
         if (shot.key in broken) { ledger.mended(shot.key); broken = broken - shot.key }
         _saved.value = _saved.value + (shot.key to uri)
         _total.value += 1
+    }
+
+    /** Ya no están en la tarjeta. Las copias del móvil, si las hay, siguen apuntadas. */
+    internal fun erased(keys: Set<String>) { _shots.value = _shots.value.filter { it.key !in keys } }
+
+    /** Fotos que ya estaban en el móvil y ahora están en nuestra carpeta: cuentan como descargadas. */
+    internal suspend fun adopt(found: List<Triple<Shot, String, Meta?>>) = withContext(Dispatchers.IO) {
+        for ((shot, uri, _) in found) ledger.remember(shot, uri)
+        val facts = found.mapNotNull { (s, _, m) -> m?.let { s.key to it } }.toMap().filterKeys { it !in _metas.value }
+        ledger.putMeta(facts)
+        val known = Known(found.map { it.first.key to it.second })
+        withContext(Dispatchers.Main) {
+            _metas.value = _metas.value + facts
+            _total.value = ledger.saved().size
+            _saved.value = _saved.value + _shots.value.filter { it.key !in _saved.value }.mapNotNull { s -> known.find(s)?.let { s.key to it } }
+        }
     }
 
     // Álbumes

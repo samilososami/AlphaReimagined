@@ -37,6 +37,10 @@ interface CameraSource : Closeable {
     /** La cámara solo enseña lo marcado en ella, pero se le puede pedir la tarjeta entera. */
     val pickedOnly: Boolean get() = false
     suspend fun wholeCard(): Boolean = false
+    /** Si esta conexión permite borrar de la tarjeta. */
+    val canDelete: Boolean get() = false
+    /** Borra de la tarjeta y va diciendo cuántas lleva. Devuelve las claves de las que ya no están. */
+    suspend fun delete(shots: List<Shot>, step: (Int) -> Unit = {}): Set<String> = throw Told(say.cannotDelete)
     /** Despedida ordenada antes de cerrar. */
     suspend fun leave() {}
     fun list(): Flow<Batch>
@@ -175,6 +179,31 @@ class PtpSource private constructor(
             if (at > 0) return
         }
         on(priority) { client.fetch(shot.handle, sink) }
+    }
+
+    override val canDelete get() = client.canDelete
+
+    override suspend fun delete(shots: List<Shot>, step: (Int) -> Unit): Set<String> {
+        val gone = HashSet<String>()
+        var refused = 0
+        for ((i, s) in shots.withIndex()) {
+            currentCoroutineContext().ensureActive()
+            try {
+                on(Priority.FETCH) {
+                    // Los números cambian al reconectar: se borra lo que se ve, no lo que se recuerda.
+                    val now = client.info(s.handle)
+                    if (now !is PtpClient.File || now.shot.key != s.key) throw MovedError()
+                    client.delete(s.handle)
+                }
+                gone += s.key
+            } catch (e: CameraError) {
+                Trace.add("${s.name}: not deleted, ${e.message}")
+                // Si se niega con las primeras, se negará con todas.
+                if (++refused >= 3 && gone.isEmpty()) throw Told(say.cannotDelete, e)
+            }
+            step(i + 1)
+        }
+        return gone
     }
 
     override suspend fun ping() = on(Priority.IDLE) { client.ping() }

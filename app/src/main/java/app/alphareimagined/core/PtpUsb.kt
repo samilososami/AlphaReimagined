@@ -8,6 +8,8 @@ import java.nio.ByteOrder
 /** Los dos extremos bulk del cable. Se abstrae para poder probar el protocolo sin cámara. */
 interface UsbPipe : Closeable {
     val packetSize: Int
+    /** Cuánto se puede pedir de una sola vez. */
+    val gulp: Int get() = 16 * 1024
     fun write(data: ByteArray, len: Int): Int
     /** Bytes leídos (0 = paquete vacío), que pueden ser menos de los pedidos, o -errno si falla. */
     fun read(into: ByteArray, off: Int, len: Int, timeoutMs: Int): Int
@@ -42,7 +44,7 @@ class PtpUsbTransport(private val pipe: UsbPipe) : PtpTransport {
     private var end = 0
     private var short = false
 
-    override fun transact(op: Int, tid: Int, params: IntArray, sink: Sink): Reply {
+    override fun transact(op: Int, tid: Int, params: IntArray, sink: Sink, data: ByteArray?): Reply {
         val n = HEADER + params.size * 4
         val c = ByteBuffer.allocate(n).order(ByteOrder.LITTLE_ENDIAN)
             .putInt(n).putShort(COMMAND).putShort(op.toShort()).putInt(tid)
@@ -52,6 +54,12 @@ class PtpUsbTransport(private val pipe: UsbPipe) : PtpTransport {
             pipe.recover()
             val w = pipe.write(c.array(), n)
             if (w != n) { Trace.add("PTP over USB: command ${hex(op)} not accepted (${errno(w)})"); throw Told(say.cableLost) }
+        }
+        if (data != null) {
+            val m = HEADER + data.size
+            val d = ByteBuffer.allocate(m).order(ByteOrder.LITTLE_ENDIAN).putInt(m).putShort(DATA).putShort(op.toShort()).putInt(tid).put(data)
+            val w = pipe.write(d.array(), m)
+            if (w != m) { Trace.add("PTP over USB: data of ${hex(op)} not accepted (${errno(w)})"); throw Told(say.cableLost) }
         }
         while (true) {
             need(HEADER)

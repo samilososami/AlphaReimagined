@@ -14,7 +14,22 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /** Lector de tarjetas al otro lado del cable, con las manías de los de verdad. */
-class FakeReader(private val images: List<RandomAccessFile?>, override val packetSize: Int = 512, private val shortStall: Boolean = true) : UsbPipe {
+class FakeReader(
+    private val images: List<RandomAccessFile?>, override val packetSize: Int = 512, private val shortStall: Boolean = true, private val writable: Boolean = false,
+    /** Lo máximo que aguanta de una vez, en sectores: por encima, la cámara se queda muda. */
+    private val limit: Int = 128, override val gulp: Int = 16 * 1024,
+    /** Se tira del cable al llegar a esta escritura. */
+    var unplugAt: Int = Int.MAX_VALUE, var locked: Boolean = false,
+) : UsbPipe {
+    var writes = 0; private set
+    var biggest = 0; private set
+    var stuck = 0; private set
+    private var pending: Triple<RandomAccessFile, Long, Int>? = null
+    private val sent = java.io.ByteArrayOutputStream()
+    private var tagNow = 0
+    private var dead = false
+    private var mute = false
+
     private val out = ArrayDeque<ByteArray>()
     private var halted = false
     private val attention = BooleanArray(images.size) { true }
@@ -26,11 +41,23 @@ class FakeReader(private val images: List<RandomAccessFile?>, override val packe
         return -1
     }
 
+    private fun answer(status: Int, left: Int) { out += ByteBuffer.allocate(13).order(ByteOrder.LITTLE_ENDIAN).putInt(0x53425355).putInt(tagNow).putInt(left).put(status.toByte()).array() }
+
+    override fun resetClass() { mute = false; out.clear(); pending = null }
+
     override fun write(data: ByteArray, len: Int): Int {
+        if (dead) return -19
+        pending?.let { (img, at, want) ->
+            sent.write(data, 0, len)
+            if (sent.size() == want) { img.seek(at); img.write(sent.toByteArray()); sent.reset(); pending = null; answer(0, 0) }
+            return len
+        }
+        // Orden rechazada: no quiere los datos que venían detrás.
+        if (halted && len != 31) return -32
         assertEquals(31, len); commands++
         val b = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
         assertEquals(0x43425355, b.int)
-        val tag = b.int; val want = b.int; b.get(); val lun = b.get().toInt(); b.get()
+        val tag = b.int; val want = b.int; tagNow = tag; b.get(); val lun = b.get().toInt(); b.get()
         val cdb = ByteBuffer.wrap(ByteArray(16).also { b.get(it) })
         val img = images[lun]
         var status = 0
@@ -42,9 +69,19 @@ class FakeReader(private val images: List<RandomAccessFile?>, override val packe
             img == null -> { sense = 0x023A00; status = 1; null }
             op == 0x00 -> null
             op == 0x25 -> ByteBuffer.allocate(8).putInt((img.length() / 512 - 1).toInt()).putInt(512).array()
+            op == 0x2A && writable -> {
+                if (++writes >= unplugAt) { dead = true; return -19 }
+                if (locked) { sense = 0x072700; status = 1; null } else {
+                    val n = cdb.getShort(7).toInt() and 0xFFFF; assertEquals(want, n * 512); assertTrue("de poco en poco", n <= 8)
+                    pending = Triple(img, (cdb.getInt(2).toLong() and 0xFFFFFFFFL) * 512, want); return len
+                }
+            }
+            op == 0x35 && writable -> null
             op == 0x28 -> {
                 val lba = cdb.getInt(2).toLong() and 0xFFFFFFFFL; val n = cdb.getShort(7).toInt() and 0xFFFF
-                assertEquals(want, n * 512); assertTrue("no más de 64 KB por orden", n <= 128)
+                if (n > limit) { mute = true; stuck++; return len }
+                biggest = maxOf(biggest, n)
+                assertEquals(want, n * 512)
                 ByteArray(n * 512).also { img.seek(lba * 512); img.readFully(it) }
             }
             else -> fail("la app no debe mandar la orden %02X: solo se lee".format(op)).let { null }
@@ -55,6 +92,8 @@ class FakeReader(private val images: List<RandomAccessFile?>, override val packe
     }
 
     override fun read(into: ByteArray, off: Int, len: Int, timeoutMs: Int): Int {
+        if (dead) return -19
+        if (mute) return -110
         if (halted) return -32
         val t = out.removeFirst()
         val n = minOf(t.size, len)

@@ -43,6 +43,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -70,6 +72,8 @@ fun ViewerScreen(hub: Hub, st: GalleryState, start: Int, back: () -> Unit, downl
     val settings by hub.prefs.flow.collectAsStateWithLifecycle()
     val pager = rememberPagerState(start.coerceIn(0, (shots.size - 1).coerceAtLeast(0))) { shots.size }
     var chrome by remember { mutableStateOf(true) }
+    var naming by remember { mutableStateOf<Shot?>(null) }
+    naming?.let { s -> AlphaTheme(true) { Sheet({ naming = null }) { SubjectChoice(glances[s.key]?.subject) { hub.curator.teach(s.key, it); naming = null } } } }
     var zoomed by remember { mutableStateOf(false) }
     BackHandler { back() }
     CompositionLocalProvider(LocalContentColor provides Color.White) {
@@ -88,6 +92,11 @@ fun ViewerScreen(hub: Hub, st: GalleryState, start: Int, back: () -> Unit, downl
             AnimatedVisibility(chrome, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
                 Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .86f)))).navigationBarsPadding().padding(horizontal = 20.dp).padding(top = 44.dp, bottom = 14.dp)) {
                     Info(shot, metas[shot.key])
+                    if (settings.recognize) glances[shot.key]?.let { g ->
+                        Row(Modifier.padding(top = 12.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = .14f)).press({ naming = shot }).padding(horizontal = 12.dp, vertical = 9.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                            Icon(g.subject?.let(::iconOf) ?: Icons.Subjects, null, Modifier.size(18.dp)); T(g.subject?.let(say::title) ?: say.noSubject, Type.chip); Icon(Icons.Pencil, say.wrongSubject, Modifier.size(15.dp), tint = Color.White.copy(alpha = .7f))
+                        }
+                    }
                     val uri = saved[shot.key]
                     Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(10.dp)) {
                         val on = shot.key in st.picked

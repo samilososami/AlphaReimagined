@@ -15,6 +15,7 @@ import app.alphareimagined.core.explain
 import app.alphareimagined.core.say
 import app.alphareimagined.core.Link
 import app.alphareimagined.core.MovedError
+import app.alphareimagined.core.Pump
 import app.alphareimagined.core.Shot
 import app.alphareimagined.core.Sink
 import app.alphareimagined.core.SinkError
@@ -100,6 +101,15 @@ class Transfers(private val hub: Hub) {
     fun dismiss() { if (state.value?.active != true) state.value = null }
 
     private suspend fun run(shots: List<Shot>, link: Link) {
+        val start = SystemClock.elapsedRealtime()
+        carried = 0
+        try { copyAll(shots, link) } finally {
+            val s = (SystemClock.elapsedRealtime() - start) / 1000.0
+            if (carried > 0 && s > 0) Trace.add("Copied ${state.value?.saved?.size ?: 0} files over ${link.name}, ${carried / 1_000_000} MB in ${s.toInt()} s, %.1f MB/s".format(carried / 1e6 / s))
+        }
+    }
+
+    private suspend fun copyAll(shots: List<Shot>, link: Link) {
         var remap: Map<String, Shot>? = null
         for ((i, original) in shots.withIndex()) {
             if (state.value?.state == Transfer.State.STOPPING) return finish(Transfer.State.STOPPED)
@@ -157,6 +167,9 @@ class Transfers(private val hub: Hub) {
         return out
     }
 
+    /** Lo que ha venido de la cámara en esta descarga, para saber a qué velocidad ha ido. */
+    @Volatile private var carried = 0L
+
     /** Suma de lo último que llegó de cada archivo sospechoso. */
     private val odd = HashMap<String, Long>()
 
@@ -174,12 +187,17 @@ class Transfers(private val hub: Hub) {
             val first = if (quality != Squeeze.ORIGINAL && shot.kind == Kind.JPEG && !shot.reduced) File.createTempFile("foto", ".jpg", hub.app.cacheDir) else null
             whole = first
             val into = first?.outputStream()?.buffered(1 shl 16) ?: pending.out
-            val meter = Meter(shot) { b, off, len -> into.write(b, off, len); look.feed(b, off, len) }
+            // Escribir y repasar van por su lado: la cámara no espera a la memoria del móvil.
+            val pump = Pump(object : Sink { override fun write(buf: ByteArray, off: Int, len: Int) { into.write(buf, off, len); look.feed(buf, off, len) } })
+            val meter = Meter(shot, pump::write)
             val cached: File? = hub.images.hasFull(shot)
-            if (cached != null) cached.inputStream().use { i ->
-                val b = ByteArray(256 * 1024)
-                while (true) { val n = i.read(b); if (n < 0) break; meter.write(b, 0, n) }
-            } else (hub.source ?: throw Told(say.lostCamera)).fetch(shot, meter)
+            try {
+                if (cached != null) cached.inputStream().use { i ->
+                    val b = ByteArray(256 * 1024)
+                    while (true) { val n = i.read(b); if (n < 0) break; meter.write(b, 0, n) }
+                } else (hub.source ?: throw Told(say.lostCamera)).fetch(shot, meter).also { carried += meter.got }
+                try { pump.finish() } catch (e: Exception) { throw SinkError(e) }
+            } finally { pump.close() }
             if (shot.size > 0 && meter.got != shot.size) throw Told(say.incomplete(shot.name))
             look.verdict()?.let { why ->
                 // Si al pedirla otra vez llega idéntica, es que la foto es así en la tarjeta.

@@ -1,16 +1,19 @@
 # Alpha Reimagined
 
-App Android para pasar fotos y vídeos de una Sony Alpha al móvil, por cable o por Wi-Fi.
+App Android para una Sony Alpha: pasa sus fotos y vídeos al móvil, por cable o por Wi-Fi, y la maneja desde él.
 Proyecto personal, sin relación con Sony. La app sale en inglés y se puede cambiar a español en sus ajustes.
 
 ## Qué cámaras
 
 | Conexión | Cómo lo hace | Cámaras |
 | --- | --- | --- |
-| Cable, en Almac.masivo o Automático | Lee la tarjeta directamente (SCSI, exFAT y FAT32), solo lectura. Si la cámara no se deja, a través de Android | Cualquier alpha |
+| Cable, en Almac.masivo o Automático | Lee la tarjeta directamente (SCSI, exFAT y FAT32). Solo escribe para borrar, si se le pide. Si la cámara no se deja, a través de Android | Cualquier alpha |
 | Cable, en MTP | PTP/MTP propio, con archivos de más de 4 GB | Las que tengan ese modo |
 | Wi-Fi moderno | PTP/IP con la sesión de transferencia de Sony | ZV-E10 y su generación |
 | Wi-Fi antiguo | DLNA. Solo entrega JPG, no el RAW | a6000, a6300, a7 II... |
+| Cable, en PC remoto | Control remoto: PTP con las órdenes de Sony | Las que tengan ese modo |
+| Cable, en Transm. por USB | Vídeo y sonido como una webcam (UVC) | ZV-E10 y las que tengan ese menú |
+| Bluetooth | Mando, ubicación, apagarla y encenderle el Wi-Fi | ZV-E10 y las que lo admitan |
 | Wi-Fi con Creators' App | No disponible: exige emparejar con la app oficial | a7 IV, ZV-E10 II... Usar el cable |
 
 ### Lo que hay que saber de la ZV-E10
@@ -30,14 +33,60 @@ Probada con una de verdad, por cable y por Wi-Fi.
   bloques que no cruzan múltiplos de 128 KB, y los archivos en bloques de 3 MB desde posiciones redondas, como la app
   oficial.
 - Por cable la miniatura sale del EXIF, sin girar y con barras negras. Por Wi-Fi, Sony la manda ya de pie.
-- **Por cable contesta a lo pequeño y se corta con lecturas grandes.** Se ha visto en una ZV-E10 real con
-  órdenes de 128 KB. Se lee en órdenes de 64 KB troceadas en transferencias de 16 KB, y se baja si hace falta.
+- **Por cable contesta a lo pequeño y se cortó con lecturas grandes.** Se vio en una ZV-E10 real con órdenes de
+  128 KB, sin saber si el límite era de la cámara o de la memoria del móvil. Se empieza en órdenes de 64 KB y, si van
+  bien, se prueba con el doble hasta 1 MB, con poca paciencia y apuntándolo antes: si falla una vez, no se repite.
   La segunda unidad (LUN 1, 64 MB) es memoria interna con programas de Sony: no se toca.
 - Sus fichas en el puerto 64321 contestan como las alphas antiguas, pero detrás no hay fotos.
 - No lleva NFC.
 
 Fuentes: guía de ayuda oficial de la ZV-E10 y los proyectos zv-e10-creators-app-patcher, alpha2go,
-SonyPhotoTransfer y libgphoto2. Aquí no hay código suyo.
+SonyPhotoTransfer y libgphoto2. Para el control remoto y el Bluetooth, además, CameraSync, SonyGpsApp, sony-ble-remote,
+freemote, alpha-fairy, sony-camera-android y sony-alpha-webcam. Aquí no hay código suyo; los volcados de
+`app/src/test/resources/sony` son de alpha2go (Apache 2.0) y sony-alpha-webcam (MIT).
+
+## Disparar desde el móvil
+
+La imagen en directo, los ajustes en el mismo anillo que el resto de la app y el disparador de la ZV-E10, con su palanca
+W/T. Se enfoca tocando, hay temporizador e intervalómetro, graba vídeo y cada foto puede copiarse al móvil al momento.
+
+- **La tarjeta y el control remoto son sesiones distintas.** Por Wi-Fi se pasa de una a otra sin soltar la red. Por cable
+  manda el modo en el que esté la cámara: PC remoto para manejarla, Almac.masivo para copiar.
+- La cámara describe sus propios ajustes (`0x9209`): solo se le mandan valores que ella ha ofrecido. En los cuerpos que no
+  aceptan un valor concreto se va paso a paso. Todo botón que se pulsa se suelta, aunque se corte a mitad.
+- Cada disparo deja una copia en la memoria de la cámara que hay que recoger, o deja de disparar.
+
+## Webcam
+
+A pantalla completa, sin nada encima: se graba en el móvil, se deja en una ventana flotante o se emite en la red local
+para abrirla en OBS o en un navegador. Por cable, hasta 720p a 30 fotogramas con el sonido de la cámara; por Wi-Fi, su
+imagen en directo con el micrófono del móvil.
+
+Android no deja que una app haga de cámara para las demás: ni WhatsApp ni Instagram pueden elegirla. Lo más parecido es
+compartir la pantalla con la ventana.
+
+## Bluetooth
+
+- **Conectar sin tocar la cámara.** Le enciende el Wi-Fi, lee su red y su contraseña y se conecta. Con «Conex. dur. APAG.»
+  activado, también con la cámara apagada.
+- **Ubicación en las fotos.** El móvil le dice dónde está cada cinco segundos y ella lo escribe en el EXIF.
+- **Mando a distancia** sin Wi-Fi, y **apagarla**. El mando y la ubicación no funcionan a la vez: es así en la cámara.
+
+## Liberar la tarjeta
+
+Se borra lo seleccionado, un día, un álbum, lo que ya está copiado o las casi iguales menos la más nítida de cada serie.
+
+- De entrada solo borra lo que tiene copia en el móvil, y antes la comprueba: que existe, que mide lo que debe y que se
+  abre entera. Avisa de lo que se perdería y de las copias comprimidas. El botón hay que mantenerlo pulsado.
+- Por cable escribe lo mínimo en la tarjeta: primero quita la ficha y después libera el sitio, y relee cada sector. Si se
+  tira del cable a mitad, como mucho queda espacio sin recuperar. `EraseTest` lo comprueba con `fsck` y cortando en cada
+  escritura; las tarjetas de prueba las hace `tools/cards.sh`.
+- Por Wi-Fi depende de que la cámara lo admita. Si no, lo dice.
+
+## Reunir lo que ya había
+
+En Ajustes, busca por todo el móvil las fotos hechas con una cámara Sony, por su EXIF y no por el nombre, y las lleva a la
+carpeta de la app. Cuentan como descargadas. Lo repetido se queda donde está.
 
 ## Calendario y álbumes
 
@@ -71,6 +120,11 @@ nítida de cada serie y encuentra parecidas a una dada. No usa la red y no sale 
   da la cámara, una sola vez, y sirve igual por cable que por Wi-Fi.
 - **Acierto.** Con 200 fotos etiquetadas a mano, vistas en miniatura, agrupa 175 y acierta en el 94 %. Las dudosas van a
   «Sin tema claro».
+- **Buscar con palabras.** Más de trescientas cosas, en inglés y en español (`tools/words.tsv`), ya convertidas en huellas:
+  ocupan 0,3 MB, y así no hace falta llevar en la app la mitad que entiende texto, que pesa mil veces más. Con mil fotos de
+  COCO vistas en miniatura, casi 4 de cada 5 de las cinco primeras son lo que se pide. Falla con cosas pequeñas: un
+  cuchillo, un bolso.
+- **Aprende.** Si el tema de una foto está mal, se corrige en el visor y las que se le parecen mucho cambian con ella.
 - **Series.** Tomas seguidas de la misma escena. La nitidez se mide en la vista previa grande, y solo en ellas. No mira
   caras ni ojos cerrados: la más nítida no siempre es la mejor.
 - Trabaja cuando la conexión está libre y se detiene durante las descargas, con el ahorro de batería o con el móvil
@@ -88,17 +142,22 @@ la cámara se acerca con el zoom y busca sola la exposición: una pantalla quema
 ## Estructura
 
 - `core/` protocolos, EXIF, cola de prioridades, filtros. Kotlin puro, con tests.
+- `core/Remote.kt` manejar la cámara, `core/Panel.kt` sus ajustes, `core/Uvc.kt` el vídeo por USB, `core/Broadcast.kt` la
+  emisión, `core/Blue.kt` los mensajes de Bluetooth, `core/Pump.kt` leer y escribir a la vez.
+- `Studio.kt`, `Webcam.kt`, `Bond.kt`, `Sweeper.kt` y `Gatherer.kt`: disparar, webcam, Bluetooth, liberar y reunir.
 - `core/Albums.kt` álbumes, recuento por días y rachas.
 - `core/Inspector.kt` examen de cada archivo mientras pasa. `core/Aim.kt` luz y zoom del escáner.
-- `core/Glance.kt` temas, series, parecidas y nitidez. `data/Eye.kt` el modelo. `Curator.kt` quien va mirando.
-- `core/Words.kt` todos los textos, en inglés y en español. Tono neutro, nunca en primera persona.
-- `cpp/usbfs.c` lecturas USB con su código de error, desbloqueo de extremos y reinicio del puerto: la API de Java no llega.
+- `core/Glance.kt` temas, series, parecidas y nitidez. `core/Lexicon.kt` la búsqueda con palabras. `data/Eye.kt` el modelo. `Curator.kt` quien va mirando.
+- `core/Words*.kt` todos los textos, en inglés y en español. Tono neutro, nunca en primera persona.
+- `cpp/usbfs.c` lecturas USB con su código de error, lecturas largas y vídeo isócrono, desbloqueo de extremos y reinicio del
+  puerto: la API de Java no llega.
 - `link/` USB, Wi-Fi, y lectura de los QR y etiquetas NFC de la cámara.
 - `data/` ajustes, registro anti-duplicados, guardado en galería, caché de imágenes.
 - `ui/` pantallas en Compose.
 - `art/` la cámara, el móvil y el cable, modelados por código en Blender, y el icono, dibujado con `icon.py`.
   `click.py` sintetiza los clics del anillo de calidad.
-- `tools/fakecam.py` ZV-E10 simulada por Wi-Fi, con sus modos y sus manías, para probar sin cámara.
+- `tools/fakecam.py` ZV-E10 simulada por Wi-Fi, con sus modos y sus manías, que también se deja manejar. Para probar sin
+  cámara.
 
 ## Compilar
 
@@ -144,6 +203,11 @@ Archivo, de Omnibus-Type, con licencia SIL Open Font License 1.1 (`licenses/Arch
 ## Lector de códigos
 
 [zxing-cpp](https://github.com/zxing-cpp/zxing-cpp) y ZXing, con licencia Apache 2.0.
+
+## Datos de prueba
+
+`prints.bin.gz` son huellas de 283 fotos de [COCO](https://cocodataset.org), con sus etiquetas (CC BY 4.0); las fotos no están.
+Los volcados de `sony/` vienen de alpha2go (Apache 2.0) y sony-alpha-webcam (MIT, `licenses/sony-alpha-webcam-MIT.txt`).
 
 ## Modelo de visión
 

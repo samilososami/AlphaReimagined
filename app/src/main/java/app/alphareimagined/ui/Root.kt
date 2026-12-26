@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.alphareimagined.Hub
 import app.alphareimagined.Phase
+import app.alphareimagined.Purpose
 import app.alphareimagined.core.Shot
 
 sealed interface Screen {
@@ -40,7 +41,13 @@ sealed interface Screen {
     data class Viewer(val index: Int) : Screen
     data object Transfer : Screen
     data object Settings : Screen
+    data object Shoot : Screen
+    data object Webcam : Screen
+    data object Blue : Screen
 }
+
+/** Pantallas que son imagen: fondo negro y giran con el móvil. */
+val DARKROOM = setOf(Screen.Shoot, Screen.Webcam)
 
 class Router {
     private val stack = mutableStateListOf<Screen>(Screen.Home)
@@ -52,22 +59,33 @@ class Router {
 }
 
 @Composable
-fun Root(hub: Hub, r: Router, nfc: NfcState, askNotify: () -> Unit, openWifi: () -> Unit, openNfc: () -> Unit, show: (String?) -> Unit) {
+fun Root(hub: Hub, r: Router, nfc: NfcState, askNotify: () -> Unit, openWifi: () -> Unit, openNfc: () -> Unit, small: Boolean, float: (() -> Unit)?, show: (String?) -> Unit) {
     val phase by hub.phase.collectAsStateWithLifecycle()
     val gallery = remember { GalleryState() }
     val hero = remember { HeroState(greet = true) }
     val calendar = remember { CalendarState() }
     val prefs by hub.prefs.flow.collectAsStateWithLifecycle()
+    // A dónde se va al terminar de conectar para manejarla.
+    var goal by remember { mutableStateOf<Screen>(Screen.Shoot) }
     LaunchedEffect(phase) {
-        if (phase is Phase.Online && (r.top == Screen.Usb || r.top == Screen.Wifi || r.top == Screen.Scan)) {
+        val on = phase as? Phase.Online ?: return@LaunchedEffect
+        if (r.top == Screen.Usb || r.top == Screen.Wifi || r.top == Screen.Scan) {
             gallery.folder = null; gallery.picked = emptySet(); calendar.picked = emptySet()
-            r.reset(Screen.Gallery)
+            r.reset(if (on.remote) goal.also { goal = Screen.Shoot } else Screen.Gallery)
         }
+    }
+    // En «Transmisión USB» la cámara no enseña su tarjeta: lo que manda es vídeo.
+    val usb by hub.usb.flow.collectAsStateWithLifecycle()
+    LaunchedEffect(usb) { if (usb is UsbLink.State.Stream && r.top == Screen.Usb) r.reset(Screen.Webcam) }
+    /** Las fotos de la tarjeta y manejar la cámara son sesiones distintas: al abrir una pantalla se pide la suya. */
+    fun open(s: Screen) {
+        when (s) { Screen.Usb, Screen.Wifi, Screen.Gallery -> hub.want(Purpose.CARD); Screen.Shoot -> { goal = Screen.Shoot; hub.want(Purpose.REMOTE) }; else -> {} }
+        r.open(s)
     }
     fun download(l: List<Shot>) { askNotify(); hub.transfers.start(l); r.open(Screen.Transfer) }
     BackHandler(r.top != Screen.Home) { r.back() }
     var linking by remember { mutableStateOf(false) }
-    if (linking) ConnectionSheet(hub, { linking = false }, r::open) { by -> gallery.folder = null; gallery.picked = emptySet(); calendar.picked = emptySet(); by?.let(hero::farewell); r.reset() }
+    if (linking) ConnectionSheet(hub, { linking = false }, ::open) { by -> gallery.folder = null; gallery.picked = emptySet(); calendar.picked = emptySet(); by?.let(hero::farewell); r.reset() }
     CompositionLocalProvider(LocalConnection provides { linking = true }) { AnimatedContent(
         r.top, Modifier.fillMaxSize().background(tones.bg), label = "nav",
         // Portada y conexiones son un mismo plató: ahí se mueve la cámara, no la pantalla.
@@ -78,7 +96,7 @@ fun Root(hub: Hub, r: Router, nfc: NfcState, askNotify: () -> Unit, openWifi: ()
         },
     ) { s ->
         when (s) {
-            Screen.Home, Screen.Usb, Screen.Wifi -> StageScreens(hub, hero, s, r, nfc, openWifi, openNfc) { r.open(Screen.Albums) }
+            Screen.Home, Screen.Usb, Screen.Wifi -> StageScreens(hub, hero, s, r, nfc, ::open, openWifi, openNfc) { r.open(Screen.Albums) }
             Screen.Scan -> ScanScreen(r::back) { code -> r.back(); hub.connectWifi(code) }
             Screen.Gallery -> GalleryScreen(hub, gallery, r::back, { r.open(Screen.Viewer(it)) }, ::download, { r.open(Screen.Transfer) }) { r.open(Screen.Calendar) }
             Screen.Calendar -> CalendarScreen(hub, calendar, { keepPairs(it, prefs.pair) }, r::back, { days ->
@@ -90,7 +108,10 @@ fun Root(hub: Hub, r: Router, nfc: NfcState, askNotify: () -> Unit, openWifi: ()
                 gallery.findLike(shot.key); r.back()
             }
             Screen.Transfer -> { val leave = { if (r.top == Screen.Transfer) r.back() }; TransferScreen(hub, leave, leave) { show(if (it.size == 1) it.first() else null) } }
-            Screen.Settings -> SettingsScreen(hub, r::back)
+            Screen.Settings -> SettingsScreen(hub, r::back) { r.open(Screen.Albums) }
+            Screen.Shoot -> ShootScreen(hub, r::back, r::open) { show(it) }
+            Screen.Webcam -> WebcamScreen(hub, small, r::back, { goal = Screen.Webcam; hub.want(Purpose.REMOTE); r.open(Screen.Wifi) }, float) { show(it) }
+            Screen.Blue -> BlueScreen(hub, r::back) { goal = Screen.Shoot; r.open(it) }
         }
     } }
 }
@@ -98,7 +119,7 @@ fun Root(hub: Hub, r: Router, nfc: NfcState, askNotify: () -> Unit, openWifi: ()
 private val STAGE = setOf(Screen.Home, Screen.Usb, Screen.Wifi)
 
 @Composable
-private fun StageScreens(hub: Hub, hero: HeroState, top: Screen, r: Router, nfc: NfcState, openWifi: () -> Unit, openNfc: () -> Unit, showAlbum: () -> Unit) {
+private fun StageScreens(hub: Hub, hero: HeroState, top: Screen, r: Router, nfc: NfcState, open: (Screen) -> Unit, openWifi: () -> Unit, openNfc: () -> Unit, showAlbum: () -> Unit) {
     val usb by hub.usb.flow.collectAsStateWithLifecycle()
     val phase by hub.phase.collectAsStateWithLifecycle()
     var way by rememberSaveable { mutableStateOf(WifiWay.QR) }
@@ -109,7 +130,7 @@ private fun StageScreens(hub: Hub, hero: HeroState, top: Screen, r: Router, nfc:
             when (s) {
                 Screen.Usb -> UsbScreen(hub, hero, r::back)
                 Screen.Wifi -> WifiScreen(hub, hero, way, { way = it }, nfc, r::back, { r.open(Screen.Scan) }, openWifi, openNfc)
-                else -> HomeScreen(hub, hero, r::open, showAlbum)
+                else -> HomeScreen(hub, hero, open, showAlbum)
             }
         }
     }

@@ -19,7 +19,7 @@ fun speak(t: Tongue) { if (tongue != t) tongue = t }
  * Todo lo que la app le dice al usuario. Tono neutro: describe el estado o la acción, nunca en primera persona.
  * Los nombres de los menús son los de la guía oficial de la ZV-E10 en cada idioma.
  */
-interface Words {
+interface Words : StudioWords, CardWords {
     val locale: Locale
 
     // General
@@ -407,7 +407,7 @@ private fun time(s: Long, tail: String, before: String = "") = before + when {
     else -> "${s / 3600} h ${s % 3600 / 60} min"
 } + tail
 
-object English : Words {
+object English : Words, StudioWords by EnglishStudio, CardWords by EnglishCard {
     override val locale: Locale = Locale.forLanguageTag("en-GB")
 
     override val back = "Back"
@@ -779,7 +779,7 @@ object English : Words {
     override val cannotWriteFolder = "The selected folder does not allow new files"
 }
 
-object Spanish : Words {
+object Spanish : Words, StudioWords by SpanishStudio, CardWords by SpanishCard {
     override val locale: Locale = Locale.forLanguageTag("es-ES")
 
     override val back = "Atrás"

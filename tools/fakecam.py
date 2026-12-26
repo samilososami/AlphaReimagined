@@ -36,7 +36,48 @@ def data(c,tid,b):
         x=f.read(65536)
         if len(x)<65536: send(c,12,struct.pack('<I',tid)+x); return
         send(c,10,struct.pack('<I',tid)+x); A.kbps and time.sleep(len(x)/1000/A.kbps)
+class Steer:
+    """El lado remoto: ajustes con los códigos y tipos de la ZV-E10, vista en directo y disparador."""
+    def __init__(s):
+        s.p={0x5004:[2,0x10,0,[]],0x5005:[4,2,1,[2,4,0x8011,0x8010,6,0x8001,0x8002,0x8003,0x8004,7,0x8012]],0x5007:[4,280,1,[280,320,350,400,450,500,560,630,710,800,900,1000,1100]],0x500A:[4,2,1,[1,2,0x8004,0x8005,0x8006]],
+             0x500B:[4,0x8001,1,[0x8001,0x8002,0x8004]],0x500E:[6,1,1,[1,2,3,4,0x8000,0x8053]],0x5010:[3,0,1,[x*1000//3 if x%3==0 else [0,300,700][x%3]+x//3*1000 for x in range(-9,10)]],0x5013:[6,1,1,[1,0x10002,0x18012,0x38005,0x38004,0x48337,0x48311]],
+             0xD20D:[6,0x100FA,1,[0x12C000A,0xA000A,0x5000A,0x10002,0x10004,0x10008,0x1000F,0x1001E,0x1003C,0x1007D,0x100FA,0x101F4,0x103E8,0x107D0,0x10FA0]],0xD20F:[4,5500,0,[2500,3200,4500,5500,6500,9900]],0xD21E:[6,400,1,[0xFFFFFF,100,125,160,200,250,320,400,500,640,800,1600,3200,6400,12800]],
+             0xD213:[2,1,2,[]],0xD215:[4,0,2,[]],0xD218:[1,68,2,[]],0xD21D:[2,0,2,[]],0xD221:[2,1,2,[]],0xD222:[4,0x11,1,[1,0x10,0x11]],0xD22C:[4,1,1,[1,2,3,0x101,0x102,0x103,0x104]],0xD249:[6,1893,2,[]],0xD252:[2,2,1,[1,2,3]],0xD253:[2,3,1,[1,2,3]],0xD203:[2,1,1,[1,2,3]],0xD211:[2,1,1,[1,2,3,4]],
+             0xD25A:[1,0,1,[0,1]],0xD25B:[2,1,2,[]],0xD25C:[6,1000,2,[]],0xD261:[6,0,2,[]],0xD268:[2,1,1,[1,2]]}
+        s.n=0; s.shots=[]; s.taken=0; s.half=s.full=False; s.zoom=0; s.log=[]; s.since=time.time(); s.t=time.time()
+        j=[f for f in files if f.endswith('JPG')][:6]; s.reel=[Image.open(path(f)).convert('RGB').resize((1100,733)) for f in j]; s.names=j
+    fmt={1:'<b',2:'<B',3:'<h',4:'<H',5:'<i',6:'<I'}
+    def props(s):
+        s.p[0xD215][1]=0x8000|len(s.shots) if s.shots else 0; s.p[0xD213][1]=(2 if time.time()-s.t>.25 else 5) if s.half else 1
+        if s.p[0xD21D][1]: s.p[0xD261][1]=int(time.time()-s.since)
+        if s.zoom: s.p[0xD25C][1]=max(1000,min(3000,s.p[0xD25C][1]+s.zoom*120))
+        o=struct.pack('<Q',len(s.p))
+        for k,(t,v,e,l) in s.p.items(): f=s.fmt[t]; o+=struct.pack('<HHBB',k,t,1 if e==1 else 0,e)+struct.pack(f,l[0] if l else 0)+struct.pack(f,v)+(b'\2'+struct.pack('<H',len(l))+b''.join(struct.pack(f,x) for x in l)+struct.pack('<H',len(l))+b''.join(struct.pack(f,x) for x in l) if l else b'\0')
+        return o
+    def live(s):
+        from PIL import ImageEnhance
+        s.n+=1; im=s.reel[int(time.time()/8)%len(s.reel)]; k=(s.n%120)/120; d=int(38*(1-abs(2*k-1))); z=s.p[0xD25C][1]/1000; w,h=int(1024/z),int(682/z)
+        im=im.crop((d+(1024-w)//2,24+(682-h)//2,d+(1024+w)//2,24+(682+h)//2)).resize((1024,682)); im=ImageEnhance.Brightness(im).enhance(max(.25,min(2,1+s.p[0x5010][1]/4000))); b=io.BytesIO(); im.save(b,'JPEG',quality=70); j=b.getvalue()
+        return struct.pack('<II',136,len(j))+bytes(128)+j
+    def set(s,code,d):
+        if code not in s.p or s.p[code][2]!=1: return 0x200A
+        v=struct.unpack(s.fmt[s.p[code][0]],d)[0]
+        if v not in s.p[code][3]: return 0x201C
+        s.p[code][1]=v; print('AJUSTE',hex(code),hex(v),flush=True); return 0x2001
+    def press(s,code,d):
+        v=struct.unpack({1:'<b',2:'<h',4:'<I'}[len(d)],d)[0]; s.log.append((code,v)); print('BOTON',hex(code),v,flush=True)
+        if code==0xD2C1: s.half=v==2; s.t=time.time()
+        elif code==0xD2C2:
+            if v==2 and not s.half: return 0x2002
+            if v==2: f=s.names[s.taken%len(s.names)]; s.taken+=1; s.shots.append(('DSC%05d.JPG'%(5000+s.taken),f)); s.p[0xD249][1]-=1
+        elif code==0xD2C8 and (s.p[0x500E][1]&0xFFFF)>0x8000: s.p[0xD21D][1]=1 if v==2 else 0; s.since=time.time()
+        elif code==0xD2DD: s.zoom=v
+        return 0x2001
+    def ready(s):
+        n,f=s.shots[0]; w,h=Image.open(path(f)).size; d=time.strftime('%Y%m%dT%H%M%S'); return struct.pack('<IHHIHIIIIIIIHII',CARD,0x3801,0,os.path.getsize(path(f)),0x3801,9000,160,120,w,h,24,0,0,0,0)+s8(n)+s8(d)+s8(d)+s8('')
+steer=None
 def serve(c):
+    global steer
     t,b=pkt(c)
     if t==3:
         send(c,4,b''); time.sleep(1); send(c,13,b''); print('probe ->',pkt(c)[0],flush=True); recvn(c,1); return
@@ -44,7 +85,13 @@ def serve(c):
     while True:
         t,b=pkt(c)
         if t!=6: continue
-        _,op,tid=struct.unpack('<IHI',b[:10]); p=struct.unpack(f'<{(len(b)-10)//4}I',b[10:]); rc=0x2001; out=None; extra=(); h=p[0] if p else 0
+        ph,op,tid=struct.unpack('<IHI',b[:10]); p=struct.unpack(f'<{(len(b)-10)//4}I',b[10:]); rc=0x2001; out=None; extra=(); h=p[0] if p else 0; into=b''
+        while ph==2:
+            t,x=pkt(c)
+            if t in(10,12): into+=x[4:]
+            if t==12: break
+        rem=sess==0 and auth==3 and op in(0x9209,0x9205,0x9207,0x1008,0x1009)
+        if rem and not steer: steer=Steer()
         store=None
         if A.mode=='plain': store=CARD if sess==0 else None     # hay cuerpos que solo enseñan la tarjeta en una sesión corriente
         elif sess==1 and auth==3 and A.mode!='pcremote':
@@ -58,6 +105,14 @@ def serve(c):
         elif op==0x1003: sess=None
         elif sess is None: rc=0x2003
         elif op==0x9201: out=bytes(8); auth=p[0] if p[0]==auth+1 else auth; rc=0x2001 if auth==p[0] else 0x2002
+        elif rem and op==0x9209: out=steer.props()
+        elif rem and op==0x9205: rc=steer.set(h,into)
+        elif rem and op==0x9207: rc=steer.press(h,into)
+        elif rem and h==0xFFFFC002: out=steer.live()
+        elif rem and h==0xFFFFC001:
+            if not steer.shots: rc=0x2009
+            elif op==0x1008: out=steer.ready()
+            else: out=open(path(steer.shots.pop(0)[1]),'rb').read()
         elif op==0x9202: out=struct.pack('<H',300)+arr([0x5005,0xD200],'<H')+arr([0xD2C1],'<H')
         elif op==0x9212:
             if sess!=1 or auth!=3: rc=0x2002
