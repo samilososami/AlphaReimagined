@@ -304,12 +304,18 @@ fun GatherCard(s: Gathering?, folder: String, move: () -> Unit, close: () -> Uni
         null, is Gathering.Looking -> { words(say.gatherLooking, say.gatherLookingNote); Spacer(Modifier.height(20.dp)); ReadingBar((s as? Gathering.Looking)?.let { app.alphareimagined.Count(it.done, it.total) }, Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) }
         is Gathering.Found -> {
             val h = s.haul
-            if (h.strays.isEmpty()) { words(say.gatherNone, if (h.twins > 0) say.gatherTwins(h.twins) else say.gatherNoneNote(folder)); Primary(say.done, close, Modifier.fillMaxWidth().padding(top = 20.dp)); return@Column }
+            // Las editadas, aparte y con el nombre de quien las editó: no son copias de las otras.
+            @Composable fun edits(m: Modifier) { if (h.edited.isNotEmpty()) Column(m.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(t.raised).padding(vertical = 8.dp)) {
+                for ((who, n) in h.edited.take(4)) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Pencil, null, Modifier.padding(end = 12.dp).size(20.dp), tint = t.soft); T(say.gatherEdited(who), Type.chip, modifier = Modifier.weight(1f), lines = 1); T(say.number(n), Type.num, t.soft) }
+                T(say.gatherEditedNote, Type.small, t.soft, Modifier.padding(horizontal = 16.dp).padding(top = 2.dp, bottom = 8.dp))
+            } }
+            if (h.strays.isEmpty()) { words(say.gatherNone, if (h.twins > 0) say.gatherTwins(h.twins) else say.gatherNoneNote(folder)); edits(Modifier.padding(top = 16.dp)); Primary(say.done, close, Modifier.fillMaxWidth().padding(top = 20.dp)); return@Column }
             words(say.gatherFound(h.strays.size), say.gatherFoundNote(folder))
             Column(Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(t.raised).padding(vertical = 8.dp)) {
                 for ((path, n) in h.folders.take(5)) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Folder, null, Modifier.padding(end = 12.dp).size(20.dp), tint = t.soft); T(path.ifEmpty { "/" }, Type.chip, modifier = Modifier.weight(1f), lines = 1); T(say.number(n), Type.num, t.soft) }
                 if (h.folders.size > 5) T(say.gatherMore(h.folders.size - 5), Type.small, t.soft, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
             }
+            edits(Modifier.padding(top = 8.dp))
             if (h.twins > 0) T(say.gatherTwins(h.twins), Type.small, t.soft, Modifier.padding(horizontal = 8.dp).padding(top = 12.dp))
             Row(Modifier.padding(top = 20.dp), Arrangement.spacedBy(8.dp)) { Quiet(say.cancel, close, Modifier.weight(1f)); Primary(say.gatherMove, move, Modifier.weight(1f)) }
         }

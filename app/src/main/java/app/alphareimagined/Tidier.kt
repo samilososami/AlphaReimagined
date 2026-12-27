@@ -56,7 +56,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 sealed interface Tidying {
-    enum class Step { READ, SEE, COMPARE }
+    enum class Step { READ, MATCH, SEE, COMPARE }
     data class Looking(val step: Step, val done: Int, val total: Int) : Tidying
     /** [ratio] es lo que se queda de cada JPG al comprimirlo, medido con unos cuantos de los que hay. */
     class Found(val plan: Plan, val ratio: Float) : Tidying
@@ -146,10 +146,7 @@ class Tidier(private val hub: Hub) {
             held += Held(r.uri, Shot(0, r.name, r.size, 0, 0, m.taken, if (r.video) Kind.VIDEO else kindOf(0, r.name)), r.path, ours[r.uri]?.key ?: Shot(0, Finds.clean(r.name), r.size, 0, 0, m.taken, Kind.OTHER).key, r.starred, m.edited || !m.camera, r.mine)
         }
 
-        // Repetidas: solo pueden serlo las que miden exactamente lo mismo.
-        val twins = ArrayList<Twins>()
-        for (same in held.groupBy { it.shot.size }.values) if (same.size > 1)
-            for (l in same.groupBy { ensureActive(); digest(it.uri) ?: it.uri }.values) if (l.size > 1) twins += twins(l)
+        val twins = same(held).map(::twins)
         val gone = twins.flatMapTo(HashSet()) { t -> t.spare.map { it.uri } }
         val left = held.filter { it.uri !in gone }
 
@@ -173,7 +170,22 @@ class Tidier(private val hub: Hub) {
         state.value = Tidying.Found(Plan(twins.sortedByDescending { t -> t.spare.sumOf { it.shot.size } }, strips, held.size), ratio(strips))
     }
 
+    /**
+     * Los que son el mismo archivo. Medir lo mismo no dice nada (los RAW de una cámara miden casi todos igual), así que primero
+     * se comparan tres trozos sueltos y solo lo que coincide en los tres se lee entero.
+     */
+    private suspend fun same(held: List<Held>): List<List<Held>> = coroutineScope {
+        val maybe = held.groupBy { it.shot.size }.values.filter { it.size > 1 }
+        val total = maybe.sumOf { it.size }; var n = 0
+        val close = maybe.flatMap { l -> l.groupBy { h -> ensureActive(); if (n++ % 12 == 0) state.value = Tidying.Looking(Tidying.Step.MATCH, n, total); hub.saver.gist(h.uri, h.shot.size) ?: h.uri }.values }.filter { it.size > 1 }
+        val bytes = close.sumOf { l -> l.sumOf { it.shot.size } }; var read = 0L
+        fun step(k: Int) { ensureActive(); val was = read / STEP; read += k; if (read / STEP != was) state.value = Tidying.Looking(Tidying.Step.MATCH, (read / MB).toInt(), (bytes / MB).toInt().coerceAtLeast(1)) }
+        close.flatMap { l -> l.groupBy { digest(it.uri, ::step) ?: it.uri }.values }.filter { it.size > 1 }
+    }
+
     private suspend fun see(l: List<Held>, seen: (Held, Glance) -> Unit) = coroutineScope {
+        // Abrir el modelo tarda, y mientras tanto ya se dice en qué se está.
+        state.value = Tidying.Looking(Tidying.Step.SEE, 0, l.size)
         Executors.newSingleThreadExecutor { r -> Thread({ Process.setThreadPriority(5); r.run() }, "eye") }.asCoroutineDispatcher().use { lane ->
             withContext(lane) {
                 Eye.open(hub.app)?.use { eye ->
@@ -198,11 +210,11 @@ class Tidier(private val hub: Hub) {
 
     private fun read(s: InputStream, max: Int): ByteArray { val b = ByteArray(max); var n = 0; while (n < max) { val k = s.read(b, n, max - n); if (k < 0) break; n += k }; return if (n == max) b else b.copyOf(n) }
 
-    private fun digest(uri: String): String? = runCatching {
+    private fun digest(uri: String, step: (Int) -> Unit): String? = try {
         val d = MessageDigest.getInstance("SHA-256"); val b = ByteArray(1 shl 18)
-        open(uri).use { i -> while (true) { val n = i.read(b); if (n < 0) break; d.update(b, 0, n) } }
+        open(uri).use { i -> while (true) { val n = i.read(b); if (n < 0) break; d.update(b, 0, n); step(n) } }
         d.digest().joinToString("") { "%02x".format(it) }
-    }.getOrNull()
+    } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
 
     /** El JPG comprimido, a la misma resolución y con sus datos. null si no se ha podido o no compensa. */
     private fun shrink(h: Held): File? {
@@ -313,6 +325,8 @@ class Tidier(private val hub: Hub) {
         /** Con esta calidad una foto ocupa la quinta parte y a simple vista sigue siendo la misma. */
         const val QUALITY = 50
         private const val HEAD = 96 * 1024
+        private const val MB = 1L shl 20
+        private const val STEP = 8 * MB
         /** Sitio que se deja siempre libre en el móvil. */
         private const val SPARE = 200L shl 20
     }

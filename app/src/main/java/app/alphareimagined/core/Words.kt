@@ -19,7 +19,7 @@ fun speak(t: Tongue) { if (tongue != t) tongue = t }
  * Todo lo que la app le dice al usuario. Tono neutro: describe el estado o la acción, nunca en primera persona.
  * Los nombres de los menús son los de la guía oficial de la ZV-E10 en cada idioma.
  */
-interface Words : StudioWords, CardWords, TidyWords, UpdateWords {
+interface Words : StudioWords, CardWords, TidyWords, UpdateWords, LabWords {
     val locale: Locale
 
     // General
@@ -349,9 +349,6 @@ interface Words : StudioWords, CardWords, TidyWords, UpdateWords {
     val soundsNote: String
     fun openSite(name: String): String
     val shareLogNote: String
-    val clearPreviews: String
-    val noPreviews: String
-    fun previews(size: String): String
     val about: String
     val whereToSave: String
     val folderDefault: String
@@ -407,7 +404,7 @@ private fun time(s: Long, tail: String, before: String = "") = before + when {
     else -> "${s / 3600} h ${s % 3600 / 60} min"
 } + tail
 
-object English : Words, StudioWords by EnglishStudio, CardWords by EnglishCard, TidyWords by EnglishTidy, UpdateWords by EnglishUpdate {
+object English : Words, StudioWords by EnglishStudio, CardWords by EnglishCard, TidyWords by EnglishTidy, UpdateWords by EnglishUpdate, LabWords by EnglishLab {
     override val locale: Locale = Locale.forLanguageTag("en-GB")
 
     override val back = "Back"
@@ -728,9 +725,6 @@ object English : Words, StudioWords by EnglishStudio, CardWords by EnglishCard, 
     override val soundsNote = "A soft click as you turn the quality ring. Follows the media volume."
     override fun openSite(name: String) = "Open the website of $name"
     override val shareLogNote = "Technical record of the latest connections. Contains no passwords or photos."
-    override val clearPreviews = "Clear previews"
-    override val noPreviews = "No storage in use"
-    override fun previews(size: String) = "$size in use"
     override val about = "Independent project, not affiliated with Sony."
     override val whereToSave = "Save location"
     override val folderDefault = "Recommended. Appears as its own album in the gallery"
@@ -779,7 +773,7 @@ object English : Words, StudioWords by EnglishStudio, CardWords by EnglishCard, 
     override val cannotWriteFolder = "The selected folder does not allow new files"
 }
 
-object Spanish : Words, StudioWords by SpanishStudio, CardWords by SpanishCard, TidyWords by SpanishTidy, UpdateWords by SpanishUpdate {
+object Spanish : Words, StudioWords by SpanishStudio, CardWords by SpanishCard, TidyWords by SpanishTidy, UpdateWords by SpanishUpdate, LabWords by SpanishLab {
     override val locale: Locale = Locale.forLanguageTag("es-ES")
 
     override val back = "Atrás"
@@ -1100,9 +1094,6 @@ object Spanish : Words, StudioWords by SpanishStudio, CardWords by SpanishCard, 
     override val soundsNote = "Un clic suave al girar el anillo de calidad. Sigue el volumen multimedia."
     override fun openSite(name: String) = "Abrir la web de $name"
     override val shareLogNote = "Registro técnico de las últimas conexiones. No contiene contraseñas ni fotos."
-    override val clearPreviews = "Borrar vistas previas"
-    override val noPreviews = "No ocupan espacio"
-    override fun previews(size: String) = "Ocupan $size"
     override val about = "Proyecto independiente, sin relación con Sony."
     override val whereToSave = "Ubicación de guardado"
     override val folderDefault = "Recomendada. Aparece como álbum propio en la galería"

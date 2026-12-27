@@ -47,6 +47,9 @@ sealed interface Screen {
     data object Blue : Screen
     data object Tidy : Screen
     data object Aside : Screen
+    data object Lab : Screen
+    data object Looks : Screen
+    data object Storage : Screen
 }
 
 /** Pantallas que son imagen: fondo negro y giran con el móvil. */
@@ -111,12 +114,15 @@ fun Root(hub: Hub, r: Router, nfc: NfcState, askNotify: () -> Unit, openWifi: ()
             Screen.Albums -> AlbumsScreen(hub, r::back, r::open, show)
             Screen.Tidy -> TidyScreen(hub, r::back) { hub.tidier.close(); r.back(); r.open(Screen.Aside) }
             Screen.Aside -> AsideScreen(hub, r::back)
-            is Screen.Viewer -> ViewerScreen(hub, gallery, s.index, r::back, { download(listOf(it)) }, { u -> if (u?.startsWith(ASIDE) == true) r.open(Screen.Aside) else show(u) }) { shot ->
+            is Screen.Viewer -> ViewerScreen(hub, gallery, s.index, r::back, { download(listOf(it)) }, { u -> if (u?.startsWith(ASIDE) == true) r.open(Screen.Aside) else show(u) }, { u -> hub.lab.open(android.net.Uri.parse(u)); r.open(Screen.Lab) }) { shot ->
                 // En toda la tarjeta, no solo en lo que se estaba viendo.
                 gallery.findLike(shot.key); r.back()
             }
             Screen.Transfer -> { val leave = { if (r.top == Screen.Transfer) r.back() }; TransferScreen(hub, leave, leave) { show(if (it.size == 1) it.first() else null) } }
-            Screen.Settings -> SettingsScreen(hub, r::back, { r.open(Screen.Tidy) }) { r.open(Screen.Albums) }
+            Screen.Settings -> SettingsScreen(hub, r::back, { r.open(Screen.Tidy) }, r::open) { r.open(Screen.Albums) }
+            Screen.Lab -> CompositionLocalProvider(LocalLooks provides remember { hub.looks.packs.flatMap { it.looks } }) { LabScreen(hub, r::back, { r.open(Screen.Looks) }, askNotify) { show(it) } }
+            Screen.Looks -> LooksScreen(hub, r::back)
+            Screen.Storage -> StorageScreen(hub, r::back, r::open)
             Screen.Shoot -> ShootScreen(hub, r::back, r::open) { show(it) }
             Screen.Webcam -> WebcamScreen(hub, small, r::back, { goal = Screen.Webcam; hub.want(Purpose.REMOTE); r.open(Screen.Wifi) }, float) { show(it) }
             Screen.Blue -> BlueScreen(hub, r::back) { goal = Screen.Shoot; r.open(it) }

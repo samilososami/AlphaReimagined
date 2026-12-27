@@ -39,6 +39,8 @@ data class Meta(
     val lon: Double? = null,
     val orientation: Int = 1,
     val place: String? = null,
+    /** Con qué curva se grabó, si es un vídeo y lo dice. */
+    val gamma: Gamma? = null,
 ) {
     val exposureText: String?
         get() = exposure?.takeIf { it > 0 }?.let { if (it >= 0.4) "${trim(it)}\"" else "1/${Math.round(1 / it)}" }

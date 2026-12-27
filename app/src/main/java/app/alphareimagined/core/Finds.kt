@@ -18,6 +18,9 @@ object Finds {
         return stem.replace(COPY, "") + if (ext.isEmpty()) "" else ".$ext"
     }
 
+    /** El nombre de un editor sin su versión ni su sistema: «Adobe Lightroom 9.1 (Android)» es «Lightroom». */
+    fun editor(signed: String): String = if (signed.contains("Lightroom", true)) "Lightroom" else signed.removePrefix("Adobe ").replace(Regex("""\s+(\(.*|v?\d+(\.\d+)*(\s.*)?)$"""), "").trim().ifEmpty { signed.trim() }.take(24)
+
     /** Si merece la pena abrir el archivo para salir de dudas. */
     fun worthLooking(name: String, path: String, video: Boolean): Boolean {
         val ext = name.substringAfterLast('.', "").lowercase()

@@ -47,6 +47,8 @@ interface CardWords {
     fun gatherFoundNote(folder: String): String
     fun gatherMore(n: Int): String
     fun gatherTwins(n: Int): String
+    fun gatherEdited(app: String): String
+    val gatherEditedNote: String
     val gatherMove: String
     val gatherMoving: String
     fun gatherDone(n: Int): String
@@ -113,6 +115,8 @@ internal object EnglishCard : CardWords {
     override fun gatherFoundNote(folder: String) = "They move to $folder and count as downloaded. Nothing is deleted or copied."
     override fun gatherMore(n: Int) = if (n == 1) "and 1 more folder" else "and $n more folders"
     override fun gatherTwins(n: Int) = if (n == 1) "1 repeated file stays where it is." else "${English.number(n)} repeated files stay where they are."
+    override fun gatherEdited(app: String) = "Edited in $app"
+    override val gatherEditedNote = "These are new versions, not copies of the originals. They stay where they are."
     override val gatherMove = "Move"
     override val gatherMoving = "Moving"
     override fun gatherDone(n: Int) = if (n == 1) "1 file gathered" else "${English.number(n)} files gathered"
@@ -178,6 +182,8 @@ internal object SpanishCard : CardWords {
     override fun gatherFoundNote(folder: String) = "Pasan a $folder y cuentan como descargados. No se borra ni se duplica nada."
     override fun gatherMore(n: Int) = if (n == 1) "y 1 carpeta más" else "y $n carpetas más"
     override fun gatherTwins(n: Int) = if (n == 1) "1 archivo repetido se queda donde está." else "${Spanish.number(n)} archivos repetidos se quedan donde están."
+    override fun gatherEdited(app: String) = "Editadas en $app"
+    override val gatherEditedNote = "Son versiones nuevas, no copias de las originales. Se quedan donde están."
     override val gatherMove = "Mover"
     override val gatherMoving = "Moviendo"
     override fun gatherDone(n: Int) = if (n == 1) "1 archivo reunido" else "${Spanish.number(n)} archivos reunidos"

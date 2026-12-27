@@ -20,8 +20,9 @@ android {
         applicationId = "app.alphareimagined"
         minSdk = 29
         targetSdk = 36
-        versionCode = 12
-        versionName = "1.9"
+        versionCode = 13
+        versionName = "2.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     signingConfigs {
         create("release") {
@@ -92,6 +93,8 @@ dependencies {
     implementation("io.github.zxing-cpp:android:3.0.2")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    // Reproduce el vídeo mientras se le prueban LUTs. Lo que se exporta no pasa por aquí.
+    implementation("androidx.media3:media3-exoplayer:1.10.2")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.16")
@@ -100,5 +103,8 @@ dependencies {
     testImplementation("androidx.compose.ui:ui-test-junit4")
     // El mismo motor, para probar el modelo de verdad en el ordenador.
     testImplementation("com.microsoft.onnxruntime:onnxruntime:1.32.0")
+    // Con un móvil o un emulador: la gráfica, los códecs y el sonido.
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

@@ -62,6 +62,19 @@ class HomeTest {
         hub.disconnect(); settle(500) { false }
     }
 
+    /** Vídeos de tres cámaras en una tarjeta: se sabe cuáles van en log leyendo solo su principio, y se pueden filtrar. */
+    @Test fun videosEnLog() {
+        val f = System.getenv("CLIPS")?.let { File(it, "videos.img") }; assumeTrue(f?.exists() == true)
+        val hub = Hub(app); hub.begin(DiskSource.open(FakeReader(listOf(RandomAccessFile(f!!, "r")))))
+        settle(20_000) { hub.shots.value.size == 5 && hub.shots.value.all { it.key in hub.metas.value } }
+        val by = hub.shots.value.filter { it.kind == Kind.VIDEO }.associate { it.name to hub.metas.value[it.key]?.gamma }
+        assertEquals(mapOf("C0001.MP4" to Gamma.SLOG3_CINE, "C0002.MP4" to Gamma.SLOG2, "C0003.MP4" to Gamma.PLAIN), by)
+        assertEquals(setOf("C0001.MP4", "C0002.MP4"), select(hub.shots.value, hub.metas.value, emptySet(), Query(log = true)).map { it.name }.toSet())
+        // Al volver a abrir la app sigue sabiéndolo.
+        settle(1500) { false }; assertEquals(by, Hub(app).ledger.metas().filterKeys { it.startsWith("c000") }.mapKeys { it.key.substringBefore('|').uppercase() }.mapValues { it.value.gamma })
+        hub.disconnect(); settle(500) { false }
+    }
+
     /** Fuera los RAW que tienen su JPG en la tarjeta. El que está solo se queda, y también el de un JPG que no se lee entero. */
     @Test fun borrarLosRaw() {
         assumeTrue(raws != null)
@@ -93,16 +106,22 @@ class HomeTest {
         put("DSC00001.JPG", "Pictures/Viaje", jpg[0]); put("DSC00002 (1).JPG", "Download", jpg[1]); put("renombrada.jpg", "Pictures/Viaje", jpg[2])
         put("20261224_101010.jpg", "DCIM/Camera", other); put("DSC09999.JPG", "Download", other)
         put("DSC00003.JPG", "DCIM/Alpha Reimagined", jpg[3]); put("DSC00003.JPG", "Pictures/Viaje", jpg[3])
+        // La misma foto revelada en Lightroom: sigue diciendo que la hizo la cámara, pero lleva la firma de quien la editó.
+        val xmp = "http://ns.adobe.com/xap/1.0/\u0000<x:xmpmeta><rdf:Description xmp:CreatorTool=\"Adobe Lightroom 9.1 (Android)\"/></x:xmpmeta>".toByteArray()
+        val done = File.createTempFile("revelada", ".jpg").apply { writeBytes(jpg[0].readBytes().let { b -> b.copyOf(2) + byteArrayOf(-1, 0xE1.toByte(), ((xmp.size + 2) shr 8).toByte(), (xmp.size + 2).toByte()) + xmp + b.copyOfRange(2, b.size) }) }
+        put("DSC00001.jpg", "Pictures/AdobeLightroom", done)
         val hub = Hub(app)
         hub.gatherer.look(); settle(10_000) { hub.gatherer.flow.value is Gathering.Found }
         val h = (hub.gatherer.flow.value as Gathering.Found).haul
         // El proveedor de prueba enseña lo mismo como fotos y como vídeos: las repetidas no cuentan dos veces.
         assertEquals(setOf("DSC00001.JPG", "DSC00002.JPG", "renombrada.jpg"), h.strays.map { it.shot.name }.toSet()); assertEquals(3, h.strays.size); assertTrue(h.twins >= 1)
         assertEquals("Pictures/Viaje" to 2, h.folders.first())
+        assertEquals("$h", listOf("Lightroom"), h.edited.map { it.first }); assertTrue(h.folders.none { it.first == "Pictures/AdobeLightroom" })
         hub.gatherer.move(); settle(10_000) { hub.gatherer.flow.value is Gathering.Done }
         assertEquals(Gathering.Done(3, 0), hub.gatherer.flow.value)
         val now = GalleryProvider.rows.values.groupBy { it.getAsString("relative_path").trim('/') }.mapValues { (_, v) -> v.map { it.getAsString("_display_name") }.toSet() }
-        assertEquals(setOf("DSC00001.JPG", "DSC00002.JPG", "renombrada.jpg", "DSC00003.JPG"), now["DCIM/Alpha Reimagined"]); assertEquals(setOf("DSC09999.JPG"), now["Download"])
+        assertEquals(setOf("DSC00001.JPG", "DSC00002.JPG", "renombrada.jpg", "DSC00003.JPG"), now["DCIM/Alpha Reimagined"]); assertEquals(setOf("DSC09999.JPG"), now["Download"]); assertEquals(setOf("DSC00001.jpg"), now["Pictures/AdobeLightroom"])
+        for ((a, b) in listOf("Adobe Lightroom 9.1 (Android)" to "Lightroom", "Adobe Photoshop Lightroom Classic 14.0 (Windows)" to "Lightroom", "Adobe Photoshop 26.1 (Macintosh)" to "Photoshop", "Capture One 23 Windows" to "Capture One", "Snapseed 2.0" to "Snapseed", "GIMP 2.10.34" to "GIMP", "darktable" to "darktable")) assertEquals(b, Finds.editor(a))
         assertEquals(3, hub.savedCount.value)
         // Y al conectar la cámara salen como descargadas: el nombre, el tamaño y la fecha de disparo coinciden.
         val e = Exif.parse(jpg[0].readBytes().copyOf(128 * 1024))!!; val k = Known(hub.ledger.saved().map { it.key to it.uri })

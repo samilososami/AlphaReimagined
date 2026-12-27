@@ -17,6 +17,7 @@ interface TidyWords {
     val tidy: String
     val tidyNote: String
     val tidyReading: String
+    val tidyMatching: String
     val tidySeeing: String
     val tidyComparing: String
     val tidyLookingNote: String
@@ -88,6 +89,7 @@ internal object EnglishTidy : TidyWords {
     override val tidy = "Tidy up photos"
     override val tidyNote = "Repeated and near-identical ones on the phone"
     override val tidyReading = "Opening each photo"
+    override val tidyMatching = "Looking for repeated files"
     override val tidySeeing = "Looking at the photos"
     override val tidyComparing = "Comparing sharpness"
     override val tidyLookingNote = "All of it on the phone. Next time only the new ones are looked at."
@@ -158,6 +160,7 @@ internal object SpanishTidy : TidyWords {
     override val tidy = "Ordenar las fotos"
     override val tidyNote = "Las repetidas y las casi iguales del móvil"
     override val tidyReading = "Abriendo cada foto"
+    override val tidyMatching = "Buscando archivos repetidos"
     override val tidySeeing = "Mirando las fotos"
     override val tidyComparing = "Comparando la nitidez"
     override val tidyLookingNote = "Todo ocurre en el móvil. La próxima vez solo se miran las nuevas."

@@ -29,6 +29,7 @@ import app.alphareimagined.core.PtpSource
 import app.alphareimagined.core.PtpUsbTransport
 import app.alphareimagined.core.RefusedError
 import app.alphareimagined.core.Remote
+import app.alphareimagined.core.Rushes
 import app.alphareimagined.core.RemoteRefused
 import app.alphareimagined.core.Shot
 import app.alphareimagined.core.Told
@@ -39,6 +40,7 @@ import app.alphareimagined.core.say
 import app.alphareimagined.data.Attic
 import app.alphareimagined.data.Images
 import app.alphareimagined.data.Ledger
+import app.alphareimagined.data.Looks
 import app.alphareimagined.data.Prefs
 import app.alphareimagined.data.SavedCamera
 import app.alphareimagined.data.Saver
@@ -117,6 +119,8 @@ class Hub(val app: Application) {
     val attic = Attic(File(app.filesDir, "aside"))
     val tidier = Tidier(this)
     val updater = Updater(this)
+    val looks = Looks(app, scope)
+    val lab = Lab(this)
 
     private val _phase = MutableStateFlow<Phase>(Phase.Offline)
     val phase: StateFlow<Phase> = _phase
@@ -158,6 +162,7 @@ class Hub(val app: Application) {
             _metas.value = ledger.metas()
             _total.value = ledger.saved().size
             attic.load()
+            looks.load()
             delay(3000)
             audit()
         }
@@ -599,14 +604,21 @@ class Hub(val app: Application) {
         _reading.value = null
     }
 
-    /** Con cable leemos la cabecera de cada foto: objetivo, ISO, focal, GPS. */
+    /** Con cable leemos la cabecera de cada foto: objetivo, ISO, focal, GPS. Y la de cada vídeo: con qué curva se grabó. */
     private suspend fun index(s: CameraSource) {
         if (s.canPeek) {
-            val todo = _shots.value.filter { it.key !in _metas.value && it.kind != Kind.VIDEO }
+            val todo = _shots.value.filter { it.key !in _metas.value }
             for ((i, shot) in todo.withIndex()) {
                 if (!s.canPeek) break
                 // Con una descarga en marcha, la cámara es toda para ella.
                 transfers.active.first { !it }
+                if (shot.kind == Kind.VIDEO) {
+                    // De un vídeo solo interesa la curva, y son unos pocos KB.
+                    val g = try { Rushes.gamma(shot.size) { at, n -> s.peek(shot, at, n, Lane.Priority.IDLE) } } catch (_: MovedError) { null }
+                    learn(shot, Meta(gamma = g))
+                    if (i % 5 == 0) _indexing.value = Count(i, todo.size)
+                    continue
+                }
                 val head = try { s.peek(shot, 0, minOf(if (s.link == Link.USB) Images.HEAD.toLong() else 48L * 1024, shot.size).toInt(), Lane.Priority.IDLE) } catch (_: MovedError) { null } ?: continue
                 learn(shot, withContext(Dispatchers.Default) { Exif.parse(head)?.meta } ?: Meta())
                 if (i % 5 == 0) _indexing.value = Count(i, todo.size)
@@ -665,6 +677,17 @@ class Hub(val app: Application) {
     /** La última foto JPG guardada, para enseñar con ella la compresión. */
     suspend fun sample(): Squeeze.Sample? = withContext(Dispatchers.IO) {
         ledger.saved().asReversed().asSequence().filter { shotOf(it.key)?.kind == Kind.JPEG }.take(5).firstNotNullOfOrNull { Squeeze.sample(app, it.uri) }
+    }
+
+    /** La última foto guardada, en pequeño: con ella se enseña qué hace cada LUT. */
+    suspend fun lastPhoto(side: Int): android.graphics.Bitmap? = withContext(Dispatchers.IO) {
+        ledger.saved().asReversed().asSequence().filter { shotOf(it.key)?.kind == Kind.JPEG }.take(5).firstNotNullOfOrNull { r -> runCatching { images.pictureOf(Kind.JPEG, side) { saver.read(r.uri) } }.getOrNull() }?.let { b -> if (b.config == android.graphics.Bitmap.Config.HARDWARE) b.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else b }?.let { b -> val k = side.toFloat() / maxOf(b.width, b.height); if (k >= 1f) b else android.graphics.Bitmap.createScaledBitmap(b, (b.width * k).toInt().coerceAtLeast(1), (b.height * k).toInt().coerceAtLeast(1), true) }
+    }
+
+    /** Los vídeos en log que se han bajado de la cámara y siguen en el móvil, los últimos primero. */
+    suspend fun logs(): List<String> = withContext(Dispatchers.IO) {
+        val m = _metas.value; val l = ledger.saved().filter { m[it.key]?.gamma?.log == true }; if (l.isEmpty()) return@withContext emptyList()
+        val alive = saver.existing(l.map { it.uri }); l.filter { it.uri in alive }.sortedByDescending { shotOf(it.key)?.takenAt ?: 0 }.map { it.uri }.take(16)
     }
 
     internal fun markSaved(shot: Shot, uri: String) {

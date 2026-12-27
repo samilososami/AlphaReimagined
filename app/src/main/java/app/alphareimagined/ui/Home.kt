@@ -101,10 +101,11 @@ fun HomeView(live: Phase.Online?, count: Int, hero: HeroState, open: (Screen) ->
                 Tile(say.cable, say.cableNote, R.drawable.tile_usb, Modifier.weight(1f)) { open(if (live?.link == Link.USB && !live.remote) Screen.Gallery else Screen.Usb) }
                 Tile("Wi-Fi", say.wifiNote, R.drawable.tile_wifi, Modifier.weight(1f)) { open(if (live?.link == Link.WIFI && !live.remote) Screen.Gallery else Screen.Wifi) }
             }
-            Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) {
                 Tool(Icons.Shoot, say.shoot, Modifier.weight(1f)) { open(Screen.Shoot) }
                 Tool(Icons.Webcam, say.webcam, Modifier.weight(1f)) { open(Screen.Webcam) }
                 Tool(Icons.Bluetooth, "Bluetooth", Modifier.weight(1f)) { open(Screen.Blue) }
+                Tool(Icons.Lut, say.luts, Modifier.weight(1f)) { open(Screen.Lab) }
             }
             if (count > 0) Row(
                 Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(t.surface).press(showAlbum).height(54.dp).padding(horizontal = 18.dp),

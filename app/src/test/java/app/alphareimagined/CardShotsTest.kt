@@ -51,7 +51,7 @@ class CardShotsTest {
     @Test fun liberarElegidas() { val h = heaps(); shoot("cl_sheet_d", true) { CleanCard(h, h.flatMap { it.shots }.associate { it.key to if (it.handle % 3 == 0) Copy.SMALLER else Copy.WHOLE }, 31_400_000_000) { _, _, _ -> } } }
     @Test fun borrando() { speak(Tongue.SPANISH); shoot("cl_run_es") { Sweeping(Sweep(580, 580, 360, state = Sweep.State.DELETING)) {} } }
     @Test fun borrado() { speak(Tongue.SPANISH); shoot("cl_done_es") { Sweeping(Sweep(580, 580, 580, 577, 8_213_000_000, 3, Sweep.State.DONE)) {} } }
-    @Test fun reunir() { speak(Tongue.SPANISH); shoot("ga_found_es") { GatherCard(Gathering.Found(Haul(shots(506).mapIndexed { i, s -> Stray(android.net.Uri.EMPTY, s, if (i % 5 == 0) "Download" else if (i % 11 == 0) "Pictures/Viaje a Menorca" else "DCIM/Cámara Sony", null) }, 120, 14)), "DCIM/Alpha Reimagined", {}, {}) {} } }
+    @Test fun reunir() { speak(Tongue.SPANISH); shoot("ga_found_es") { GatherCard(Gathering.Found(Haul(shots(506).mapIndexed { i, s -> Stray(android.net.Uri.EMPTY, s, if (i % 5 == 0) "Download" else if (i % 11 == 0) "Pictures/Viaje a Menorca" else "DCIM/Cámara Sony", null) }, 120, 14, listOf("Lightroom" to 9))), "DCIM/Alpha Reimagined", {}, {}) {} } }
     @Test fun buscar() { speak(Tongue.SPANISH); val l = Lexicon(File("src/main/assets/vision/words.bin").inputStream()); val c = listOf("playa", "atardecer", "perro", "retrato", "comida", "calle", "barco").map { l.read(it).first() to 5 }; shoot("se_find_es") { SearchCard(l, emptyMap(), c, "mont", focus = false) {} } }
     @Test fun corregir() { speak(Tongue.SPANISH); shoot("se_fix_es", true) { SubjectChoice(Subject.CITY) {} } }
 

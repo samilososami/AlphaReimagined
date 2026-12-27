@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.alphareimagined.core.*
 import app.alphareimagined.data.Attic
 import java.io.File
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
@@ -134,5 +135,24 @@ class TidyTest {
         hub.tidier.go(Chores(emptyList(), cells, small = true, raws = true)); settle(60_000) { hub.tidier.flow.value is Tidying.Done }
         val d = hub.tidier.flow.value as Tidying.Done; assertEquals("$d", 2, d.aside); assertEquals(2, d.left)
         assertEquals(listOf(l[1].name, l[2].name), names()); assertEquals(setOf(l[0].name, l[3].name), hub.attic.items.value.map { it.file }.toSet())
+    }
+
+    /**
+     * Los RAW de una cámara miden todos lo mismo. Antes se leía cada uno entero para ver si había repetidos, sin decirlo: con
+     * cientos parecía colgado al 99 %. Ahora se dice en qué se está y no se leen enteros los que ya se ve que son distintos.
+     */
+    @Test fun todosMidenIgual() {
+        val hub = Hub(app); val size = 3 shl 20
+        fun raw(seed: Int) = ByteArray(size).also { java.util.Random(seed.toLong()).nextBytes(it) }
+        for (i in 1..40) put("DSC%05d.ARW".format(i), raw(i))
+        put("DSC00007 (1).ARW", raw(7))
+        // Igual en el principio, el centro y el final, pero otro archivo.
+        put("DSC00008 (1).ARW", raw(8).also { it[size / 3] = (it[size / 3] + 1).toByte() })
+        val steps = ArrayList<Tidying.Looking>(); val job = hub.scope.launch(kotlinx.coroutines.Dispatchers.Unconfined) { hub.tidier.flow.collect { (it as? Tidying.Looking)?.let(steps::add) } }
+        val found = look(hub) as Tidying.Found; job.cancel()
+        assertEquals(listOf("DSC00007 (1).ARW"), found.plan.twins.flatMap { it.spare }.map { it.shot.name })
+        val match = steps.filter { it.step == Tidying.Step.MATCH }; assertTrue("$steps", match.isNotEmpty())
+        // Enteros, solo los dos pares que coinciden por fuera: 12 MB de los 126 que hay.
+        assertEquals("$match", 12, match.last().total); assertTrue(match.last().done >= 8)
     }
 }

@@ -138,7 +138,7 @@ fun TidyView(state: Tidying?, prints: Prints, back: () -> Unit, openAside: () ->
         when (state) {
             null -> {}
             is Tidying.Found -> if (state.plan.empty) Verdict(say.tidyNone, listOf(say.tidyNoneNote(state.plan.seen)), null, back) else Review(state.plan, state.ratio, prints, go)
-            is Tidying.Looking -> Busy(when (state.step) { Tidying.Step.READ -> say.tidyReading; Tidying.Step.SEE -> say.tidySeeing; Tidying.Step.COMPARE -> say.tidyComparing }, say.tidyLookingNote) { ReadingBar(Count(state.done, state.total), Modifier.padding(horizontal = 24.dp)) }
+            is Tidying.Looking -> Busy(when (state.step) { Tidying.Step.READ -> say.tidyReading; Tidying.Step.MATCH -> say.tidyMatching; Tidying.Step.SEE -> say.tidySeeing; Tidying.Step.COMPARE -> say.tidyComparing }, say.tidyLookingNote) { ReadingBar(Count(state.done, state.total), Modifier.padding(horizontal = 24.dp)) }
             is Tidying.Working -> Busy(say.tidying, say.tidyingNote) { Barrel(state.done / state.total.coerceAtLeast(1).toFloat()) }
             is Tidying.Done -> Verdict(
                 if (state.dropped + state.aside == 0) say.tidyFailed else if (state.freed > 0) say.tidied(sizeText(state.freed)) else say.tidyNone,
@@ -231,7 +231,7 @@ private fun Review(plan: Plan, ratio: Float, prints: Prints, go: (Chores) -> Uni
 private fun Panel(content: @Composable () -> Unit) = Column(Modifier.padding(horizontal = 14.dp).padding(bottom = 10.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(tones.surface).padding(vertical = 4.dp)) { content() }
 
 /** El negro cálido de la película, igual de día que de noche. */
-private val Base = Color(0xFF171310)
+internal val Base = Color(0xFF171310)
 private val Hole = Color(0xFF3A332D)
 /** Lo que queda de un RAW de Sony tras el .zip. */
 private const val RAW = .97
@@ -304,11 +304,11 @@ private fun Shown(c: Cell, i: Int, on: Boolean, prints: Prints, tap: () -> Unit,
     }
 }
 
-private fun DrawScope.holes(y: Float, n: Int) { val step = size.width / n; val w = step * .56f; for (k in 0 until n) drawRoundRect(Hole, Offset(step * k + (step - w) / 2, y), Size(w, 6.dp.toPx()), CornerRadius(1.6.dp.toPx())) }
+internal fun DrawScope.holes(y: Float, n: Int) { val step = size.width / n; val w = step * .56f; for (k in 0 until n) drawRoundRect(Hole, Offset(step * k + (step - w) / 2, y), Size(w, 6.dp.toPx()), CornerRadius(1.6.dp.toPx())) }
 
 /** Un óvalo que no cierra donde empezó y se pasa un poco de la foto, distinto en cada una. */
-private fun DrawScope.wax(ink: Color, part: Float, seed: Int) {
-    val top = 26.dp.toPx(); val h = size.height - top - 18.dp.toPx()
+internal fun DrawScope.wax(ink: Color, part: Float, seed: Int, head: Float = 26f, foot: Float = 18f) {
+    val top = head.dp.toPx(); val h = size.height - top - foot.dp.toPx()
     val cx = size.width / 2; val cy = top + h / 2; val rx = size.width * .47f; val ry = h * .52f
     val p = Path(); val n = 72; val from = -2.2 - seed % 3 * .25
     for (k in 0..n) {

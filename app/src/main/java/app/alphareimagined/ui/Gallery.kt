@@ -221,6 +221,7 @@ fun GalleryScreen(hub: Hub, st: GalleryState, back: () -> Unit, view: (Int) -> U
                 Chip(say.notDownloaded, q.onlyNew, { st.query = q.copy(onlyNew = !q.onlyNew) })
                 for (k in listOf(Kind.JPEG, Kind.RAW, Kind.VIDEO)) if (shots.any { it.kind == k })
                     Chip(say.title(k), k in q.kinds, { st.query = q.copy(kinds = if (k in q.kinds) q.kinds - k else q.kinds + k) })
+                if (q.log || shots.any { metas[it.key]?.gamma?.log == true }) Chip(say.logOnly, q.log, { st.query = q.copy(log = !q.log, kinds = if (q.log) q.kinds else emptySet()) }, icon = Icons.Curve)
                 if (q.days.isNotEmpty()) Chip(daysText(q.days), true, { st.query = q.copy(days = emptySet()) }, trailing = Icons.Close)
                 q.subjects.forEach { s -> Chip(say.title(s), true, { st.query = q.copy(subjects = q.subjects - s) }, icon = iconOf(s), trailing = Icons.Close) }
                 q.shape?.let { Chip(say.title(it), true, { st.query = q.copy(shape = null) }, trailing = Icons.Close) }

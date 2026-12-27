@@ -10,9 +10,10 @@ import java.nio.ByteOrder
 object Exif {
     /** Dónde está la vista previa de 1616x1080 que Sony mete dentro de cada foto. */
     data class Preview(val offset: Long, val size: Int)
-    data class Result(val meta: Meta, val preview: Preview?, val thumb: Preview? = null, val model: String? = null, val make: String? = null, val taken: Long? = null, val software: String? = null) {
-        /** La cámara firma con su modelo y su versión. Si firma otro, la foto ha pasado por un editor. */
-        val edited get() = software != null && model != null && !software.startsWith(model, true)
+    data class Result(val meta: Meta, val preview: Preview?, val thumb: Preview? = null, val model: String? = null, val make: String? = null, val taken: Long? = null, val software: String? = null, val tool: String? = null) {
+        /** El programa por el que ha pasado la foto. La cámara firma con su modelo y su versión: si firma otro, es ese; si no, el que diga el XMP. */
+        val editor get() = software?.takeIf { model != null && !it.startsWith(model, true) } ?: tool
+        val edited get() = editor != null
     }
 
     fun parse(b: ByteArray): Result? = runCatching {
@@ -24,17 +25,22 @@ object Exif {
         var meta: Meta? = null
         var preview: Preview? = null
         var exif: Result? = null
+        var tool: String? = null
         while (p + 4 < b.size && b[p] == 0xFF.toByte()) {
             val marker = b[p + 1].toInt() and 0xFF
             if (marker == 0xDA || marker == 0xD9) break
             val len = ((b[p + 2].toInt() and 0xFF) shl 8) or (b[p + 3].toInt() and 0xFF)
             val body = p + 4
             if (marker == 0xE1 && b.ascii(body, "Exif")) runCatching { tiff(b, body + 6, raw = false) }.getOrNull()?.let { exif = it; meta = it.meta }
+            // Las cámaras de Sony solo apuntan ahí la puntuación; quien se nombra es un editor.
+            if (marker == 0xE1 && b.ascii(body, "http://ns.adobe.com/xap")) tool = TOOL.find(String(b, body, minOf(len - 2, b.size - body), Charsets.ISO_8859_1))?.let { it.groupValues[1] + it.groupValues[2] }?.trim()?.takeIf { it.isNotEmpty() }
             if (marker == 0xE2 && b.ascii(body, "MPF")) preview = runCatching { mpf(b, body + 4) }.getOrNull()
             p += 2 + len
         }
-        return if (meta == null && preview == null) null else Result(meta ?: Meta(), preview, exif?.thumb, exif?.model, exif?.make, exif?.taken, exif?.software)
+        return if (meta == null && preview == null) null else Result(meta ?: Meta(), preview, exif?.thumb, exif?.model, exif?.make, exif?.taken, exif?.software, tool)
     }
+
+    private val TOOL = Regex("""xmp:CreatorTool(?:="([^"]*)"|>([^<]*)<)""")
 
     private fun ByteArray.ascii(at: Int, s: String) =
         at + s.length <= size && s.indices.all { this[at + it] == s[it].code.toByte() }

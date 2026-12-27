@@ -3,6 +3,8 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="aside/" />
+        <!-- Los paquetes de LUTs se vuelven a descargar. Los importados sí se guardan. -->
+        <exclude domain="file" path="luts/packs/" />
     </cloud-backup>
     <device-transfer />
 </data-extraction-rules>

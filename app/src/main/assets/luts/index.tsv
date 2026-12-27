@@ -1,0 +1,119 @@
+# paquete	bytes	sha256
+cinema	3285470	50be6eba81da942c6eb192c2ef857caf3fe3cd0b72126abcdee40d15d0b847f4
+portrait	2895687	7f81c9c7bdd4f860fd2745e615dee19ab3136f44c57ab446cd4d0a7b8ba44234
+vivid	2429157	3e6fdf1952d51f628fdc3b2020d9fa09abcf9e98b24f64c15c126bc326d6c43a
+landscape	2639059	02abe0baa279cab6e0becd17ebe63c9d577622e91c10dce19617aa94d064895b
+golden	2006114	d5a77a0db69e94cb499e9bdcba6f060493e73ddbf6d7f70623289196ed9762c4
+night	2214697	b03a0c220c6e798eaa93c31d0e2b4f5a28b6cdc13f1b2175c9ed7a9f401e8926
+vintage	3124217	c66b3305cb6c5e9685c82a97df8a74e2e2c0f4b3b54d1bcb1ca87ff601f22a13
+mono	1592039	227488bc3e6570a637f353e123969106a3e4e8d06f7bae0480fcde1a8b3ea14e
+# fuente	autor	licencia	página
+spk	Andrea Volpato, spektrafilm	CC BY-SA 4.0	https://github.com/andreavolpato/spektrafilm
+t3	João Almeida, t3mujinpack	MIT	https://github.com/t3mujin/t3mujinpack
+rt	Pat David, Pavlov Dmitry, Michael Ezra	CC BY-SA 4.0	https://rawpedia.rawtherapee.com/Film_Simulation
+mm	M-MODE	CC BY 4.0	https://m-mode.cam
+slay	slay	CC BY 4.0	https://www.slaycamera.com
+cray	Cray5TP, lut-looks	MIT	https://github.com/Cray5TP/lut-looks
+tj	TJ Nova	MIT	https://github.com/tj-nova-ltd/browser-color-lut-privacy-kit
+astec	Astec-code, color-grade-toolkit	MIT	https://github.com/Astec-code/color-grade-toolkit
+# paquete	archivo	nombre	entrada	fuente	escenas
+cinema	vision3-50d	Vision3 50D	film	spk	day landscape city
+cinema	vision3-200t	Vision3 200T	film	spk	indoor warm night
+cinema	vision3-250d	Vision3 250D	film	spk	day people city
+cinema	vision3-500t	Vision3 500T	film	spk	night indoor people
+cinema	verita-200d	Verita 200D	film	spk	day portrait soft
+cinema	print-2383	Print 2383	look	tj	warm people city
+cinema	eterna	Eterna	look	tj	soft people overcast
+cinema	nordic-slate	Nordic slate	look	tj	overcast snow city
+cinema	teal-and-orange	Teal and orange	look	cray	people beach city
+cinema	teal-o	Teal-O	look	mm	people sunset city
+cinema	cine-g	Cine-G	look	mm	indoor city overcast
+cinema	classic-film	Classic film	look	slay	people day city
+cinema	bleach-bypass	Bleach bypass	look	mm	city overcast action
+cinema	bleach-drama	Bleach drama	look	tj	city action indoor
+portrait	portra-160	Portra 160	film	spk	portrait day soft
+portrait	portra-160-nc	Portra 160 NC	film	spk	portrait soft indoor
+portrait	portra-160-vc	Portra 160 VC	film	spk	portrait day vivid
+portrait	portra-400	Portra 400	film	spk	portrait people day
+portrait	portra-400-nc	Portra 400 NC	film	spk	portrait soft overcast
+portrait	portra-400-vc	Portra 400 VC	film	spk	portrait people vivid
+portrait	portra-800	Portra 800	film	spk	portrait indoor warm
+portrait	pro-400h	Pro 400H	film	spk	portrait day forest
+portrait	pro-160c	Pro 160C	look	t3	portrait day warm
+portrait	pro-800z	Pro 800Z	look	t3	portrait indoor warm
+portrait	astia-100f	Astia 100F	look	t3	portrait soft day
+portrait	reala-100	Reala 100	look	rt	portrait people day
+portrait	rose-p	Rose-P	look	mm	portrait soft indoor
+portrait	soft-skin	Soft skin	look	slay	portrait indoor soft
+vivid	velvia-100	Velvia 100	film	spk	landscape vivid forest
+vivid	ektar-100	Ektar 100	film	spk	vivid city day
+vivid	portra-800-2	Portra 800 +2	film	spk	vivid people city
+vivid	fortia-sp	Fortia SP	look	t3	vivid beach food
+vivid	ektachrome-vs	Ektachrome VS	look	rt	vivid day food
+vivid	agfa-ultra-100	Agfa Ultra 100	look	rt	vivid food city
+vivid	agfa-vista-100	Agfa Vista 100	look	t3	vivid day beach
+vivid	agfa-vista-400	Agfa Vista 400	look	t3	vivid people day
+vivid	portra-400-uc	Portra 400 UC	look	t3	vivid people day
+vivid	colorplus-200	ColorPlus 200	look	t3	vivid warm food
+vivid	chrome-c	Chrome-C	look	mm	vivid sunset city
+vivid	vivid-pop	Vivid pop	look	cray	vivid beach action
+landscape	velvia-50	Velvia 50	look	t3	landscape forest sunset
+landscape	provia-100f	Provia 100F	film	spk	landscape day city
+landscape	provia-400x	Provia 400X	look	t3	landscape forest overcast
+landscape	ektachrome-100g	Ektachrome 100G	look	t3	landscape day beach
+landscape	fujicolor-c200	Fujicolor C200	film	spk	landscape day forest
+landscape	superia-100	Superia 100	look	t3	landscape forest day
+landscape	superia-200	Superia 200	look	t3	landscape beach day
+landscape	sensia-100	Sensia 100	look	t3	landscape beach snow
+landscape	agfa-precisa-100	Agfa Precisa 100	look	rt	landscape snow city
+landscape	moss-g	Moss-G	look	mm	forest landscape overcast
+landscape	rainforest	Rainforest	look	astec	forest landscape day
+landscape	ektachrome-100gx	Ektachrome 100GX	look	t3	landscape people overcast
+landscape	blue-s	Blue-S	look	mm	snow beach soft
+golden	gold-200	Gold 200	film	spk	warm sunset day
+golden	ultramax-400	UltraMax 400	film	spk	warm people day
+golden	gold-h	Gold-H	look	mm	sunset warm people
+golden	warm-y	Warm-Y	look	mm	warm indoor food
+golden	amber	Amber	look	slay	sunset landscape people
+golden	golden-hour	Golden hour	look	cray	sunset warm landscape
+golden	golden-amber	Golden amber	look	tj	sunset forest warm
+golden	warm-film	Warm film	look	cray	warm food portrait
+golden	gold-daylight	Gold daylight	look	tj	warm day beach
+night	cinestill-800t	CineStill 800T	film	spk	night neon indoor
+night	portra-800-1	Portra 800 +1	film	spk	night people indoor
+night	neon	Neon	look	slay	neon night city
+night	cool-night	Cool night	look	cray	night city snow
+night	urban-night	Urban night	look	tj	night neon city
+night	tungsten-800t	Tungsten 800T	look	tj	night neon warm
+night	noir-k	Noir-K	look	mm	night city overcast
+night	superia-800	Superia 800	look	t3	night people indoor
+night	superia-1600	Superia 1600	look	t3	night indoor action
+night	superia-hg-1600	Superia HG 1600	look	t3	night indoor soft
+vintage	kodachrome-64	Kodachrome 64	look	rt	vintage people day
+vintage	kodachrome-25	Kodachrome 25	look	rt	vintage day landscape
+vintage	kodachrome-200	Kodachrome 200	look	t3	vintage people warm
+vintage	x-tra-400	X-Tra 400	film	spk	vintage people city
+vintage	polaroid-669	Polaroid 669	look	rt	vintage soft beach
+vintage	polaroid-690	Polaroid 690	look	rt	vintage people indoor
+vintage	polaroid-px-70	Polaroid PX-70	look	rt	vintage warm sunset
+vintage	polachrome	Polachrome	look	rt	vintage city soft
+vintage	fp-100c	FP-100C	look	rt	vintage portrait day
+vintage	redscale	Redscale	look	rt	vintage warm city
+vintage	cross-process	Cross process	look	rt	vintage city vivid
+vintage	cross-green	Cross green	look	rt	vintage action city
+vintage	fade-m	Fade-M	look	mm	vintage soft portrait
+vintage	faded-matte	Faded matte	look	cray	vintage soft overcast
+mono	tri-x-400	Tri-X 400	film	spk	mono people city
+mono	t-max-100	T-Max 100	film	spk	mono landscape portrait
+mono	hp5-plus	HP5 Plus	film	spk	mono people indoor
+mono	acros-100	Acros 100	film	spk	mono landscape city
+mono	delta-3200	Delta 3200	look	t3	mono night indoor
+mono	neopan-1600	Neopan 1600	look	t3	mono night city
+mono	t-max-3200	T-Max 3200	look	t3	mono night action
+mono	fp4-125	FP4 125	look	t3	mono portrait soft
+mono	agfa-apx-25	Agfa APX 25	look	t3	mono portrait day
+mono	infrared-hie	Infrared HIE	look	rt	mono forest landscape
+mono	ortho-25	Ortho 25	look	rt	mono landscape day
+mono	retro-80s	Retro 80S	look	rt	mono city day
+mono	mono-w	Mono-W	look	mm	mono portrait vintage
+mono	mono-noir	Mono noir	look	cray	mono night portrait

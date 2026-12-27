@@ -26,6 +26,7 @@ Available in English and Spanish, with light and dark themes.
 - **Wi-Fi:** scan the QR code on the camera and you’re connected. If the connection drops, it picks up where it left off.
 - **Every photo is checked as it copies.** If part of it is missing, the app asks for it again.
 - What you already have isn’t copied twice.
+- Videos recorded in log have their own filter.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/cable-en-dark.webp">
@@ -55,6 +56,15 @@ Recognition runs entirely on your phone. No photo is uploaded.
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/search-en-dark.webp">
   <img src="docs/img/search-en-light.webp" alt="The app’s search, surrounded by the mountain photos it finds" width="100%">
 </picture>
+
+## Color your log video
+
+- **S-Log2, S-Log3 and HLG** from any Sony camera. Pick a video from the gallery: the app knows how it was recorded. No camera needed.
+- **100 LUTs** in eight packs to download from the app: cinema film, portrait, landscape, night, black and white... Your own .cube files work too.
+- **A suggestion:** the app looks at the video on your phone and picks the three that suit it best.
+- **Large videos** can be edited on a light copy. The export always uses the original, at full resolution.
+
+The LUTs belong to their [authors](luts/README.md), who share them under open licences.
 
 ## Know what’s left to copy
 
@@ -109,7 +119,7 @@ The [technical notes](docs/tecnica.md) (in Spanish) cover the protocols, the qui
 
 Made by [Sami González Kamel](https://samilososami.com) with Claude.
 
-Archivo typeface by Omnibus-Type (OFL 1.1), zxing-cpp and ZXing (Apache 2.0), SigLIP 2 by Google (Apache 2.0, modified) and ONNX Runtime by Microsoft (MIT). Full texts in [`licenses/`](licenses), and sources and test data in the [technical notes](docs/tecnica.md). Sample photos from Unsplash.
+Archivo typeface by Omnibus-Type (OFL 1.1), zxing-cpp and ZXing (Apache 2.0), SigLIP 2 by Google (Apache 2.0, modified), ONNX Runtime by Microsoft (MIT) and Media3 by Google (Apache 2.0). LUTs by [their authors](luts/README.md). Full texts in [`licenses/`](licenses), and sources and test data in the [technical notes](docs/tecnica.md). Sample photos from Unsplash.
 
 Independent project, not affiliated with Sony. Sony and Alpha are trademarks of Sony Group Corporation.
 

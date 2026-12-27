@@ -40,6 +40,7 @@ import app.alphareimagined.Count
 import app.alphareimagined.core.Glance
 import app.alphareimagined.core.Group
 import app.alphareimagined.core.IsoBand
+import app.alphareimagined.core.Kind
 import app.alphareimagined.core.Meta
 import app.alphareimagined.core.Query
 import app.alphareimagined.core.Shape
@@ -96,6 +97,7 @@ fun FilterSheet(q: Query, shots: List<Shot>, metas: Map<String, Meta>, indexing:
     val lenses = remember(mine) { mine.mapNotNull { it.lens }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value } }
     val places = remember(mine) { mine.mapNotNull { it.place }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value } }
     val subjects = remember(shots, glances) { shots.mapNotNull { glances[it.key]?.subject }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value } }
+    val logs = remember(mine) { mine.count { it.gamma?.log == true } }
     val iso = remember(mine) { IsoBand.entries.filter { b -> mine.any { it.iso != null && it.iso in b.range } } }
     Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -108,6 +110,7 @@ fun FilterSheet(q: Query, shots: List<Shot>, metas: Map<String, Meta>, indexing:
             q.ascending, { set(q.copy(ascending = it)) }, Modifier.padding(top = 12.dp))
         if (subjects.isNotEmpty()) Block(Icons.Subjects, say.subject) { for ((s, n) in subjects) Chip("${say.title(s)}  $n", s in q.subjects, { set(q.copy(subjects = q.subjects.flip(s))) }, icon = iconOf(s)) }
         Block(Icons.Image, say.orientation) { for (s in Shape.entries) Chip(say.title(s), q.shape == s, { set(q.copy(shape = if (q.shape == s) null else s)) }, icon = if (s == Shape.WIDE) Icons.Wide else Icons.Tall) }
+        if (logs > 0 || q.log) Block(Icons.Film, say.title(Kind.VIDEO)) { Chip("${say.logOnly}  $logs", q.log, { set(q.copy(log = !q.log, kinds = if (q.log) q.kinds else emptySet())) }, icon = Icons.Curve) }
         if (lenses.isNotEmpty()) Block(Icons.Lens, say.lens) { for ((l, n) in lenses) Chip("$l  $n", l in q.lenses, { set(q.copy(lenses = q.lenses.flip(l))) }) }
         if (iso.isNotEmpty()) Block(Icons.Iso, "ISO") { for (b in iso) Chip(say.title(b), b in q.iso, { set(q.copy(iso = q.iso.flip(b))) }) }
         if (places.isNotEmpty()) Block(Icons.Place, say.place) { for ((l, n) in places) Chip("$l  $n", l in q.places, { set(q.copy(places = q.places.flip(l))) }) }

@@ -65,7 +65,7 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
 
 @Composable
-fun ViewerScreen(hub: Hub, st: GalleryState, start: Int, back: () -> Unit, download: (Shot) -> Unit, show: (String) -> Unit, similar: (Shot) -> Unit) {
+fun ViewerScreen(hub: Hub, st: GalleryState, start: Int, back: () -> Unit, download: (Shot) -> Unit, show: (String) -> Unit, grade: (String) -> Unit, similar: (Shot) -> Unit) {
     val shots = remember { st.visible }
     val metas by hub.metas.collectAsStateWithLifecycle()
     val saved by hub.saved.collectAsStateWithLifecycle()
@@ -99,6 +99,10 @@ fun ViewerScreen(hub: Hub, st: GalleryState, start: Int, back: () -> Unit, downl
                         }
                     }
                     val uri = saved[shot.key]
+                    // Un vídeo en log que ya está en el móvil se puede llevar directo a la mesa de color.
+                    if (uri != null && metas[shot.key]?.gamma?.log == true) Row(Modifier.padding(top = 12.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = .14f)).press({ grade(uri) }).padding(horizontal = 12.dp, vertical = 9.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                        Icon(Icons.Lut, null, Modifier.size(18.dp)); T(say.tryLuts, Type.chip)
+                    }
                     Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(10.dp)) {
                         val on = shot.key in st.picked
                         Quiet(if (on) say.selected else say.selectOne, { st.picked = if (on) st.picked - shot.key else st.picked + shot.key }, Modifier.weight(1f), if (on) Icons.Check else null)
@@ -120,6 +124,7 @@ private fun Info(s: Shot, m: Meta?) {
     T(listOfNotNull(dayTitle(s.day) + ", " + hour.format(Instant.ofEpochMilli(s.takenAt).atZone(ZoneId.systemDefault())), s.size.takeIf { it > 0 }?.let(::sizeText), m?.place).joinToString("  "), Type.small, soft, Modifier.padding(top = 3.dp))
     if (s.reduced) T(say.reducedNote, Type.small, soft)
     val data = listOfNotNull(m?.exposureText?.let { Icons.Shutter to it }, m?.aperture?.let { Icons.Aperture to "F" + Meta.trim(it) }, m?.iso?.let { Icons.Iso to "ISO $it" }, m?.focal?.let { Icons.Focal to Meta.trim(it) + " mm" })
+    m?.gamma?.takeIf { it.log }?.let { Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Curve, null, Modifier.size(19.dp), tint = soft); T(it.title, Type.num.copy(fontSize = Type.label.fontSize), modifier = Modifier.padding(start = 6.dp)); T(it.gamut, Type.small, soft, Modifier.padding(start = 10.dp)) } }
     if (data.isNotEmpty()) {
         Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(18.dp)) {
             for ((icon, d) in data) Row(verticalAlignment = Alignment.CenterVertically) { Icon(icon, null, Modifier.size(19.dp), tint = soft); T(d, Type.num.copy(fontSize = Type.label.fontSize), modifier = Modifier.padding(start = 6.dp)) }
@@ -138,7 +143,7 @@ private fun Page(hub: Hub, shot: Shot, active: Boolean, tap: () -> Unit, onZoom:
         try {
             if (small == null) small = hub.images.thumb(shot)
             if (!active || large != null) return@LaunchedEffect
-            if (shot.kind == Kind.VIDEO) { why = say.videoNote; return@LaunchedEffect }
+            if (shot.kind == Kind.VIDEO) { if (shot.key !in hub.saved.value) why = say.videoNote; return@LaunchedEffect }
             // Pasando rápido no pedimos nada: solo al quedarse en una foto.
             delay(if (hub.source?.canPeek == true) 90 else 450)
             large = hub.images.large(shot) { progress = it }

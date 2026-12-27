@@ -26,6 +26,7 @@ Disponible en español y en inglés, con tema claro y oscuro.
 - **Wi-Fi:** se escanea el código QR de la cámara y queda conectada. Si la conexión se corta, la copia continúa donde estaba.
 - **Cada foto se comprueba mientras se copia.** Si falta una parte, la app vuelve a pedirla.
 - Lo que ya está en el móvil no se copia dos veces.
+- Los vídeos grabados en log tienen su propio filtro.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/cable-es-dark.webp">
@@ -55,6 +56,15 @@ El reconocimiento funciona dentro del móvil. No se sube ninguna foto.
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/search-es-dark.webp">
   <img src="docs/img/search-es-light.webp" alt="El buscador de la app, rodeado de las fotos de montaña que encuentra" width="100%">
 </picture>
+
+## Dar color al vídeo en log
+
+- **S-Log2, S-Log3 y HLG** de cualquier cámara Sony. Se elige un vídeo de la galería y la app sabe cómo se grabó. No hace falta tener la cámara.
+- **100 LUTs** en ocho paquetes que se descargan desde la app: cine, retrato, paisaje, noche, blanco y negro... También se pueden importar archivos .cube.
+- **Sugerencias:** la app mira el vídeo dentro del móvil y propone los tres que mejor le quedan.
+- **Los vídeos grandes** se pueden editar sobre una copia ligera. Al exportar se usa siempre el original, en su resolución.
+
+Los LUTs son de sus [autores](luts/README.md), que los comparten con licencias abiertas.
 
 ## Saber qué falta por copiar
 
@@ -109,6 +119,6 @@ Las [notas técnicas](docs/tecnica.md) explican los protocolos, las manías de e
 
 Hecha por [Sami González Kamel](https://samilososami.com) con Claude.
 
-Tipografía Archivo, de Omnibus-Type (OFL 1.1); zxing-cpp y ZXing (Apache 2.0); SigLIP 2, de Google (Apache 2.0, modificado), y ONNX Runtime, de Microsoft (MIT). Los textos completos están en [`licenses/`](licenses), y las fuentes y los datos de prueba, en las [notas técnicas](docs/tecnica.md). Fotos de ejemplo de Unsplash.
+Tipografía Archivo, de Omnibus-Type (OFL 1.1); zxing-cpp y ZXing (Apache 2.0); SigLIP 2, de Google (Apache 2.0, modificado); ONNX Runtime, de Microsoft (MIT), y Media3, de Google (Apache 2.0). LUTs de [sus autores](luts/README.md). Los textos completos están en [`licenses/`](licenses), y las fuentes y los datos de prueba, en las [notas técnicas](docs/tecnica.md). Fotos de ejemplo de Unsplash.
 
 Proyecto independiente, sin relación con Sony. Sony y Alpha son marcas de Sony Group Corporation.

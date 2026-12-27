@@ -84,25 +84,25 @@ private fun Choice(icon: ImageVector, title: String, note: String?, options: @Co
 }
 
 @Composable
-fun SettingsScreen(hub: Hub, back: () -> Unit, tidy: () -> Unit, albums: () -> Unit) {
+fun SettingsScreen(hub: Hub, back: () -> Unit, tidy: () -> Unit, open: (Screen) -> Unit, albums: () -> Unit) {
     var gathering by remember { mutableStateOf(false) }
     if (gathering) GatherSheet(hub, { gathering = false }, albums)
     val s by hub.prefs.flow.collectAsStateWithLifecycle()
     val count by hub.savedCount.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    var cache by remember { mutableLongStateOf(0L) }
     val sample by produceState<Squeeze.Sample?>(null) { value = hub.sample() }
-    LaunchedEffect(Unit) { cache = withContext(Dispatchers.IO) { hub.images.diskSize() } }
     BackHandler { back() }
     val media = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
         if (r.values.any { it }) { hub.prefs.update { it.copy(matchGallery = true) }; hub.rescan() }
     }
     val lessons by hub.curator.lessons.collectAsStateWithLifecycle()
     val glances by hub.curator.glances.collectAsStateWithLifecycle()
-    SettingsView(s, count, cache, back, { f -> hub.prefs.update(f) }, { on ->
+    val here by hub.looks.here.collectAsStateWithLifecycle()
+    val mine by hub.looks.mine.collectAsStateWithLifecycle()
+    SettingsView(s, count, back, { f -> hub.prefs.update(f) }, { on ->
         if (!on) hub.prefs.update { it.copy(matchGallery = false) }
         else media.launch(if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO) else arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE))
-    }, hub::forgetSaved, { scope.launch { withContext(Dispatchers.IO) { hub.images.clear() }; cache = 0 } }, sample, Recognition(hub.curator.able, glances.size, hub::recognize, hub.curator::forget, lessons.size, hub.curator::forgetLessons), tidy, { Updates(hub) }) { gathering = true }
+    }, hub::forgetSaved, sample, Recognition(hub.curator.able, glances.size, hub::recognize, hub.curator::forget, lessons.size, hub.curator::forgetLessons), tidy, { Updates(hub) }, hub.looks.packs.filter { it.id in here }.sumOf { it.looks.size } + mine.size to hub.looks.packs.sumOf { it.looks.size } + mine.size, open) { gathering = true }
 }
 
 /** El reconocimiento de fotos: si este móvil puede, cuántas lleva, y cómo encenderlo o borrarlo. */
@@ -110,10 +110,11 @@ class Recognition(val able: Boolean = true, val count: Int = 0, val turn: (Boole
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsView(s: Settings, count: Int, cache: Long, back: () -> Unit, set: ((Settings) -> Settings) -> Unit, match: (Boolean) -> Unit, forget: () -> Unit, clearCache: () -> Unit, sample: Squeeze.Sample? = null, eyes: Recognition = Recognition(), tidy: () -> Unit = {}, update: @Composable () -> Unit = { UpdateRow(null, false, {}, {}) }, gather: () -> Unit = {}) {
+fun SettingsView(s: Settings, count: Int, back: () -> Unit, set: ((Settings) -> Settings) -> Unit, match: (Boolean) -> Unit, forget: () -> Unit, sample: Squeeze.Sample? = null, eyes: Recognition = Recognition(), tidy: () -> Unit = {}, update: @Composable () -> Unit = { UpdateRow(null, false, {}, {}) }, luts: Pair<Int, Int> = 0 to 100, open: (Screen) -> Unit = {}, gather: () -> Unit = {}) {
     val t = tones
     val context = LocalContext.current
     var folders by remember { mutableStateOf(false) }
+    var films by remember { mutableStateOf(false) }
     var forgetting by remember { mutableStateOf(false) }
     var blinding by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<SavedCamera?>(null) }
@@ -123,11 +124,18 @@ fun SettingsView(s: Settings, count: Int, cache: Long, back: () -> Unit, set: ((
             set { it.copy(folder = uri.toString()) }
         }
     }
+    val pickFilms = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            set { it.copy(films = uri.toString()) }
+        }
+    }
     Column(Modifier.fillMaxSize().background(t.bg).statusBarsPadding()) {
         TopBar(say.settings, back)
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 14.dp).padding(bottom = 30.dp)) {
             Section(say.saving) {
                 Row2(say.folder, s.folderLabel, { folders = true }, Icons.Folder)
+                Row2(say.filmsFolder, s.filmsLabel, { films = true }, Icons.Film)
                 SwitchRow(say.dayFolders, say.dayFoldersNote, s.dayFolders, Icons.Calendar) { v -> set { it.copy(dayFolders = v) } }
                 Choice(Icons.Pair, say.pairs, null) { Segments(listOf(Triple(PairMode.BOTH, say.pairBoth, null), Triple(PairMode.JPEG, say.pairJpg, null), Triple(PairMode.RAW, say.pairRaw, null)), s.pair, { v -> set { it.copy(pair = v) } }) }
                 Compression(s.quality, sample) { v -> set { it.copy(quality = v) } }
@@ -154,6 +162,10 @@ fun SettingsView(s: Settings, count: Int, cache: Long, back: () -> Unit, set: ((
                     IconBtn(Icons.Close, say.forgetCamera(c.model), { removing = c }, tint = t.soft)
                 }
             }
+            Section(say.storage) {
+                Row2(say.luts, say.lutsHave(luts.first, luts.second), { open(Screen.Looks) }, Icons.Lut)
+                Row2(say.storage, say.storageRow, { open(Screen.Storage) }, Icons.Card)
+            }
             Section(say.application) {
                 Choice(Icons.Globe, say.language, null) { Segments(Tongue.entries.map { Triple(it, it.title, null) }, s.language, { v -> set { it.copy(language = v) } }) }
                 Choice(Icons.Theme, say.theme, null) { Segments(listOf(Triple(ThemeMode.SYSTEM, say.themeSystem, null), Triple(ThemeMode.LIGHT, say.themeLight, null), Triple(ThemeMode.DARK, say.themeDark, null)), s.theme, { v -> set { it.copy(theme = v) } }) }
@@ -161,7 +173,6 @@ fun SettingsView(s: Settings, count: Int, cache: Long, back: () -> Unit, set: ((
                 SwitchRow(say.haptics, null, s.haptics, Icons.Vibrate) { v -> set { it.copy(haptics = v) } }
                 SwitchRow(say.sounds, say.soundsNote, s.sounds, Icons.Sound) { v -> set { it.copy(sounds = v) } }
                 Row2(say.shareLog, say.shareLogNote, rememberReport(), Icons.Log)
-                Row2(say.clearPreviews, if (cache == 0L) say.noPreviews else say.previews(sizeText(cache)), clearCache, Icons.Trash, {})
                 update()
             }
             T(say.about, Type.small, t.soft, Modifier.padding(start = 8.dp, top = 26.dp))
@@ -171,6 +182,13 @@ fun SettingsView(s: Settings, count: Int, cache: Long, back: () -> Unit, set: ((
     removing?.let { c -> Ask(Icons.Camera, say.removeCamera(c.model), say.removeCameraNote, say.remove, { removing = null }) { set { it.copy(cameras = it.cameras - c) } } }
     if (blinding) Ask(Icons.Subjects, say.forgetRecognized, say.forgetRecognizedNote, say.forgetYes, { blinding = false }, eyes.forget)
     if (forgetting) Ask(Icons.Clock, say.forgetSure, say.forgetSureNote, say.forgetYes, { forgetting = false }, forget)
+    if (films) Sheet({ films = false }) {
+        val tree = s.films.startsWith("content://")
+        T(say.filmsFolder, Type.title, modifier = Modifier.padding(horizontal = 18.dp).padding(bottom = 8.dp))
+        for ((path, note) in listOf(Settings.FILMS_FOLDER to say.filmsDefault, Settings.DEFAULT_FOLDER to say.filmsBeside))
+            Row2(path, note, { set { it.copy(films = path) }; films = false }) { if (s.films == path) Icon(Icons.Check, null, Modifier.size(22.dp), tint = t.accentInk) }
+        Row2(say.folderOther, if (tree) s.filmsLabel else say.folderOtherNote, { films = false; pickFilms.launch(null) }) { Icon(if (tree) Icons.Check else Icons.Next, null, Modifier.size(22.dp), tint = if (tree) t.accentInk else t.soft) }
+    }
     if (folders) ModalBottomSheet({ folders = false }, containerColor = t.surface, contentColor = t.ink, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
             T(say.whereToSave, Type.title, modifier = Modifier.padding(horizontal = 18.dp).padding(bottom = 8.dp))
@@ -188,8 +206,9 @@ private fun Updates(hub: Hub) {
     val s by hub.updater.flow.collectAsStateWithLifecycle()
     val copying by hub.transfers.active.collectAsStateWithLifecycle()
     val tidying by hub.tidier.flow.collectAsStateWithLifecycle()
+    val lab by hub.lab.state.collectAsStateWithLifecycle()
     DisposableEffect(Unit) { hub.updater.near(true); onDispose { hub.updater.near(false) } }
-    UpdateRow(s, copying || tidying is Tidying.Working, hub.updater::next, hub.updater::stop)
+    UpdateRow(s, copying || tidying is Tidying.Working || lab.let { hub.lab.busy }, hub.updater::next, hub.updater::stop)
 }
 
 /** La versión y, en la misma fila, todo lo que pasa al actualizarla. */

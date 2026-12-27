@@ -26,8 +26,8 @@ import kotlinx.coroutines.withContext
 /** Una foto de la cámara que anda suelta por el móvil. */
 class Stray(val uri: Uri, val shot: Shot, val folder: String, val meta: Meta?)
 
-/** Lo encontrado: lo que hay que mover, por carpetas, y lo que se queda como está. */
-class Haul(val strays: List<Stray>, val home: Int, val twins: Int) { val folders = strays.groupingBy { it.folder }.eachCount().entries.sortedByDescending { it.value }.map { it.key to it.value } }
+/** Lo encontrado: lo que hay que mover, por carpetas, y lo que se queda como está. [edited] son las versiones que ha guardado un editor, con su nombre y cuántas. */
+class Haul(val strays: List<Stray>, val home: Int, val twins: Int, val edited: List<Pair<String, Int>> = emptyList()) { val folders = strays.groupingBy { it.folder }.eachCount().entries.sortedByDescending { it.value }.map { it.key to it.value } }
 
 sealed interface Gathering {
     data class Looking(val done: Int, val total: Int) : Gathering
@@ -68,6 +68,7 @@ class Gatherer(private val hub: Hub) {
             val maybe = away.filter { Finds.worthLooking(it.name, it.path, it.video) }
             val out = ArrayList<Stray>()
             var twins = 0
+            val edited = HashMap<String, Int>()
             for ((i, r) in maybe.withIndex()) {
                 ensureActive()
                 if (i % 12 == 0) state.value = Gathering.Looking(i, maybe.size)
@@ -75,11 +76,13 @@ class Gatherer(private val hub: Hub) {
                 val name = Finds.clean(r.name)
                 val e = if (r.video) null else Exif.parse(head)
                 if (if (r.video) !Finds.isClip(head, name) else !Finds.isCamera(e?.make, e?.model)) continue
+                // Una foto revelada en otra app es otra foto, aunque diga que la hizo la cámara: es de quien la editó y ahí se queda.
+                e?.editor?.let { edited.merge(Finds.editor(it), 1, Int::plus) }?.let { continue }
                 if (!have.add(name.lowercase() + "|" + r.size)) { twins++; continue }
                 out += Stray(r.uri, Shot(0, name, r.size, 0, 0, e?.taken ?: r.taken, if (r.video) Kind.VIDEO else kindOf(0, name)), r.path, e?.meta)
             }
-            Trace.add("Gathering: ${out.size} camera files outside $base, ${home.size} inside, $twins repeated, ${maybe.size} of ${all.size} opened")
-            state.value = Gathering.Found(Haul(out, home.size, twins))
+            Trace.add("Gathering: ${out.size} camera files outside $base, ${home.size} inside, $twins repeated, ${edited.values.sum()} edited, ${maybe.size} of ${all.size} opened")
+            state.value = Gathering.Found(Haul(out, home.size, twins, edited.entries.sortedByDescending { it.value }.map { it.key to it.value }))
         }
     }
 

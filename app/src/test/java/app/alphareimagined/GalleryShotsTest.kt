@@ -104,7 +104,18 @@ class GalleryShotsTest {
     @Test fun liberarElegidas() { speak(Tongue.SPANISH); GalleryState().let { st -> shoot("g_free_pick_es", erasable = true, before = { h, l -> copied(h, l.take(10)); st.picked = l.slice(2..18).map { it.key }.toSet() }) { G(it, st) } } }
     @Test fun carpetas() = GalleryState().with(Query(group = Group.DAY)).let { st -> shoot("g_days") { G(it, st) } }
     @Test fun objetivos() = GalleryState().with(Query(group = Group.LENS)).let { st -> shoot("g_lens", true) { G(it, st) } }
-    @Test fun visor() = GalleryState().let { st -> shoot("g_view", true, before = { _, l -> st.visible = l.filter { it.kind == Kind.JPEG } }) { ViewerScreen(it, st, 5, {}, {}, {}) {} } }
+    @Test fun visor() = GalleryState().let { st -> shoot("g_view", true, before = { _, l -> st.visible = l.filter { it.kind == Kind.JPEG } }) { ViewerScreen(it, st, 5, {}, {}, {}, {}) {} } }
+    /** La misma tarjeta con un vídeo en log de verdad y otro que no lo es (CLIPS=carpeta): la curva la lee la app. */
+    private fun rushes(name: String, before: (Hub, List<Shot>) -> Unit = { _, _ -> }, ui: @Composable (Hub) -> Unit) {
+        val clips = System.getenv("CLIPS"); assumeTrue(clips != null && card != null); speak(Tongue.SPANISH)
+        val dir = kotlin.io.path.createTempDirectory("rushes").toFile(); val cover = File(card!!).listFiles()!!.filter { it.extension == "JPG" }.sorted()
+        for (f in File(card).listFiles()!!) java.nio.file.Files.createSymbolicLink(File(dir, f.name).toPath(), f.toPath())
+        for ((i, n) in listOf("slog3_1080.mp4", "a7s_corto.mp4").withIndex()) { File(clips!!, "mini/$n").copyTo(File(dir, "C010$i.MP4")).setLastModified(cover[0].lastModified() + 60_000 * (i + 1)); cover[i * 3].copyTo(File(dir, ".C010$i.MP4.jpg")) }
+        shoot(name, true, card = dir.path, smart = true, until = { h -> h.metas.value.count { it.value.gamma?.log == true } == 1 }, before = before, ui = ui)
+    }
+    @Test fun filtroLog() = rushes("g_log_es") { h -> androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(tones.surface)) { FilterSheet(Query(log = true), h.shots.value, h.metas.value, null, true, emptyMap()) {} } }
+    @Test fun soloLog() = GalleryState().with(Query(log = true)).let { st -> rushes("g_only_log_es") { G(it, st) } }
+    @Test fun visorLog() = GalleryState().let { st -> rushes("g_view_log_es", { h, l -> val v = l.filter { it.name.startsWith("C010") }; v.forEach { h.markSaved(it, "content://x/${it.handle}") }; st.visible = v }) { ViewerScreen(it, st, 1, {}, {}, {}, {}) {} } }
     @Test fun leyendo() = GalleryState().let { st -> shoot("g_read", true, Link.WIFI, stuck = true) { G(it, st) } }
 
     // Con una sesión reconocida de verdad (CARDIA=carpeta).
@@ -118,7 +129,7 @@ class GalleryShotsTest {
     @Test fun casiIguales() = smart("ia_series_es", GalleryState().with(Query(group = Group.ALIKE)), true, before = { _, _ -> speak(Tongue.SPANISH) })
     @Test fun unaSerie() = GalleryState().with(Query(group = Group.ALIKE)).let { st -> smart("ia_serie", st, before = { h, _ -> st.folder = folders(h.shots.value, emptyMap(), Group.ALIKE, glances = h.curator.glances.value).maxByOrNull { it.shots.size }!!.id }) }
     @Test fun parecidas() = GalleryState().let { st -> smart("ia_like", st, true, before = { h, _ -> val g = h.curator.glances.value; st.query = Query(like = h.shots.value.first { g[it.key]?.subject == Subject.LANDSCAPE }.key) }) }
-    @Test fun visorConParecidas() = GalleryState().let { st -> smart("ia_visor", st, true, before = { _, l -> st.visible = l.filter { it.kind == Kind.JPEG } }) { ViewerScreen(it, st, 5, {}, {}, {}) {} } }
+    @Test fun visorConParecidas() = GalleryState().let { st -> smart("ia_visor", st, true, before = { _, l -> st.visible = l.filter { it.kind == Kind.JPEG } }) { ViewerScreen(it, st, 5, {}, {}, {}, {}) {} } }
     @Test fun aMedias() = smart("ia_medias", GalleryState().with(Query(group = Group.SUBJECT)), true, slow = 260, until = { (it.curator.looking.value?.done ?: 0) > 18 })
     @Test fun filtroPorTema() { smart("ia_filtro_es", GalleryState(), true, before = { _, _ -> speak(Tongue.SPANISH) }) { h -> androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(tones.surface)) { FilterSheet(Query(subjects = setOf(Subject.CITY)), h.shots.value, h.metas.value, null, true, h.curator.glances.value) {} } } }
 

@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.database.Cursor
 import app.alphareimagined.core.Album
+import app.alphareimagined.core.Gamma
 import app.alphareimagined.core.Glance
 import app.alphareimagined.core.Meta
 import app.alphareimagined.core.Shelves
@@ -14,12 +15,12 @@ import app.alphareimagined.core.Subject
 import java.time.LocalDate
 
 /** Memoria de la app: qué se ha guardado ya y qué metadatos conocemos de cada toma. */
-class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 6) {
+class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 7) {
     data class Saved(val key: String, val loose: String, val uri: String)
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE saved(key TEXT PRIMARY KEY, loose TEXT, uri TEXT, at INTEGER)")
-        db.execSQL("CREATE TABLE meta(key TEXT PRIMARY KEY, lens TEXT, iso INTEGER, f REAL, exp REAL, focal REAL, lat REAL, lon REAL, orient INTEGER, place TEXT)")
+        db.execSQL("CREATE TABLE meta(key TEXT PRIMARY KEY, lens TEXT, iso INTEGER, f REAL, exp REAL, focal REAL, lat REAL, lon REAL, orient INTEGER, place TEXT, gamma TEXT)")
         albums(db)
         audits(db)
         looks(db)
@@ -27,7 +28,7 @@ class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 6)
         phone(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) { if (from < 2) albums(db); if (from < 3) audits(db); if (from < 4) looks(db); if (from < 5) lessons(db); if (from < 6) phone(db) }
+    override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) { if (from < 2) albums(db); if (from < 3) audits(db); if (from < 4) looks(db); if (from < 5) lessons(db); if (from < 6) phone(db); if (from < 7) db.execSQL("ALTER TABLE meta ADD COLUMN gamma TEXT") }
 
     /** Lo que ya se sabe de un archivo del móvil, mientras no cambie. */
     class Memo(val size: Long, val stamp: Long, val taken: Long, val camera: Boolean, val edited: Boolean, val print: Glance? = null, val crisp: Float? = null) {
@@ -161,7 +162,7 @@ class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 6)
         fun d(i: Int) = if (c.isNull(i)) null else c.getDouble(i)
         buildMap {
             while (c.moveToNext()) put(c.getString(0), Meta(
-                c.getString(1), if (c.isNull(2)) null else c.getInt(2), d(3), d(4), d(5), d(6), d(7), c.getInt(8), c.getString(9)))
+                c.getString(1), if (c.isNull(2)) null else c.getInt(2), d(3), d(4), d(5), d(6), d(7), c.getInt(8), c.getString(9), c.getString(10)?.let { g -> Gamma.entries.firstOrNull { it.name == g } }))
         }
     }
 
@@ -170,7 +171,7 @@ class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 6)
         try {
             for ((k, m) in items) insertWithOnConflict("meta", null, ContentValues().apply {
                 put("key", k); put("lens", m.lens); put("iso", m.iso); put("f", m.aperture); put("exp", m.exposure)
-                put("focal", m.focal); put("lat", m.lat); put("lon", m.lon); put("orient", m.orientation); put("place", m.place)
+                put("focal", m.focal); put("lat", m.lat); put("lon", m.lon); put("orient", m.orientation); put("place", m.place); put("gamma", m.gamma?.name)
             }, SQLiteDatabase.CONFLICT_REPLACE)
             setTransactionSuccessful()
         } finally {

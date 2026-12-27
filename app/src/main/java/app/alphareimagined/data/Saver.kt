@@ -150,6 +150,23 @@ class Saver(private val context: Context) {
 
     fun read(uri: String): InputStream = cr.openInputStream(Uri.parse(uri)) ?: throw IOException("no stream")
 
+    /** Un archivo abierto para leer de él por donde haga falta. */
+    fun file(uri: String): ParcelFileDescriptor = cr.openFileDescriptor(Uri.parse(uri), "r") ?: throw IOException("no file")
+
+    /** Tres trozos del archivo: el principio, el centro y el final. Si no coinciden, no son el mismo. */
+    fun gist(uri: String, size: Long): String? = runCatching {
+        file(uri).use { f ->
+            java.io.FileInputStream(f.fileDescriptor).channel.use { c ->
+                val d = java.security.MessageDigest.getInstance("SHA-256"); val b = java.nio.ByteBuffer.allocate(GIST)
+                for (at in listOf(0L, (size - GIST) / 2, size - GIST).map { it.coerceAtLeast(0) }.distinct()) {
+                    b.clear(); while (b.hasRemaining() && c.read(b, at + b.position()) > 0) Unit
+                    d.update(b.array(), 0, b.position())
+                }
+                d.digest().joinToString("") { "%02x".format(it) }
+            }
+        }
+    }.getOrNull()
+
     /** La copia buena ocupa el sitio de una nuestra que estaba incompleta, con su mismo nombre. */
     fun replace(old: String, new: Uri, name: String) {
         val was = Uri.parse(old)
@@ -202,6 +219,7 @@ class Saver(private val context: Context) {
     }
 
     companion object {
+        private const val GIST = 32 * 1024
         private val ALLOWED = listOf("DCIM", "Pictures", "Movies")
 
         /** Si la carpeta cae dentro de las de medios, usamos la galería directamente: es más rápido y sale al momento. */

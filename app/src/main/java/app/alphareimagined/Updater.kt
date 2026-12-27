@@ -65,7 +65,7 @@ class Updater(private val hub: Hub, private val feed: String = FEED, private val
     @Volatile private var line: HttpURLConnection? = null
     /** Si se está mirando. Instalar cierra la app: sin nadie delante, espera. */
     private var near = false
-    private val busy get() = hub.transfers.active.value || hub.tidier.working
+    private val busy get() = hub.transfers.active.value || hub.tidier.working || hub.lab.busy
 
     // Los de versiones que ya están puestas no hacen falta.
     init { thread(isDaemon = true) { dir.listFiles()?.forEach { if (!later(it.name.removePrefix("alpha-").removeSuffix(".apk"), now)) it.delete() } } }

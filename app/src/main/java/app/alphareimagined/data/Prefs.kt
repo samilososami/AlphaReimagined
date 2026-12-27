@@ -23,6 +23,8 @@ data class SavedBlue(val address: String, val name: String)
 data class Settings(
     /** Ruta dentro del almacenamiento ("DCIM/…") o la uri de un árbol SAF. */
     val folder: String = DEFAULT_FOLDER,
+    /** Dónde van los vídeos que se exportan con un LUT. */
+    val films: String = FILMS_FOLDER,
     val dayFolders: Boolean = false,
     val pair: PairMode = PairMode.BOTH,
     val skipDuplicates: Boolean = true,
@@ -56,7 +58,10 @@ data class Settings(
     val isTree get() = folder.startsWith("content://")
     val folderLabel get() = if (isTree) Uri.parse(folder).lastPathSegment?.substringAfter(':')?.ifEmpty { say.storage } ?: folder else folder
 
+    val filmsLabel get() = if (films.startsWith("content://")) Uri.parse(films).lastPathSegment?.substringAfter(':')?.ifEmpty { say.storage } ?: films else films
+
     companion object {
+        const val FILMS_FOLDER = "Movies/Alpha Color"
         const val DEFAULT_FOLDER = "DCIM/Alpha Reimagined"
         val PICTURES_FOLDER = "${Environment.DIRECTORY_PICTURES}/Alpha Reimagined"
     }
@@ -78,6 +83,7 @@ class Prefs(context: Context) {
             putBoolean("viaAndroid", s.viaAndroid)
             putInt("reach", if (s.reach.top) -s.reach.sectors else s.reach.sectors)
             putString("folder", s.folder)
+            putString("films", s.films)
             putBoolean("dayFolders", s.dayFolders)
             putString("pair", s.pair.name)
             putBoolean("skip", s.skipDuplicates)
@@ -104,6 +110,7 @@ class Prefs(context: Context) {
 
     private fun load() = Settings(
         folder = p.getString("folder", null) ?: Settings.DEFAULT_FOLDER,
+        films = p.getString("films", null) ?: Settings.FILMS_FOLDER,
         dayFolders = p.getBoolean("dayFolders", false),
         pair = enum("pair", PairMode.BOTH),
         skipDuplicates = p.getBoolean("skip", true),

@@ -80,7 +80,7 @@ class ShotsTest {
     @Test fun bajando() = shoot("tr_usb", 3300) { TransferView(tr(17, .62f), sample, {}, {}, {}, {}) }
     @Test fun bajandoWifi() = shoot("tr_wifi", 3000, true) { TransferView(tr(3, .35f, Link.WIFI), sample, {}, {}, {}, {}) }
     @Test fun hecho() = shoot("tr_done", 3000, true) { TransferView(tr(42, 0f, state = Transfer.State.DONE), sample, {}, {}, {}, {}) }
-    @Test fun ajustes() = shoot("settings", 500) { SettingsView(Settings(), 318, 84_000_000, {}, {}, {}, {}, {}) }
+    @Test fun ajustes() = shoot("settings", 500) { SettingsView(Settings(), 318, {}, {}, {}, {}) }
     @Test fun actualizar() {
         speak(Tongue.SPANISH); val e = app.alphareimagined.core.Edition("1.10", "", 85_300_000, null)
         shoot("update_es", 500, true) { androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(14.dp), androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
@@ -88,7 +88,7 @@ class ShotsTest {
                 androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp)).background(tones.surface)) { UpdateRow(u, false, {}) {} }
         } }
     }
-    @Test fun ajustesEspanol() { speak(Tongue.SPANISH); shoot("settings_es_d", 500, true) { SettingsView(Settings(language = Tongue.SPANISH), 318, 84_000_000, {}, {}, {}, {}, {}) } }
+    @Test fun ajustesEspanol() { speak(Tongue.SPANISH); shoot("settings_es_d", 500, true) { SettingsView(Settings(language = Tongue.SPANISH), 318, {}, {}, {}, {}) } }
 
     private fun month(): List<Shot> = (1..23).flatMap { d ->
         List(if (d % 4 == 0) 0 else (d * 7) % 23) { i -> item.copy(handle = d * 100 + i, name = "D$d$i.JPG", takenAt = LocalDate.of(2026, 12, d).atTime(12, i).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()) }
@@ -163,7 +163,7 @@ class ShotsTest {
         val s = Squeeze.sample(app, android.net.Uri.fromFile(f).toString())
         shoot(name, 900, dark) { androidx.compose.foundation.layout.Column(Modifier.padding(vertical = 40.dp, horizontal = 14.dp)) { Box(Modifier.background(tones.surface)) { Compression(q, s) {} }; Credits() } }
     }
-    @Test fun ajustesEnteros() { org.robolectric.RuntimeEnvironment.setQualifiers("+h2050dp"); shoot("settings_all", 900, true) { SettingsView(Settings(cameras = listOf(SavedCamera("DIRECT-ujE1:ZV-E10", "", "ZV-E10"))), 318, 84_000_000, {}, {}, {}, {}, {}) } }
+    @Test fun ajustesEnteros() { org.robolectric.RuntimeEnvironment.setQualifiers("+h2050dp"); shoot("settings_all", 900, true) { SettingsView(Settings(cameras = listOf(SavedCamera("DIRECT-ujE1:ZV-E10", "", "ZV-E10"))), 318, {}, {}, {}, {}) } }
     @Test fun compresionOriginal() = squeeze(100, "cmp_orig", false)
     @Test fun compresionAlta() { speak(Tongue.SPANISH); squeeze(70, "cmp_70_es_d", true) }
     @Test fun avisoCamara() = shoot("ask_cam", 300, true) { Box(Modifier.padding(28.dp)) { AskCard(Icons.Camera, say.removeCamera("ZV-E10"), say.removeCameraNote, say.remove, {}, {}) } }

@@ -15,6 +15,8 @@ enum class Shape { WIDE, TALL }
 data class Query(
     val kinds: Set<Kind> = emptySet(),
     val onlyNew: Boolean = false,
+    /** Solo los vídeos grabados en log: los que hay que revelar con un LUT. */
+    val log: Boolean = false,
     val days: Set<LocalDate> = emptySet(),
     val lenses: Set<String> = emptySet(),
     val places: Set<String> = emptySet(),
@@ -43,6 +45,7 @@ fun select(shots: List<Shot>, metas: Map<String, Meta>, saved: Set<String>, q: Q
         val m = metas[s.key]
         (q.kinds.isEmpty() || s.kind in q.kinds) &&
             (!q.onlyNew || s.key !in saved) &&
+            (!q.log || m?.gamma?.log == true) &&
             (q.days.isEmpty() || s.day in q.days) &&
             (q.lenses.isEmpty() || m?.lens in q.lenses) &&
             (q.places.isEmpty() || m?.place in q.places) &&

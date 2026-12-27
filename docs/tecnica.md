@@ -152,6 +152,33 @@ nítida de cada serie y encuentra parecidas a una dada. No usa la red y no sale 
 - Trabaja cuando la conexión está libre y se detiene durante las descargas, con el ahorro de batería o con el móvil
   caliente. Necesita un móvil de 64 bits.
 
+## Vídeo en log
+
+Se elige un vídeo de la galería, se le prueban LUTs y se exporta. No hace falta ninguna cámara.
+
+- **Con qué curva se grabó.** Sony lo escribe dos veces: en los datos de cada fotograma (SMPTE RDD 18, etiqueta `0x3210`), que
+  empiezan justo detrás de la cabecera del vídeo, y en un texto XML al final (`CaptureGammaEquation`). Basta con leer unos KB,
+  también por cable y por Wi-Fi: de ahí sale el filtro «Log» de la tarjeta. Comprobado con archivos de una A7S, una A7S II y una
+  A7S III. Si el vídeo ha pasado por otra app y ya no lo dice, se deduce de la imagen, y siempre se puede cambiar a mano.
+- **Rango completo.** Estas cámaras graban el log usando los 256 (o 1024) valores, no solo el tramo legal. Tratarlo como un vídeo
+  corriente estropea los negros. Si la gráfica lo permite (`GL_EXT_YUV_target`), la app recibe el vídeo sin convertir y hace ella
+  las cuentas, con sus 10 bits si los trae. Si no, compara el primer fotograma con lo que da el lector: hay gráficas que lo estiran como si
+  fuera un vídeo corriente, y entonces lo deshace.
+- **El revelado** (`core/Tone.kt`). De la señal a la luz de la escena con las curvas que publica Sony, y de ahí a Rec.709 con una curva
+  en S de hombro largo. Los LUTs de película entran por S-Log3 / S-Gamut3.Cine; los demás, por la imagen ya revelada. Así valen todos
+  para S-Log2, S-Log3 y HLG. `film/Shades.kt` hace las mismas cuentas en la gráfica, y `FilmTest` comprueba que dan lo mismo.
+- **Los LUTs** (`luts/`, `tools/luts.py`). Cien, de ocho autores que permiten repartirlos. Se han dejado fuera los que no lo permiten,
+  aunque sean gratis, y una colección con licencia abierta cuyos nombres coinciden con los que trae Photoshop. En la app va una
+  versión diminuta de cada uno (17 puntos por lado): con ella se enseñan sobre una foto propia antes de descargarlos.
+- **Sugerir** (`Colorist.kt`, `tools/taste.py`). El modelo que reconoce las fotos mira nueve fotogramas, y unas frases dicen qué hay. Se
+  prueban de verdad los 38 LUTs que más encajan y puntúa cada resultado una capa de 3 KB entrenada con fotos retocadas a mano
+  (MMArt-Bench, Apache 2.0). Con fotos que no había visto, prefiere el color del retocador al de un LUT al azar el 84 % de las veces,
+  y lo pone el primero de nueve el 55 %; a ciegas sería el 11 %.
+- **Copia ligera.** Un vídeo grande se puede editar sobre una copia a 720p con la señal sin revelar. Se exporta siempre desde el original.
+- **Exportar** (`film/Press.kt`). Misma resolución, mismos fotogramas y mismo giro, en HEVC o en H.264. El sonido de Sony va sin comprimir y pasa a AAC.
+  Conserva la fecha y el lugar del original.
+- **Lo que no puede.** El 4:2:2 de 10 bits depende del móvil: si no trae quien lo lea, la app lo dice al abrirlo.
+
 ## Conexión
 
 El icono de arriba a la derecha dice si la cámara está conectada y por dónde. Al tocarlo se abre su ficha, con
@@ -170,6 +197,8 @@ la cámara se acerca con el zoom y busca sola la exposición: una pantalla quema
 - `core/Albums.kt` álbumes, recuento por días y rachas.
 - `core/Inspector.kt` examen de cada archivo mientras pasa. `core/Aim.kt` luz y zoom del escáner.
 - `core/Glance.kt` temas, series, parecidas y nitidez. `core/Lexicon.kt` la búsqueda con palabras. `data/Eye.kt` el modelo. `Curator.kt` quien va mirando.
+- `core/Tone.kt` curvas y revelado, `core/Cube.kt` LUTs, `core/Rushes.kt` con qué curva se grabó, `core/Taste.kt` el criterio para sugerir. `film/` abrir,
+  ver y exportar vídeo. `Lab.kt` la mesa de color y `data/Looks.kt` los paquetes.
 - `core/Words*.kt` todos los textos, en inglés y en español. Tono neutro, nunca en primera persona.
 - `cpp/usbfs.c` lecturas USB con su código de error, lecturas largas y vídeo isócrono, desbloqueo de extremos y reinicio del
   puerto: la API de Java no llega.
@@ -236,4 +265,4 @@ Los volcados de `sony/` vienen de alpha2go (Apache 2.0) y sony-alpha-webcam (MIT
 ## Modelo de visión
 
 SigLIP 2, de Google, con licencia Apache 2.0, modificado: solo la parte visual y a 4 bits. ONNX Runtime, de Microsoft, con
-licencia MIT. Las licencias completas están en `licenses/`.
+licencia MIT. Las licencias completas están en `licenses/`. Las de los LUTs, dentro de cada paquete.
