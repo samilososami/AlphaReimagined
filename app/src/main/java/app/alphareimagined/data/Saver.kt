@@ -6,11 +6,14 @@ import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
+import android.database.sqlite.SQLiteConstraintException
 import android.net.Uri
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import android.provider.MediaStore
+import android.system.Os
+import android.system.OsConstants
 import android.webkit.MimeTypeMap
 import app.alphareimagined.core.Album
 import app.alphareimagined.core.Kind
@@ -19,6 +22,8 @@ import app.alphareimagined.core.Told
 import app.alphareimagined.core.Trace
 import app.alphareimagined.core.say
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.io.OutputStream
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -39,15 +44,38 @@ class Saver(private val context: Context) {
     }
 
     /** Un vídeo que se va escribiendo: hace falta el archivo abierto, no solo por dónde echar bytes. */
-    inner class Film(val uri: Uri, private val media: Boolean, val file: ParcelFileDescriptor) {
-        fun commit() { file.close(); if (media) cr.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null) }
+    inner class Film(uri: Uri, private val media: Boolean, val file: ParcelFileDescriptor, private val another: () -> Film) {
+        var uri = uri; private set
+        /** Cómo se llama al final: si ya había otro igual, la galería le añade un número. */
+        val name: String? get() = runCatching { cr.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull()
+
+        fun commit() {
+            if (!media) { file.close(); return }
+            runCatching { file.fileDescriptor.sync() }
+            try {
+                cr.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null); file.close()
+            } catch (e: SQLiteConstraintException) {
+                // La galería aún apunta un vídeo con ese nombre que alguien borró por su cuenta. Este no se pierde: va con otro nombre.
+                Trace.add("The gallery still lists a deleted video with this name: saved under another one")
+                val f = another()
+                try {
+                    Os.lseek(file.fileDescriptor, 0, OsConstants.SEEK_SET)
+                    FileInputStream(file.fileDescriptor).channel.use { a -> FileOutputStream(f.file.fileDescriptor).channel.let { b -> var at = 0L; val n = a.size(); while (at < n) at += a.transferTo(at, n - at, b).also { if (it <= 0) throw IOException("copy stopped at $at of $n") } } }
+                    f.commit()
+                } catch (x: Exception) { f.abort(); throw x }
+                abort(); this.uri = f.uri
+            }
+        }
         fun abort() { runCatching { file.close() }; runCatching { if (media) cr.delete(uri, null, null) else DocumentsContract.deleteDocument(cr, uri) } }
     }
 
-    fun film(shot: Shot, s: Settings): Film {
+    fun film(shot: Shot, s: Settings, turn: Int = 2): Film {
         val p = open(shot, s)
         p.out.close()
-        return Film(p.uri, p.uri.authority == MediaStore.AUTHORITY, cr.openFileDescriptor(p.uri, "rw") ?: throw Told(say.cannotWrite(shot.name)))
+        return Film(p.uri, p.uri.authority == MediaStore.AUTHORITY, cr.openFileDescriptor(p.uri, "rw") ?: throw Told(say.cannotWrite(shot.name))) {
+            if (turn > 9) throw Told(say.cannotWrite(shot.name))
+            film(shot.copy(name = "${shot.name.substringBeforeLast('.').let { if (turn > 2) it.removeSuffix(" ${turn - 1}") else it }} $turn.${shot.name.substringAfterLast('.')}"), s, turn + 1)
+        }
     }
 
     /** Subcarpeta que le toca a una foto: la de su álbum, la de su día o ninguna. */

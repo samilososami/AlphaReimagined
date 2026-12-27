@@ -258,7 +258,7 @@ class Lab(private val hub: Hub) {
                 if (c.taken > 0) runCatching { stamp(film.file.fileDescriptor, c.taken) }.onFailure { Trace.add("Date not kept: ${it.message}") }
                 val size = film.file.statSize; film.commit()
                 Trace.add("Exported ${cut.width}x${cut.height} ${cut.mime}, ${size / 1_000_000} MB, ${p.frames} frames in ${(System.nanoTime() - start) / 1_000_000_000} s")
-                _state.value = Bench.Printed(c, s.watch, film.uri, name, size)
+                _state.value = Bench.Printed(c, s.watch, film.uri, film.name ?: name, size)
             } catch (e: Exception) {
                 film?.abort()
                 if (e is CancellationException) throw e

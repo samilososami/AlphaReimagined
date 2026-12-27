@@ -26,6 +26,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -129,6 +130,14 @@ class ColorTest {
         val dir = kotlin.io.path.createTempDirectory("luts").toFile(); val a = File(dir, "Mi look.cube").apply { writeText("LUT_3D_SIZE 2\n1 1 1\n0 1 1\n1 0 1\n0 0 1\n1 1 0\n0 1 0\n1 0 0\n0 0 0\n") }; val b = File(dir, "foto.jpg").apply { writeBytes(ByteArray(900) { it.toByte() }) }
         assertEquals(1, runBlocking { l.add(listOf(android.net.Uri.fromFile(a), android.net.Uri.fromFile(b))) }); val m = l.mine.value.single(); assertEquals("Mi look", m.name); assertTrue(l.ready(m)); assertEquals(Gamma.PLAIN, l.cube(m)!!.takes)
         l.feed(m, Gamma.SLOG2); assertEquals(Gamma.SLOG2, l.mine.value.single().mini.takes); l.remove(l.mine.value.single()); assertTrue(l.mine.value.isEmpty()); server.close()
+    }
+
+    /** Los ocho paquetes, desde GitHub de verdad (EN_LINEA=1). */
+    @Test fun desdeGitHub() {
+        assumeTrue(System.getenv("EN_LINEA") != null)
+        val l = Looks(RuntimeEnvironment.getApplication(), kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO), { Exit({ it.openConnection() as HttpURLConnection }) }); l.load(); l.get(l.packs)
+        val end = System.nanoTime() + 90_000_000_000; while (System.nanoTime() < end && l.here.value.size < 8 && l.coming.value.none { it.value.why != null }) Thread.sleep(50)
+        assertTrue("${l.coming.value.mapValues { it.value.why }}", l.here.value.size == 8); val all = l.packs.flatMap { it.looks }; assertEquals(100, all.size); for (k in all) assertEquals(33, l.cube(k)!!.side)
     }
 
     private fun frames(n: String): List<Frame> { val b = BitmapFactory.decodeFile(File(clips, "fr/$n.png").path); val s = android.graphics.Bitmap.createScaledBitmap(b, 256, 144, true); val x = IntArray(256 * 144); s.getPixels(x, 0, 256, 0, 0, 256, 144); return listOf(Frame(0, 256, 144, x)) }

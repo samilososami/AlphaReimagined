@@ -82,7 +82,7 @@ class FilmTest {
         val f = File(dir, "sale_mesa.mp4"); f.delete(); RandomAccessFile(f, "rw").use { Press(app, c, Recipe(Gamma.SLOG3_CINE), Press.whole(c)).run(it.fd) {} }; say("mesa ${f.length() / 1000} kB")
     }
 
-    /** El camino entero de la sugerencia, con lo justo para que en un emulador acabe. */
+    /** El camino entero de la sugerencia, con lo justo. En un móvil son segundos; en un emulador sin aceleración, más de veinte minutos. */
     @Test fun e_sugerir() {
         val hub = (app.applicationContext as App).hub; val (s, raw) = frames(clip("slog3_1080.mp4"), listOf(0), null); val eye = Eye.open(app)!!; val t = System.nanoTime()
         val a = kotlinx.coroutines.runBlocking { Colorist(eye, app.assets.open("luts/taste.bin").use(::Taste)).think(listOf(Frame(0, W, H, raw.single().second)), Gamma.SLOG3_CINE, s.scale(Gamma.SLOG3_CINE), hub.looks.packs.map { it.looks.first() }.take(2), emptyList()) {} }
