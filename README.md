@@ -112,3 +112,18 @@ Made by [Sami González Kamel](https://samilososami.com) with Claude.
 Archivo typeface by Omnibus-Type (OFL 1.1), zxing-cpp and ZXing (Apache 2.0), SigLIP 2 by Google (Apache 2.0, modified) and ONNX Runtime by Microsoft (MIT). Full texts in [`licenses/`](licenses), and sources and test data in the [technical notes](docs/tecnica.md). Sample photos from Unsplash.
 
 Independent project, not affiliated with Sony. Sony and Alpha are trademarks of Sony Group Corporation.
+
+## Support
+
+Alpha Reimagined is developed just by me, alongside my studies. Supporting the
+project is completely optional: nothing here is paid, and nothing changes if
+you don't. Every contribution goes towards hardware, time and motivation to
+keep going.
+
+- **Bitcoin (BTC):** `bc1qa8r8ll0m0e58f3ngrauh08nnzdn0alm825nc3r`
+- **Litecoin (LTC):** `ltc1qtpyddqcq6vscm0gyajkgp3y2r7msdnfythzgua`
+- **PayPal:** [@samilososami](https://paypal.me/samilososami)
+- **Revolut:** [@samilososami](https://revolut.me/samilososami)
+
+Only send what you can spare. Crypto transfers are final; double-check the
+address before sending.
