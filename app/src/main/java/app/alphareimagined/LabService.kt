@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import app.alphareimagined.core.Trace
 import app.alphareimagined.core.say
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,7 +29,10 @@ class LabService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val lab = (application as App).hub.lab
-        ServiceCompat.startForeground(this, ID, build(lab.state.value), if (Build.VERSION.SDK_INT >= 35) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING else ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        // Sin ServiceCompat: recorta los tipos que no conoce, y con «ninguno» Android 15 cierra la app en el acto.
+        val n = build(lab.state.value)
+        val kinds = if (Build.VERSION.SDK_INT >= 35) listOf(ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else listOf(ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        if (kinds.none { k -> runCatching { startForeground(ID, n, k) }.onFailure { Trace.add("Background service: ${it.javaClass.simpleName} ${it.message}") }.isSuccess }) { stopSelf(); return START_NOT_STICKY }
         if (!watching) {
             watching = true
             scope.launch {

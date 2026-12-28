@@ -58,7 +58,7 @@ class Curator(private val hub: Hub) {
         if (able) { val old = hub.ledger.glances(Eye.VERSION).mapValues { (_, g) -> named(g) }; _glances.update { old + it } }
     }
 
-    private fun named(g: Glance) = Glance(g.print, taught(g, _lessons.value.values) ?: themes.of(g.print), g.crisp)
+    internal fun named(g: Glance) = Glance(g.print, taught(g, _lessons.value.values) ?: themes.of(g.print), g.crisp)
 
     /** Esta foto es de otro tema: se apunta, y las que se le parecen cambian con ella. */
     fun teach(key: String, s: Subject) {

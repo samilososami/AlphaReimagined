@@ -24,11 +24,16 @@ interface TidyWords {
     val tidyNone: String
     fun tidyNoneNote(files: Int): String
     val tidyFrees: String
-    fun tidySeen(n: Int): String
     fun tidyTwins(n: Int): String
     val tidyTwinsNote: String
     fun tidySeries(n: Int): String
-    val tidySeriesNote: String
+    fun tidySplit(keep: Int, away: Int): String
+    val keepAll: String
+    val keepBest: String
+    val nextSeries: String
+    fun tidyFresh(n: Int, since: String): String
+    val tidyPast: String
+    fun tidyPastNote(size: String, aside: Int, twins: Int): String
     fun tidyStay(keep: Int, all: Int): String
     val tidyRest: String
     val packSmall: String
@@ -96,11 +101,16 @@ internal object EnglishTidy : TidyWords {
     override val tidyNone = "Everything in order"
     override fun tidyNoneNote(files: Int) = "${files(files)} checked. Nothing repeated and no near-identical photos."
     override val tidyFrees = "to free on the phone"
-    override fun tidySeen(n: Int) = "${files(n)} checked"
     override fun tidyTwins(n: Int) = if (n == 1) "1 exact copy" else "${English.number(n)} exact copies"
     override val tidyTwinsNote = "Deleted. One of each stays."
     override fun tidySeries(n: Int) = if (n == 1) "1 near-identical set" else "${English.number(n)} near-identical sets"
-    override val tidySeriesNote = "The circled ones stay: the sharpest and any favourites. A tap changes it."
+    override fun tidySplit(keep: Int, away: Int) = "${English.number(keep)} stay, ${English.number(away)} are set aside"
+    override val keepAll = "Keep all"
+    override val keepBest = "Keep the best"
+    override val nextSeries = "Next"
+    override fun tidyFresh(n: Int, since: String) = (if (n == 0) "Nothing new" else if (n == 1) "1 new file" else "${English.number(n)} new files") + " since $since"
+    override val tidyPast = "Previous times"
+    override fun tidyPastNote(size: String, aside: Int, twins: Int) = listOfNotNull("$size freed", "${English.number(aside)} set aside".takeIf { aside > 0 }, (if (twins == 1) "1 copy removed" else "${English.number(twins)} copies removed").takeIf { twins > 0 }).joinToString(", ")
     override fun tidyStay(keep: Int, all: Int) = if (keep == 1) "1 of $all stays" else "$keep of $all stay"
     override val tidyRest = "The rest go into a .zip inside the app"
     override val packSmall = "Extra small"
@@ -167,11 +177,16 @@ internal object SpanishTidy : TidyWords {
     override val tidyNone = "Todo en orden"
     override fun tidyNoneNote(files: Int) = "${files(files)} revisados. No hay copias repetidas ni fotos casi iguales."
     override val tidyFrees = "que se liberan en el móvil"
-    override fun tidySeen(n: Int) = "${files(n)} revisados"
     override fun tidyTwins(n: Int) = if (n == 1) "1 copia exacta" else "${Spanish.number(n)} copias exactas"
     override val tidyTwinsNote = "Se eliminan. De cada una queda un archivo."
     override fun tidySeries(n: Int) = if (n == 1) "1 serie casi igual" else "${Spanish.number(n)} series casi iguales"
-    override val tidySeriesNote = "Se quedan las marcadas: la más nítida y las favoritas. Con un toque se cambia."
+    override fun tidySplit(keep: Int, away: Int) = (if (keep == 1) "Se queda 1" else "Se quedan ${Spanish.number(keep)}") + " y " + (if (away == 1) "se aparta 1" else "se apartan ${Spanish.number(away)}")
+    override val keepAll = "Dejar todas"
+    override val keepBest = "Dejar la mejor"
+    override val nextSeries = "Siguiente"
+    override fun tidyFresh(n: Int, since: String) = (if (n == 0) "Nada nuevo" else if (n == 1) "1 archivo nuevo" else "${Spanish.number(n)} archivos nuevos") + " desde " + (if (since.startsWith("ayer") || since.startsWith("hoy")) since else "el $since")
+    override val tidyPast = "Otras veces"
+    override fun tidyPastNote(size: String, aside: Int, twins: Int) = listOfNotNull("$size liberados", (if (aside == 1) "1 apartada" else "${Spanish.number(aside)} apartadas").takeIf { aside > 0 }, (if (twins == 1) "1 copia eliminada" else "${Spanish.number(twins)} copias eliminadas").takeIf { twins > 0 }).joinToString(", ")
     override fun tidyStay(keep: Int, all: Int) = if (keep == 1) "Se queda 1 de $all" else "Se quedan $keep de $all"
     override val tidyRest = "Las demás van a un .zip dentro de la app"
     override val packSmall = "Supercomprimidas"

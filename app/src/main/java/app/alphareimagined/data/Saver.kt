@@ -47,7 +47,7 @@ class Saver(private val context: Context) {
     inner class Film(uri: Uri, private val media: Boolean, val file: ParcelFileDescriptor, private val another: () -> Film) {
         var uri = uri; private set
         /** Cómo se llama al final: si ya había otro igual, la galería le añade un número. */
-        val name: String? get() = runCatching { cr.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull()
+        val name: String? get() = nameOf(uri)
 
         fun commit() {
             if (!media) { file.close(); return }
@@ -68,6 +68,8 @@ class Saver(private val context: Context) {
         }
         fun abort() { runCatching { file.close() }; runCatching { if (media) cr.delete(uri, null, null) else DocumentsContract.deleteDocument(cr, uri) } }
     }
+
+    fun nameOf(u: Uri): String? = runCatching { cr.query(u, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull()
 
     fun film(shot: Shot, s: Settings, turn: Int = 2): Film {
         val p = open(shot, s)

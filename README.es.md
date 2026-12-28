@@ -66,6 +66,12 @@ El reconocimiento funciona dentro del móvil. No se sube ninguna foto.
 
 Los LUTs son de sus [autores](luts/README.md), que los comparten con licencias abiertas.
 
+## Dos fotos en una
+
+- **Doble exposición**, aunque la cámara no la tenga. Ocho estilos: silueta, clásica, suma, luces, sombras, dos tintas, eco y reflejo.
+- **El sujeto se recorta en el propio móvil**, para que la segunda foto lo llene.
+- **Con una sola foto**, la app busca pareja entre las del móvil y enseña cómo queda cada una.
+
 ## Saber qué falta por copiar
 
 - **Calendario:** el color de cada día indica si sus fotos están en el móvil. Con un toque se copia lo que falta.
@@ -119,6 +125,6 @@ Las [notas técnicas](docs/tecnica.md) explican los protocolos, las manías de e
 
 Hecha por [Sami González Kamel](https://samilososami.com) con Claude.
 
-Tipografía Archivo, de Omnibus-Type (OFL 1.1); zxing-cpp y ZXing (Apache 2.0); SigLIP 2, de Google (Apache 2.0, modificado); ONNX Runtime, de Microsoft (MIT), y Media3, de Google (Apache 2.0). LUTs de [sus autores](luts/README.md). Los textos completos están en [`licenses/`](licenses), y las fuentes y los datos de prueba, en las [notas técnicas](docs/tecnica.md). Fotos de ejemplo de Unsplash.
+Tipografía Archivo, de Omnibus-Type (OFL 1.1); zxing-cpp y ZXing (Apache 2.0); SigLIP 2, de Google (Apache 2.0, modificado); U²-Net, de Xuebin Qin y otros (Apache 2.0); ONNX Runtime, de Microsoft (MIT), y Media3, de Google (Apache 2.0). LUTs de [sus autores](luts/README.md). Los textos completos están en [`licenses/`](licenses), y las fuentes y los datos de prueba, en las [notas técnicas](docs/tecnica.md). Fotos de ejemplo de Unsplash.
 
 Proyecto independiente, sin relación con Sony. Sony y Alpha son marcas de Sony Group Corporation.

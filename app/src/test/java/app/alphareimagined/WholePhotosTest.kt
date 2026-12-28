@@ -28,15 +28,15 @@ import org.robolectric.annotation.GraphicsMode
 
 /** La galería del móvil, lo justo para guardar, publicar, renombrar y borrar. */
 class GalleryProvider : ContentProvider() {
-    companion object { val rows = LinkedHashMap<Long, ContentValues>(); /** Las que no se dejan borrar. */ val stuck = HashSet<Long>(); lateinit var dir: File; fun file(id: Long) = File(dir, "$id"); fun live() = rows.filterValues { it.getAsInteger("is_pending") != 1 } }
+    companion object { val rows = LinkedHashMap<Long, ContentValues>(); /** Las que no se dejan borrar. */ val stuck = HashSet<Long>(); lateinit var dir: File; /** Cuántas veces se ha abierto algo. */ @Volatile var opened = 0; fun file(id: Long) = File(dir, "$id"); fun live() = rows.filterValues { it.getAsInteger("is_pending") != 1 } }
     private fun id(u: Uri) = ContentUris.parseId(u)
     override fun onCreate() = true
     override fun insert(uri: Uri, v: ContentValues?): Uri { val id = rows.size + 1L + (rows.keys.maxOrNull() ?: 0); rows[id] = ContentValues(v); file(id).createNewFile(); return ContentUris.withAppendedId(uri, id) }
     override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<String>?): Int { rows[id(uri)]?.putAll(v) ?: return 0; return 1 }
     override fun delete(uri: Uri, s: String?, a: Array<String>?): Int { if (id(uri) in stuck) throw SecurityException("no"); file(id(uri)).delete(); return if (rows.remove(id(uri)) != null) 1 else 0 }
-    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor = ParcelFileDescriptor.open(file(id(uri)), ParcelFileDescriptor.parseMode(mode))
+    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor = run { opened++; ParcelFileDescriptor.open(file(id(uri)), ParcelFileDescriptor.parseMode(mode)) }
     override fun getType(uri: Uri) = "image/jpeg"
-    override fun query(uri: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?) = MatrixCursor(p).also { c -> for ((id, v) in rows) if (s == null || !s.contains("IN (") || "$id" in s.substringAfter("IN (").substringBefore(")").split(",")) c.addRow(p!!.map { if (it == "_id") id else if (it == "_size") file(id).length() else v[it] }) }
+    override fun query(uri: Uri, p: Array<String>?, s: String?, a: Array<String>?, o: String?) = MatrixCursor(p).also { c -> for ((id, v) in rows) if (uri.lastPathSegment?.toLongOrNull()?.let { it == id } ?: true) if (s == null || !s.contains("IN (") || "$id" in s.substringAfter("IN (").substringBefore(")").split(",")) c.addRow(p!!.map { if (it == "_id") id else if (it == "_size") file(id).length() else v[it] }) }
 }
 
 /**

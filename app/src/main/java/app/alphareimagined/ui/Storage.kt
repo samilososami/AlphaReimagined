@@ -70,7 +70,7 @@ fun StorageScreen(hub: Hub, back: () -> Unit, open: (Screen) -> Unit) {
     val app = hub.app
     val sizes by produceState<LongArray?>(null, round, here, mine, aside, say) {
         value = withContext(Dispatchers.IO) {
-            val eye = runCatching { app.assets.openFd("vision/eye.onnx").use { it.length } }.getOrDefault(0L)
+            val eye = listOf("vision/eye.onnx", "vision/cut.onnx").sumOf { m -> runCatching { app.assets.openFd(m).use { it.length } }.getOrDefault(0L) }
             // Lo que cuenta el propio Android; si no contesta, lo que se vea desde dentro.
             val s = runCatching { app.getSystemService(StorageStatsManager::class.java).queryStatsForPackage(StorageManager.UUID_DEFAULT, app.packageName, Process.myUserHandle()) }.getOrNull()
             val body = s?.appBytes ?: java.io.File(app.applicationInfo.sourceDir).length()

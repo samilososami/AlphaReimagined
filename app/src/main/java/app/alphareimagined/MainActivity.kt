@@ -62,7 +62,7 @@ class MainActivity : ComponentActivity() {
             val copying by hub.transfers.active.collectAsStateWithLifecycle()
             val dark = isDark(s.theme)
             val room = router.top in DARKROOM
-            val over = router.top is Screen.Viewer || router.top == Screen.Scan || router.top == Screen.Lab || room
+            val over = router.top is Screen.Viewer || router.top == Screen.Scan || router.top == Screen.Lab || router.top == Screen.Edit || router.top == Screen.Twice || room
             // La imagen de la cámara es apaisada: ahí el móvil se puede girar. En el resto, no.
             LaunchedEffect(room) { requestedOrientation = if (room) ActivityInfo.SCREEN_ORIENTATION_FULL_USER else ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT }
             LaunchedEffect(dark, over) {

@@ -179,6 +179,25 @@ Se elige un vídeo de la galería, se le prueban LUTs y se exporta. No hace falt
   Conserva la fecha y el lugar del original.
 - **Lo que no puede.** El 4:2:2 de 10 bits depende del móvil: si no trae quien lo lea, la app lo dice al abrirlo.
 
+## Doble exposición
+
+Dos fotos del móvil en una, sin cámara. La mezcla es Kotlin puro (`core/Twice.kt`), por franjas y en varios hilos (`data/Darkroom.kt`): la
+vista previa y la foto entera pasan por las mismas cuentas, así que lo que se ve es lo que se guarda.
+
+- **Los estilos.** Clásica, suma, luces y sombras son los cuatro modos de las cámaras que traen exposición múltiple, y se calculan en luz
+  lineal, como en el sensor. Silueta, dos tintas, eco y reflejo son del laboratorio.
+- **El recorte** (`data/Scissors.kt`). [U²-Net](https://github.com/xuebinqin/U-2-Net) en su versión pequeña, de 4,6 MB. Da una máscara de
+  320 puntos, y un filtro guiado la ciñe a los bordes de la foto. Los recortes buenos dudan en menos de la mitad de lo que ocupan y los malos en
+  casi todo: con eso se decide si es de fiar. Si no lo es, como en un primerísimo plano, la silueta se hace por la luz.
+- **Las propuestas** (`core/Pairing.kt`) son reglas: si hay un sujeto recortable, dónde hay blancos que dejen pasar a la otra foto y dónde negros en los
+  que se vean sus luces.
+- **Buscar pareja.** Usa lo que ya se sabe de reconocer y de ordenar las fotos. A un sujeto le busca un sitio, y a un sitio, un sujeto.
+
+## Ordenar las fotos del móvil
+
+Lo que se mira de cada archivo (datos, huella, nitidez y resumen del contenido) se guarda, y mientras no cambie no se vuelve a abrir. También se
+apunta con qué fotos de cada serie se decidió quedarse: esa serie solo vuelve a salir si entra una nueva.
+
 ## Conexión
 
 El icono de arriba a la derecha dice si la cámara está conectada y por dónde. Al tocarlo se abre su ficha, con
@@ -198,7 +217,7 @@ la cámara se acerca con el zoom y busca sola la exposición: una pantalla quema
 - `core/Inspector.kt` examen de cada archivo mientras pasa. `core/Aim.kt` luz y zoom del escáner.
 - `core/Glance.kt` temas, series, parecidas y nitidez. `core/Lexicon.kt` la búsqueda con palabras. `data/Eye.kt` el modelo. `Curator.kt` quien va mirando.
 - `core/Tone.kt` curvas y revelado, `core/Cube.kt` LUTs, `core/Rushes.kt` con qué curva se grabó, `core/Taste.kt` el criterio para sugerir. `film/` abrir,
-  ver y exportar vídeo. `Lab.kt` la mesa de color y `data/Looks.kt` los paquetes.
+  ver y exportar vídeo. `Lab.kt` la mesa de color y `data/Looks.kt` los paquetes. `Twofold.kt` la doble exposición.
 - `core/Words*.kt` todos los textos, en inglés y en español. Tono neutro, nunca en primera persona.
 - `cpp/usbfs.c` lecturas USB con su código de error, lecturas largas y vídeo isócrono, desbloqueo de extremos y reinicio del
   puerto: la API de Java no llega.
@@ -265,4 +284,4 @@ Los volcados de `sony/` vienen de alpha2go (Apache 2.0) y sony-alpha-webcam (MIT
 ## Modelo de visión
 
 SigLIP 2, de Google, con licencia Apache 2.0, modificado: solo la parte visual y a 4 bits. ONNX Runtime, de Microsoft, con
-licencia MIT. Las licencias completas están en `licenses/`. Las de los LUTs, dentro de cada paquete.
+licencia MIT. U²-Net, de Xuebin Qin y otros, con licencia Apache 2.0, sin cambios. Las licencias completas están en `licenses/`. Las de los LUTs, dentro de cada paquete.

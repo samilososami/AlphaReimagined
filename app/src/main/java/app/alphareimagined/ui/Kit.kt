@@ -32,6 +32,13 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -103,6 +110,27 @@ fun Modifier.press(onClick: () -> Unit, enabled: Boolean = true, role: Role = Ro
     val down by src.collectIsPressedAsState()
     val s by animateFloatAsState(if (down) depth else 1f, spring(dampingRatio = .6f, stiffness = 900f), label = "press")
     return this.graphicsLayer { scaleX = s; scaleY = s }.clickable(src, ripple(), enabled, role = role, onClick = onClick)
+}
+
+/**
+ * Lo elegido, entre las esquinas del recuadro de enfoque: se cierran sobre la imagen como cuando la cámara fija el foco. [head], [foot] y
+ * [side] es lo que hay alrededor de la imagen.
+ */
+@Composable
+internal fun Modifier.focused(on: Boolean, head: Dp, foot: Dp, side: Dp, ink: Color = tones.accent): Modifier {
+    val lock by animateFloatAsState(if (on) 1f else 0f, if (on) spring(dampingRatio = .55f, stiffness = 420f) else tween(140), label = "focus")
+    return drawWithContent {
+        drawContent()
+        if (lock > .01f) {
+            val gap = (-5f + 12f * lock).dp.toPx(); val arm = 15.dp.toPx(); val l = side.toPx() + gap; val r = size.width - side.toPx() - gap; val t = head.toPx() + gap; val b = size.height - foot.toPx() - gap
+            val p = Path().apply {
+                moveTo(l, t + arm); lineTo(l, t); lineTo(l + arm, t); moveTo(r - arm, t); lineTo(r, t); lineTo(r, t + arm)
+                moveTo(r, b - arm); lineTo(r, b); lineTo(r - arm, b); moveTo(l + arm, b); lineTo(l, b); lineTo(l, b - arm)
+            }
+            // Un filo oscuro por debajo: se tiene que ver también sobre un cielo blanco.
+            for ((c, w) in listOf(Color.Black.copy(alpha = .45f) to 5.dp, ink to 3.dp)) drawPath(p, c, lock.coerceIn(0f, 1f), Stroke(w.toPx(), cap = StrokeCap.Square, join = StrokeJoin.Miter))
+        }
+    }
 }
 
 @Composable

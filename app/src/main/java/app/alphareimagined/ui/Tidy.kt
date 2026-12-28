@@ -45,6 +45,12 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import app.alphareimagined.core.dayTitle
+import app.alphareimagined.data.Ledger
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -137,7 +143,7 @@ fun TidyView(state: Tidying?, prints: Prints, back: () -> Unit, openAside: () ->
         TopBar(say.tidy, back)
         when (state) {
             null -> {}
-            is Tidying.Found -> if (state.plan.empty) Verdict(say.tidyNone, listOf(say.tidyNoneNote(state.plan.seen)), null, back) else Review(state.plan, state.ratio, prints, go)
+            is Tidying.Found -> if (state.plan.empty) Verdict(say.tidyNone, listOfNotNull(say.tidyNoneNote(state.plan.seen), state.past.firstOrNull()?.let { say.tidyFresh(state.fresh, dateOf(it.at)) }), null, back, state.past) else Review(state, prints, go)
             is Tidying.Looking -> Busy(when (state.step) { Tidying.Step.READ -> say.tidyReading; Tidying.Step.MATCH -> say.tidyMatching; Tidying.Step.SEE -> say.tidySeeing; Tidying.Step.COMPARE -> say.tidyComparing }, say.tidyLookingNote) { ReadingBar(Count(state.done, state.total), Modifier.padding(horizontal = 24.dp)) }
             is Tidying.Working -> Busy(say.tidying, say.tidyingNote) { Barrel(state.done / state.total.coerceAtLeast(1).toFloat()) }
             is Tidying.Done -> Verdict(
@@ -148,32 +154,48 @@ fun TidyView(state: Tidying?, prints: Prints, back: () -> Unit, openAside: () ->
     }
 }
 
+/** Tarda un instante en asomar: cuando ya está todo mirado, se pasa directamente al resultado. */
 @Composable
-private fun Busy(title: String, note: String, content: @Composable () -> Unit) = Column(Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = 60.dp), Arrangement.Center) {
-    T(title, Type.title, modifier = Modifier.padding(horizontal = 24.dp))
-    T(note, Type.body, tones.soft, Modifier.padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 26.dp))
-    content()
+private fun Busy(title: String, note: String, content: @Composable () -> Unit) {
+    var late by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(350); late = true }
+    val shown by animateFloatAsState(if (late) 1f else 0f, tween(200), label = "busy")
+    Column(Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = 60.dp).graphicsLayer { alpha = shown }, Arrangement.Center) {
+        T(title, Type.title, modifier = Modifier.padding(horizontal = 24.dp))
+        T(note, Type.body, tones.soft, Modifier.padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 26.dp))
+        content()
+    }
 }
 
 @Composable
-private fun Verdict(title: String, notes: List<String>, open: (() -> Unit)?, back: () -> Unit) = Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 14.dp), Arrangement.Bottom) {
+private fun Verdict(title: String, notes: List<String>, open: (() -> Unit)?, back: () -> Unit, past: List<Ledger.Tidied> = emptyList()) = Column(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 14.dp), Arrangement.Bottom) {
     T(title, Type.huge.copy(fontSize = 44.sp, lineHeight = 46.sp), modifier = Modifier.padding(horizontal = 8.dp))
     Column(Modifier.padding(horizontal = 8.dp).padding(top = 12.dp, bottom = 26.dp), Arrangement.spacedBy(4.dp)) { for (n in notes) T(n, Type.body, tones.soft) }
+    if (past.isNotEmpty()) Past(past)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (open != null) Quiet(say.aside, open, Modifier.weight(1f))
         Primary(say.done, back, Modifier.weight(1f))
     }
 }
 
-/** Lo encontrado, como una hoja de contactos: cada serie en su tira, y con un aro a lápiz las que se quedan. */
+private fun dateOf(at: Long) = dayTitle(java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate()).replaceFirstChar { if (say === app.alphareimagined.core.Spanish) it.lowercaseChar() else it }
+
+/** El registro: cuándo se ordenó y qué salió de ahí. */
 @Composable
-private fun Review(plan: Plan, ratio: Float, prints: Prints, go: (Chores) -> Unit) {
-    val t = tones
+private fun Past(l: List<Ledger.Tidied>) = Column(Modifier.padding(bottom = 16.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(tones.surface).padding(horizontal = 18.dp, vertical = 14.dp), Arrangement.spacedBy(10.dp)) {
+    T(say.tidyPast, Type.small, tones.soft)
+    for (p in l.take(4)) Column { T(momentTitle(p.at), Type.label, lines = 1); T(say.tidyPastNote(sizeText(p.freed), p.aside, p.dropped), Type.small, tones.soft) }
+}
+
+/** Lo encontrado, en resumen: cuánto se gana y con qué. Las series se miran aparte, y solo si se quiere. */
+@Composable
+private fun Review(found: Tidying.Found, prints: Prints, go: (Chores) -> Unit) {
+    val t = tones; val plan = found.plan; val ratio = found.ratio
     var twins by remember(plan) { mutableStateOf(true) }
     var keep by remember(plan) { mutableStateOf(plan.strips.flatMapTo(HashSet()) { it.keep } as Set<String>) }
     var small by remember { mutableStateOf(true) }
     var raws by remember { mutableStateOf(true) }
-    var near by remember { mutableStateOf<Pair<Strip, Int>?>(null) }
+    var culling by remember { mutableStateOf(false) }
     val away = remember(plan, keep) { plan.strips.flatMap { s -> s.frames.filter { it.id !in keep } } }
     val spare = remember(plan) { plan.twins.sumOf { w -> w.spare.sumOf { it.shot.size } } }
     // Los RAW de las que se apartan con su JPG. Uno suelto siempre se guarda.
@@ -182,47 +204,83 @@ private fun Review(plan: Plan, ratio: Float, prints: Prints, go: (Chores) -> Uni
     val moved = remember(away) { away.sumOf { it.size } }
     val zip = ((if (small) jpg * ratio.toDouble() else jpg.toDouble()) + (moved - jpg - if (raws) 0 else dead) * RAW).toLong()
     val free = (if (twins) spare else 0) + moved - zip
-    Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 130.dp)) {
-            item {
-                Column(Modifier.padding(horizontal = 22.dp).padding(top = 10.dp, bottom = 20.dp)) {
-                    T(sizeText(free), Type.huge, lines = 1)
-                    T(say.tidyFrees, Type.head, t.soft, Modifier.padding(top = 2.dp))
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Column(Modifier.padding(horizontal = 22.dp).padding(top = 10.dp, bottom = 20.dp)) {
+                T(sizeText(free), Type.huge, lines = 1)
+                T(say.tidyFrees, Type.head, t.soft, Modifier.padding(top = 2.dp))
+                found.past.firstOrNull()?.let { T(say.tidyFresh(found.fresh, dateOf(it.at)), Type.small, t.soft, Modifier.padding(top = 8.dp)) }
+            }
+            if (plan.strips.isNotEmpty()) Panel {
+                Row(Modifier.fillMaxWidth().press({ culling = true }, depth = .985f).padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Pile(plan.strips, prints)
+                    Column(Modifier.weight(1f).padding(horizontal = 16.dp)) { T(say.tidySeries(plan.strips.size), Type.label); T(say.tidySplit(plan.strips.sumOf { s -> s.frames.count { it.id in keep } }, away.size), Type.small, t.soft, Modifier.padding(top = 1.dp)) }
+                    Icon(Icons.Next, null, Modifier.size(20.dp), tint = t.soft)
                 }
             }
-            if (plan.twins.isNotEmpty()) item {
-                Panel { SwitchRow(say.tidyTwins(plan.twins.sumOf { it.spare.size }), say.tidyTwinsNote + " " + sizeText(spare) + ".", twins, Icons.Pair) { twins = it } }
-            }
-            if (plan.strips.isNotEmpty()) item {
-                Panel {
-                    Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) { Lead(Icons.Zip); T(say.tidyRest, Type.label) }
-                        Box(Modifier.padding(top = 12.dp).clip(RoundedCornerShape(18.dp)).background(t.bg)) { Segments(listOf(Triple(true, say.packSmall, null), Triple(false, say.packWhole, null)), small, { small = it }) }
-                        T(if (small) say.packSmallNote(((1 - ratio) * 100).toInt().coerceIn(1, 99)) else say.packWholeNote, Type.small, t.soft, Modifier.padding(top = 12.dp))
-                    }
-                    if (dead > 0) SwitchRow(say.packRaw, if (raws) say.packRawKept(sizeText(dead)) else say.packRawLost(sizeText(dead)), raws, Icons.Image) { raws = it }
+            if (plan.twins.isNotEmpty()) Panel { SwitchRow(say.tidyTwins(plan.twins.sumOf { it.spare.size }), say.tidyTwinsNote + " " + sizeText(spare) + ".", twins, Icons.Pair) { twins = it } }
+            if (away.isNotEmpty()) Panel {
+                Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) { Lead(Icons.Zip); T(say.tidyRest, Type.label) }
+                    Box(Modifier.padding(top = 12.dp).clip(RoundedCornerShape(18.dp)).background(t.bg)) { Segments(listOf(Triple(true, say.packSmall, null), Triple(false, say.packWhole, null)), small, { small = it }) }
+                    T(if (small) say.packSmallNote(((1 - ratio) * 100).toInt().coerceIn(1, 99)) else say.packWholeNote, Type.small, t.soft, Modifier.padding(top = 12.dp))
                 }
+                if (dead > 0) SwitchRow(say.packRaw, if (raws) say.packRawKept(sizeText(dead)) else say.packRawLost(sizeText(dead)), raws, Icons.Image) { raws = it }
             }
-            if (plan.strips.isNotEmpty()) item {
-                Column(Modifier.padding(horizontal = 22.dp).padding(top = 22.dp, bottom = 4.dp)) { T(say.tidySeries(plan.strips.size), Type.head); T(say.tidySeriesNote, Type.small, t.soft, Modifier.padding(top = 4.dp)) }
-            }
-            items(plan.strips, { it.frames.first().id }) { s ->
-                Film(s, keep, prints, { c -> keep = if (c.id in keep) keep - c.id else keep + c.id }) { i -> near = s to i }
-            }
-            item { T(say.tidyUntouched, Type.small, t.soft, Modifier.padding(horizontal = 22.dp).padding(top = 20.dp)) }
+            T(say.tidyUntouched, Type.small, t.soft, Modifier.padding(horizontal = 22.dp).padding(top = 10.dp, bottom = 20.dp))
         }
-        Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(t.surface).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.navigationBarsPadding().padding(12.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(t.surface).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 T(say.freeSize(sizeText(free)), Type.label, lines = 1)
                 T(if (zip > 0) say.zipWill(sizeText(zip)) else say.nothingToZip, Type.small, t.soft, lines = 1)
             }
-            Primary(say.tidyGo, { go(Chores(if (twins) plan.twins else emptyList(), away, small, raws)) }, enabled = away.isNotEmpty() || (twins && plan.twins.isNotEmpty()))
+            Primary(say.tidyGo, { go(Chores(if (twins) plan.twins else emptyList(), away, small, raws, plan.strips.map { s -> s.frames.mapNotNullTo(HashSet()) { c -> c.id.takeIf { it in keep } } })) }, enabled = away.isNotEmpty() || (twins && plan.twins.isNotEmpty()))
         }
     }
-    near?.let { (s, i) ->
-        Loupe(s.frames.map { it.cover }, i, prints, { near = null }) { n ->
-            val c = s.frames[n]; val on = c.id in keep
-            Quiet(if (on) say.stays else say.toZip, { keep = if (on) keep - c.id else keep + c.id }, Modifier.fillMaxWidth(), if (on) Icons.Check else Icons.Zip)
+    if (culling) Dialog({ culling = false }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) { AlphaTheme(true) { Culling(plan.strips, keep, prints, { culling = false }) { keep = it } } }
+}
+
+/** Tres de las que se quedan, en un montón. */
+@Composable
+private fun Pile(l: List<Strip>, prints: Prints) {
+    val t = tones; val some = remember(l) { l.take(3).map { s -> s.keep.firstOrNull() ?: s.frames.first().id } }
+    Box(Modifier.size(width = (46 + 13 * (some.size - 1)).dp, height = 46.dp)) {
+        for (i in some.indices.reversed()) Box(Modifier.offset(x = (13 * i).dp).padding(vertical = (3 * i).dp).size(46.dp, (46 - 6 * i).dp).clip(RoundedCornerShape(10.dp)).background(t.surface).padding(end = 2.dp).clip(RoundedCornerShape(10.dp)).background(Color.Black)) { Print(some[i], prints, Modifier.graphicsLayer { alpha = 1f - .28f * i }, ContentScale.Crop) }
+    }
+}
+
+/** Las series, de una en una: la foto en grande, sus hermanas debajo y quién se queda. */
+@Composable
+fun Culling(l: List<Strip>, keep: Set<String>, prints: Prints, close: () -> Unit, set: (Set<String>) -> Unit) {
+    val t = tones; val pager = rememberPagerState { l.size }; val scope = rememberCoroutineScope(); val tick = rememberTick()
+    Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding()) {
+        val s = l[pager.currentPage]; val all = s.frames.all { it.id in keep }
+        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp, top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconBtn(Icons.Close, say.close, close)
+            Column(Modifier.weight(1f).padding(horizontal = 6.dp)) { T(say.of(pager.currentPage + 1, l.size), Type.label, lines = 1); T(momentTitle(s.at), Type.small, t.soft, lines = 1) }
+            Chip(if (all) say.keepBest else say.keepAll, false, { tick(!all); set(if (all) keep - s.frames.map { it.id }.toSet() + s.keep else keep + s.frames.map { it.id }) })
+        }
+        HorizontalPager(pager, Modifier.weight(1f), key = { l[it].frames.first().id }, pageSpacing = 18.dp) { p ->
+            val own = l[p]; var i by remember(own) { mutableIntStateOf(own.frames.indexOfFirst { it.id in keep }.coerceAtLeast(0)) }
+            val c = own.frames[i]; val on = c.id in keep
+            fun turn() { tick(!on); set(if (on) keep - c.id else keep + c.id) }
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
+                    val small by produceState<Bitmap?>(null, c.id) { value = prints.small(c.id) }
+                    val large by produceState<Bitmap?>(null, c.id, p == pager.settledPage) { value = null; if (p == pager.settledPage) value = prints.large(c.cover) }
+                    (large ?: small)?.let { Image(remember(it) { it.asImageBitmap() }, c.cover.shot.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+                }
+                T(say.tidyStay(own.frames.count { it.id in keep }, own.frames.size), Type.small, t.soft, Modifier.padding(horizontal = 18.dp).padding(top = 10.dp, bottom = 6.dp), lines = 1)
+                LazyRow(Modifier.fillMaxWidth().background(Base)) {
+                    item { Edge() }
+                    itemsIndexed(own.frames, { _, x -> x.id }) { k, x -> Shown(x, k, x.id in keep, k == i, prints) { if (k == i) turn() else i = k } }
+                    item { Edge() }
+                }
+                Row(Modifier.padding(12.dp), Arrangement.spacedBy(8.dp)) {
+                    Quiet(if (on) say.stays else say.toZip, ::turn, Modifier.weight(1f), if (on) Icons.Check else Icons.Zip)
+                    Primary(if (p == l.lastIndex) say.done else say.nextSeries, { if (p == l.lastIndex) close() else scope.launch { pager.animateScrollToPage(p + 1) } }, Modifier.weight(1f))
+                }
+            }
         }
     }
 }
@@ -236,7 +294,7 @@ private val Hole = Color(0xFF3A332D)
 /** Lo que queda de un RAW de Sony tras el .zip. */
 private const val RAW = .97
 /** Lo que mide una foto en la tira. */
-private val WIDE = 150.dp
+private val WIDE = 128.dp
 
 /** El acceso, en los álbumes: un trozo de la misma película. Debajo, lo que ya se apartó. */
 @Composable
@@ -254,75 +312,29 @@ fun TidyStrip(aside: Int, size: Long, tidy: () -> Unit, open: () -> Unit) = Colu
     }
 }
 
-/** Una serie en una tira de película. Los agujeros se pintan con cada foto para que la tira se deslice entera. */
-@Composable
-private fun Film(s: Strip, keep: Set<String>, prints: Prints, toggle: (Cell) -> Unit, magnify: (Int) -> Unit) {
-    val t = tones
-    val tick = rememberTick()
-    Column(Modifier.padding(top = 16.dp)) {
-        Row(Modifier.padding(start = 22.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { T(momentTitle(s.at), Type.label, lines = 1); T(say.tidyStay(s.frames.count { it.id in keep }, s.frames.size), Type.small, t.soft) }
-            IconBtn(Icons.Similar, say.magnify, { magnify(s.frames.indexOfFirst { it.id in keep }.coerceAtLeast(0)) }, tint = t.soft)
-        }
-        Box(Modifier.padding(top = 4.dp).fillMaxWidth().background(Base)) {
-            LazyRow {
-                // Un agujero de margen a cada lado: la película sigue hasta el borde.
-                item { Edge() }
-                itemsIndexed(s.frames, { _, c -> c.id }) { i, c -> Shown(c, i, c.id in keep, prints, { tick(c.id !in keep); toggle(c) }) { magnify(i) } }
-                item { Edge() }
-            }
-        }
-    }
-}
-
 @Composable
 private fun Edge() = Spacer(Modifier.width(WIDE / 11).height(26.dp + (WIDE - 8.dp) / 1.5f + 18.dp).drawBehind { rails(1) })
 
 private fun DrawScope.rails(n: Int) { holes(15.dp.toPx(), n); holes(size.height - 13.dp.toPx(), n) }
 
-@OptIn(ExperimentalFoundationApi::class)
+/** Un fotograma de la tira. Los agujeros se pintan con cada uno para que la película se deslice entera. */
 @Composable
-private fun Shown(c: Cell, i: Int, on: Boolean, prints: Prints, tap: () -> Unit, hold: () -> Unit) {
-    val t = tones
-    val lit by animateFloatAsState(if (on) 1f else .38f, tween(240), label = "lit")
-    // El aro se dibuja de un trazo, como a mano sobre los contactos.
-    val ring by animateFloatAsState(if (on) 1f else 0f, tween(if (on) 420 else 160), label = "ring")
-    Column(
-        Modifier.width(WIDE).combinedClickable(onLongClickLabel = say.magnify, onLongClick = hold, onClick = tap).semantics(mergeDescendants = true) { selected = on; contentDescription = c.cover.shot.name + ", " + if (on) say.stays else say.toZip }
-            .drawBehind { rails(11) }
-            .drawWithContent { drawContent(); if (ring > 0f) wax(t.accent, ring, i) },
-    ) {
+private fun Shown(c: Cell, i: Int, on: Boolean, now: Boolean, prints: Prints, tap: () -> Unit) {
+    val lit by animateFloatAsState(if (on) 1f else .42f, tween(240), label = "lit")
+    Column(Modifier.width(WIDE).focused(on, 26.dp, 18.dp, 4.dp).clickable(onClick = tap).semantics(mergeDescendants = true) { selected = on; contentDescription = c.cover.shot.name + ", " + if (on) say.stays else say.toZip }.drawBehind { rails(11) }) {
         Row(Modifier.fillMaxWidth().height(26.dp).padding(start = 8.dp, top = 1.dp, end = 8.dp)) {
-            val edge = Type.num.copy(fontSize = 9.5.sp, lineHeight = 12.sp)
-            T("${i + 1}", edge, Color(0xFFFF8A55)); Spacer(Modifier.weight(1f)); T(c.cover.shot.name.substringBeforeLast('.') + if (c.files.size > 1) " +RAW" else "", edge, Color(0xFFFF8A55).copy(alpha = .75f), lines = 1)
+            val edge = Type.num.copy(fontSize = 9.5.sp, lineHeight = 12.sp); val ink = if (now) Color.White else Color(0xFFFF8A55)
+            T("${i + 1}", edge, ink); Spacer(Modifier.weight(1f)); T(c.cover.shot.name.substringBeforeLast('.') + if (c.files.size > 1) " +RAW" else "", edge, ink.copy(alpha = if (now) 1f else .75f), lines = 1)
         }
         Box(Modifier.padding(horizontal = 4.dp).fillMaxWidth().aspectRatio(1.5f).clip(RoundedCornerShape(3.dp)).background(Color.Black)) {
             Print(c.id, prints, Modifier.graphicsLayer { alpha = lit }, ContentScale.Fit)
-            if (c.starred) Icon(Icons.Heart, null, Modifier.align(Alignment.BottomEnd).padding(6.dp).size(16.dp), tint = Color.White)
+            if (c.starred) Icon(Icons.Heart, null, Modifier.align(Alignment.BottomCenter).padding(5.dp).size(15.dp), tint = Color.White)
         }
         Spacer(Modifier.height(18.dp))
     }
 }
 
 internal fun DrawScope.holes(y: Float, n: Int) { val step = size.width / n; val w = step * .56f; for (k in 0 until n) drawRoundRect(Hole, Offset(step * k + (step - w) / 2, y), Size(w, 6.dp.toPx()), CornerRadius(1.6.dp.toPx())) }
-
-/** Un óvalo que no cierra donde empezó y se pasa un poco de la foto, distinto en cada una. */
-internal fun DrawScope.wax(ink: Color, part: Float, seed: Int, head: Float = 26f, foot: Float = 18f) {
-    val top = head.dp.toPx(); val h = size.height - top - foot.dp.toPx()
-    val cx = size.width / 2; val cy = top + h / 2; val rx = size.width * .47f; val ry = h * .52f
-    val p = Path(); val n = 72; val from = -2.2 - seed % 3 * .25
-    for (k in 0..n) {
-        val a = from + k / n.toDouble() * (2 * PI + .42)
-        // Entre óvalo y rectángulo, con el pulso de una mano.
-        val c = cos(a); val s = sin(a); val sq = Math.pow(Math.pow(Math.abs(c), 3.2) + Math.pow(Math.abs(s), 3.2), -1 / 3.2)
-        val w = 1 + .022 * sin(a * 3 + seed) + .014 * sin(a * 5.3 + seed * 2) - .05 * (k / n.toDouble() - .5)
-        val x = (cx + rx * c * sq * w).toFloat(); val y = (cy + ry * s * sq * w).toFloat()
-        if (k == 0) p.moveTo(x, y) else p.lineTo(x, y)
-    }
-    val m = PathMeasure().apply { setPath(p, false) }; val cut = Path()
-    m.getSegment(0f, m.length * part, cut, true)
-    drawPath(cut, ink, style = Stroke(3.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-}
 
 @Composable
 private fun Print(id: String, prints: Prints, modifier: Modifier, scale: ContentScale) {

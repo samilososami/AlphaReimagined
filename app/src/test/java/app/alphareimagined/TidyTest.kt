@@ -7,6 +7,8 @@ import android.provider.MediaStore
 import androidx.test.core.app.ApplicationProvider
 import app.alphareimagined.core.*
 import app.alphareimagined.data.Attic
+import app.alphareimagined.data.Eye
+import app.alphareimagined.data.Ledger
 import java.io.File
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -154,5 +156,55 @@ class TidyTest {
         val match = steps.filter { it.step == Tidying.Step.MATCH }; assertTrue("$steps", match.isNotEmpty())
         // Enteros, solo los dos pares que coinciden por fuera: 12 MB de los 126 que hay.
         assertEquals("$match", 12, match.last().total); assertTrue(match.last().done >= 8)
+    }
+
+    /** Lo que ya se miró no se vuelve a mirar, y de lo que ya se decidió no se vuelve a preguntar. */
+    @Test fun seAcuerda() {
+        assumeTrue(session != null)
+        val files = session!!.listFiles()!!.filter { it.isFile && !it.isHidden }.sortedBy { it.name }.take(34); val hub = Hub(app)
+        for (f in files) { val b = f.readBytes(); val id = put(f.name, b); hub.ledger.remember(Shot(0, f.name, b.size.toLong(), 0, 0, Exif.parse(b.copyOf(minOf(b.size, 128 * 1024)))!!.taken!!, kindOf(0, f.name)), uri(id)) }
+        val one = files.first { it.extension == "JPG" }; put("${one.nameWithoutExtension} (1).JPG", one.readBytes())
+        val a = look(hub) as Tidying.Found; assertEquals(files.size + 1, a.fresh); assertTrue(a.past.isEmpty()); hub.tidier.close()
+
+        // La segunda vez no se abre ni un archivo, ni aunque la app haya arrancado de nuevo.
+        val again = Hub(app); settle(300) { false }; GalleryProvider.opened = 0
+        val b = look(again) as Tidying.Found
+        assertEquals(0, GalleryProvider.opened); assertEquals(0, b.fresh); assertEquals(a.ratio, b.ratio, 0f)
+        assertEquals(a.plan.strips.map { s -> s.frames.map { it.id } }, b.plan.strips.map { s -> s.frames.map { it.id } }); assertEquals(a.plan.twins.map { it.keep.uri }, b.plan.twins.map { it.keep.uri })
+
+        // De la primera serie se dejan todas; de las demás, la mejor.
+        val whole = b.plan.strips.first(); val rest = b.plan.strips.drop(1)
+        val kept = listOf(whole.frames.map { it.id }.toSet()) + rest.map { it.keep }
+        again.tidier.go(Chores(b.plan.twins, rest.flatMap { s -> s.frames.filter { it.id !in s.keep } }, true, true, kept)); settle(100_000) { again.tidier.flow.value is Tidying.Done }
+        val done = again.tidier.flow.value as Tidying.Done; assertNull(done.error); again.tidier.close()
+        val c = look(again) as Tidying.Found; assertTrue("${c.plan.strips.map { s -> s.frames.map { it.cover.shot.name } }}", c.plan.empty)
+        assertEquals(1, c.past.size); assertEquals(done.freed, c.past[0].freed); assertEquals(done.aside, c.past[0].aside); assertEquals(1, c.past[0].dropped); again.tidier.close()
+
+        // Con una más en esa serie, sí se vuelve a preguntar por ella.
+        val last = whole.frames.last().cover.shot.name; val more = File(session, last).readBytes().let { x -> x + ByteArray(7) }; val id = put("Z$last", more)
+        again.ledger.remember(Shot(0, "Z$last", more.size.toLong(), 0, 0, whole.frames.last().cover.shot.takenAt + 1000, Kind.JPEG), uri(id))
+        val d = look(again) as Tidying.Found; assertEquals(1, d.fresh); assertEquals(1, d.plan.strips.size); assertTrue(d.plan.strips[0].frames.any { it.id == uri(id) })
+    }
+
+    /** Quien viene de la 2.0 trae la base de datos de antes: conserva lo mirado y gana sitio para lo nuevo. */
+    @Test fun vieneDeLaDos() {
+        val old = app.getDatabasePath("ledger.db").also { it.parentFile!!.mkdirs(); it.delete() }
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(old, null).use { d ->
+            d.execSQL("CREATE TABLE phone(uri TEXT PRIMARY KEY, size INTEGER, stamp INTEGER, taken INTEGER, camera INTEGER, edited INTEGER, eye INTEGER, print BLOB, crisp REAL)")
+            d.execSQL("CREATE TABLE saved(key TEXT PRIMARY KEY, loose TEXT, uri TEXT, at INTEGER)"); d.execSQL("INSERT INTO phone VALUES('content://a', 10, 20, 30, 1, 0, 1, NULL, 4.5)"); d.version = 7
+        }
+        val l = Ledger(app); val m = l.memos(1).getValue("content://a"); assertEquals(4.5f, m.crisp!!, 0f); assertNull(m.gist)
+        l.putMemos(mapOf("content://a" to m.with(gist = "g", digest = "d")), 1); l.settle(listOf(listOf("x", "y")), 5); l.note("ratio", "1"); l.note("ratio", "2"); l.tidied(Ledger.Tidied(9, 1, 2, 3, 4))
+        val n = Ledger(app); assertEquals("d", n.memos(1).getValue("content://a").digest); assertEquals(n.settled()["x"], n.settled()["y"]); assertEquals("2", n.note("ratio")); assertEquals(3, n.tidied().single().aside)
+    }
+
+    /** Salir a medias no tira lo que ya se había mirado. */
+    @Test fun seSigueDondeSeDejo() {
+        assumeTrue(session != null)
+        val files = session!!.listFiles()!!.filter { it.extension == "JPG" }.sortedBy { it.name }.take(20); val hub = Hub(app); for (f in files) put(f.name, f.readBytes())
+        hub.tidier.start(); settle(60_000) { (hub.tidier.flow.value as? Tidying.Looking)?.let { it.step == Tidying.Step.SEE && it.done >= 5 } == true }; hub.tidier.close(); settle(1500) { false }
+        val m = hub.ledger.memos(Eye.VERSION); assertEquals(20, m.size); val n = m.values.count { it.print != null }; assertTrue("$n", n in 5..19)
+        val steps = ArrayList<Tidying.Looking>(); val job = hub.scope.launch(kotlinx.coroutines.Dispatchers.Unconfined) { hub.tidier.flow.collect { (it as? Tidying.Looking)?.let(steps::add) } }
+        assertEquals(0, (look(hub) as Tidying.Found).fresh); job.cancel(); assertEquals(20 - n, steps.last { it.step == Tidying.Step.SEE }.total)
     }
 }

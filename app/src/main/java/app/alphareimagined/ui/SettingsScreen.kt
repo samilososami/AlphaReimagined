@@ -115,6 +115,7 @@ fun SettingsView(s: Settings, count: Int, back: () -> Unit, set: ((Settings) -> 
     val context = LocalContext.current
     var folders by remember { mutableStateOf(false) }
     var films by remember { mutableStateOf(false) }
+    var prints by remember { mutableStateOf(false) }
     var forgetting by remember { mutableStateOf(false) }
     var blinding by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<SavedCamera?>(null) }
@@ -124,18 +125,13 @@ fun SettingsView(s: Settings, count: Int, back: () -> Unit, set: ((Settings) -> 
             set { it.copy(folder = uri.toString()) }
         }
     }
-    val pickFilms = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        if (uri != null) {
-            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            set { it.copy(films = uri.toString()) }
-        }
-    }
     Column(Modifier.fillMaxSize().background(t.bg).statusBarsPadding()) {
         TopBar(say.settings, back)
         Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 14.dp).padding(bottom = 30.dp)) {
             Section(say.saving) {
                 Row2(say.folder, s.folderLabel, { folders = true }, Icons.Folder)
                 Row2(say.filmsFolder, s.filmsLabel, { films = true }, Icons.Film)
+                Row2(say.printsFolder, s.printsLabel, { prints = true }, Icons.Blend)
                 SwitchRow(say.dayFolders, say.dayFoldersNote, s.dayFolders, Icons.Calendar) { v -> set { it.copy(dayFolders = v) } }
                 Choice(Icons.Pair, say.pairs, null) { Segments(listOf(Triple(PairMode.BOTH, say.pairBoth, null), Triple(PairMode.JPEG, say.pairJpg, null), Triple(PairMode.RAW, say.pairRaw, null)), s.pair, { v -> set { it.copy(pair = v) } }) }
                 Compression(s.quality, sample) { v -> set { it.copy(quality = v) } }
@@ -182,13 +178,8 @@ fun SettingsView(s: Settings, count: Int, back: () -> Unit, set: ((Settings) -> 
     removing?.let { c -> Ask(Icons.Camera, say.removeCamera(c.model), say.removeCameraNote, say.remove, { removing = null }) { set { it.copy(cameras = it.cameras - c) } } }
     if (blinding) Ask(Icons.Subjects, say.forgetRecognized, say.forgetRecognizedNote, say.forgetYes, { blinding = false }, eyes.forget)
     if (forgetting) Ask(Icons.Clock, say.forgetSure, say.forgetSureNote, say.forgetYes, { forgetting = false }, forget)
-    if (films) Sheet({ films = false }) {
-        val tree = s.films.startsWith("content://")
-        T(say.filmsFolder, Type.title, modifier = Modifier.padding(horizontal = 18.dp).padding(bottom = 8.dp))
-        for ((path, note) in listOf(Settings.FILMS_FOLDER to say.filmsDefault, Settings.DEFAULT_FOLDER to say.filmsBeside))
-            Row2(path, note, { set { it.copy(films = path) }; films = false }) { if (s.films == path) Icon(Icons.Check, null, Modifier.size(22.dp), tint = t.accentInk) }
-        Row2(say.folderOther, if (tree) s.filmsLabel else say.folderOtherNote, { films = false; pickFilms.launch(null) }) { Icon(if (tree) Icons.Check else Icons.Next, null, Modifier.size(22.dp), tint = if (tree) t.accentInk else t.soft) }
-    }
+    if (films) Whither(say.filmsFolder, s.films, s.filmsLabel, Settings.FILMS_FOLDER to say.filmsDefault, { films = false }) { f -> set { it.copy(films = f) } }
+    if (prints) Whither(say.printsFolder, s.prints, s.printsLabel, Settings.PRINTS_FOLDER to say.printsDefault, { prints = false }) { f -> set { it.copy(prints = f) } }
     if (folders) ModalBottomSheet({ folders = false }, containerColor = t.surface, contentColor = t.ink, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
             T(say.whereToSave, Type.title, modifier = Modifier.padding(horizontal = 18.dp).padding(bottom = 8.dp))
@@ -201,6 +192,21 @@ fun SettingsView(s: Settings, count: Int, back: () -> Unit, set: ((Settings) -> 
     }
 }
 
+/** Dónde va lo que se exporta: su álbum, junto a las fotos de la cámara o cualquier otra carpeta. */
+@Composable
+private fun Whither(title: String, now: String, label: String, own: Pair<String, String>, close: () -> Unit, set: (String) -> Unit) {
+    val t = tones; val context = LocalContext.current; val tree = now.startsWith("content://")
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION); set(uri.toString()) }
+        close()
+    }
+    Sheet(close) {
+        T(title, Type.title, modifier = Modifier.padding(horizontal = 18.dp).padding(bottom = 8.dp))
+        for ((path, note) in listOf(own, Settings.DEFAULT_FOLDER to say.filmsBeside)) Row2(path, note, { set(path); close() }) { if (now == path) Icon(Icons.Check, null, Modifier.size(22.dp), tint = t.accentInk) }
+        Row2(say.folderOther, if (tree) label else say.folderOtherNote, { pick.launch(null) }) { Icon(if (tree) Icons.Check else Icons.Next, null, Modifier.size(22.dp), tint = if (tree) t.accentInk else t.soft) }
+    }
+}
+
 @Composable
 private fun Updates(hub: Hub) {
     val s by hub.updater.flow.collectAsStateWithLifecycle()
@@ -208,7 +214,7 @@ private fun Updates(hub: Hub) {
     val tidying by hub.tidier.flow.collectAsStateWithLifecycle()
     val lab by hub.lab.state.collectAsStateWithLifecycle()
     DisposableEffect(Unit) { hub.updater.near(true); onDispose { hub.updater.near(false) } }
-    UpdateRow(s, copying || tidying is Tidying.Working || lab.let { hub.lab.busy }, hub.updater::next, hub.updater::stop)
+    UpdateRow(s, copying || tidying is Tidying.Working || lab.let { hub.lab.busy } || hub.twofold.busy, hub.updater::next, hub.updater::stop)
 }
 
 /** La versión y, en la misma fila, todo lo que pasa al actualizarla. */

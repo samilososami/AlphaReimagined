@@ -75,7 +75,7 @@ class FilmTest {
 
     /** Al abrir un vídeo se descubre si la gráfica lo estira, y al exportar se deshace. */
     @Test fun d_abrir() {
-        val lab = (app.applicationContext as App).hub.lab; val n = "slog3_1080.mp4"
+        val lab = hub().lab; val n = "slog3_1080.mp4"
         lab.open(Uri.fromFile(File(dir, n))); val end = System.nanoTime() + 90_000_000_000
         while (lab.state.value is Bench.Opening && System.nanoTime() < end) Thread.sleep(200)
         val c = (lab.state.value as Bench.Ready).clip; assertEquals(Gamma.SLOG3_CINE, lab.gamma.value); assertTrue(lab.frames.value.isNotEmpty()); say("abierto ${c.signal}")
@@ -84,9 +84,37 @@ class FilmTest {
 
     /** El camino entero de la sugerencia, con lo justo. En un móvil son segundos; en un emulador sin aceleración, más de veinte minutos. */
     @Test fun e_sugerir() {
-        val hub = (app.applicationContext as App).hub; val (s, raw) = frames(clip("slog3_1080.mp4"), listOf(0), null); val eye = Eye.open(app)!!; val t = System.nanoTime()
+        val hub = hub(); val (s, raw) = frames(clip("slog3_1080.mp4"), listOf(0), null); val eye = Eye.open(app)!!; val t = System.nanoTime()
         val a = kotlinx.coroutines.runBlocking { Colorist(eye, app.assets.open("luts/taste.bin").use(::Taste)).think(listOf(Frame(0, W, H, raw.single().second)), Gamma.SLOG3_CINE, s.scale(Gamma.SLOG3_CINE), hub.looks.packs.map { it.looks.first() }.take(2), emptyList()) {} }
         eye.close(); say("sugiere ${a.scene} ${a.looks.map { it.name }} ${a.stops} en ${(System.nanoTime() - t) / 1_000_000} ms"); assertTrue(a.done && a.looks.isNotEmpty())
+    }
+
+    /** Como en la app: se crea en el hilo principal. */
+    private fun hub(): Hub { var h: Hub? = null; InstrumentationRegistry.getInstrumentation().runOnMainSync { h = (app.applicationContext as App).hub }; return h!! }
+    private fun wait(what: String, ms: Long = 240_000, until: () -> Boolean) { val end = System.nanoTime() + ms * 1_000_000; while (System.nanoTime() < end && !until()) Thread.sleep(200); assertTrue(what, until()) }
+
+    /**
+     * Como en la app: un vídeo pesado, copia ligera, un LUT y a exportar, con el servicio que la mantiene viva. En la 2.0 aquí se cerraba en Android 15 y
+     * posteriores, al hacer la copia y también al exportar.
+     */
+    @Test fun f_copiaLigeraEnLaApp() {
+        val i = InstrumentationRegistry.getInstrumentation(); val hub = hub(); val lab = hub.lab
+        val home = i.startActivitySync(android.content.Intent(app, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); say("Android ${android.os.Build.VERSION.SDK_INT}")
+        lab.open(Uri.fromFile(File(dir, "pesado.mp4"))); wait("${lab.state.value}") { lab.state.value !is Bench.Opening }
+        i.runOnMainSync { lab.weigh(true) }; wait("copia ${lab.state.value}") { lab.state.value !is Bench.Thinning }
+        val r = lab.state.value as Bench.Ready; assertNotEquals("sin copia", r.clip.uri, r.watch.uri); say("copia ligera ${r.watch.width}x${r.watch.height}, ${lab.lightSize / 1000} kB")
+        i.runOnMainSync { lab.wear(hub.looks.base[2]); lab.print() }; wait("exportar ${lab.state.value}") { lab.state.value !is Bench.Printing }
+        assertNull(lab.wrong.value); val p = lab.state.value as Bench.Printed; say("exportado ${p.name} ${p.size / 1000} kB"); assertEquals(2048, tracks(app.contentResolver.openInputStream(p.uri)!!.use { x -> File(dir, "sale_pesado.mp4").also { f -> f.outputStream().use(x::copyTo) } }).getValue("video").getInteger(MediaFormat.KEY_WIDTH))
+        Thread.sleep(1500); say(Trace.text().lines().filter { "service" in it.lowercase() }.joinToString(" / ").ifEmpty { "servicio sin quejas" }); i.runOnMainSync { lab.close(); home.finish() }
+    }
+
+    /** Una doble exposición entera, con el recorte de verdad. */
+    @Test fun g_dobleExposicion() {
+        val hub = hub(); val t = System.nanoTime()
+        hub.twofold.open(listOf("a.jpg", "b.jpg").map { Uri.fromFile(File(dir, it)) }); wait("${hub.twofold.state.value}", 1_500_000) { hub.twofold.state.value !is Bath.Opening }
+        assertEquals(Bath.Ready, hub.twofold.state.value); val m = hub.twofold.table.value; say("doble ${m.mix} en ${(System.nanoTime() - t) / 1_000_000} ms"); assertEquals(Blend.SILHOUETTE, m.mix.blend)
+        hub.twofold.save(); wait("${hub.twofold.wrong.value}") { hub.twofold.state.value is Bath.Saved || hub.twofold.wrong.value != null }; assertNull(hub.twofold.wrong.value)
+        val s = hub.twofold.state.value as Bath.Saved; say("guardada ${s.name} ${s.size / 1000} kB"); assertTrue(s.size > 20_000)
     }
 
     private companion object { const val W = 240; const val H = 135 }

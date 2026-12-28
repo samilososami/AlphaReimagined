@@ -214,24 +214,23 @@ private fun Clips(l: List<String>, open: (String) -> Unit) {
 }
 
 @Composable
-private fun Wipe(p: Plate) {
+internal fun Wipe(p: Plate, modifier: Modifier = Modifier.fillMaxWidth().aspectRatio((p.width / p.height.toFloat()).coerceIn(.9f, 2f)), names: Boolean = true) {
     val hub = LocalLooks.current
     val grey = remember(p) { Bitmap.createBitmap(p.feed(Gamma.SLOG3_CINE).let { f -> IntArray(p.width * p.height) { i -> (255 shl 24) or listOf(0, 1, 2).fold(0) { a, c -> a or ((f[i * 3 + c] * 255).toInt().coerceIn(0, 255) shl (16 - 8 * c)) } } }, p.width, p.height, Bitmap.Config.ARGB_8888).asImageBitmap() }
     val picks = remember(hub) { DOOR.mapNotNull { n -> hub.firstOrNull { it.id == n } } }
     var i by remember { mutableIntStateOf(0) }
     LaunchedEffect(picks) { while (picks.size > 1) { delay(2600); i = (i + 1) % picks.size } }
     val at by androidx.compose.animation.core.rememberInfiniteTransition(label = "wipe").animateFloat(.3f, .62f, androidx.compose.animation.core.infiniteRepeatable(tween(5200, easing = androidx.compose.animation.core.FastOutSlowInEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "wipe")
-    val ratio = p.width / p.height.toFloat()
-    Box(Modifier.fillMaxWidth().aspectRatio(ratio.coerceIn(.9f, 2f)).clipToBounds()) {
+    Box(modifier.clipToBounds()) {
         AnimatedContent(i, transitionSpec = { fadeIn(tween(900)) togetherWith fadeOut(tween(900)) }, label = "look") { n ->
             val look = picks.getOrNull(n); val b = remember(p, look) { p.image(look?.mini) }
             Box(Modifier.fillMaxSize()) {
                 Image(b, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                look?.let { T(it.name, Type.num, Color.White, Modifier.align(Alignment.BottomEnd).padding(14.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = .5f)).padding(horizontal = 9.dp, vertical = 5.dp)) }
+                if (names) look?.let { T(it.name, Type.num, Color.White, Modifier.align(Alignment.BottomEnd).padding(14.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = .5f)).padding(horizontal = 9.dp, vertical = 5.dp)) }
             }
         }
         Image(grey, null, Modifier.fillMaxSize().drawWithContent { clipRect(right = size.width * at) { this@drawWithContent.drawContent() }; drawLine(Color.White, Offset(size.width * at, 0f), Offset(size.width * at, size.height), 1.6.dp.toPx()) }, contentScale = ContentScale.Crop)
-        T("S-Log3", Type.num, Color.White, Modifier.align(Alignment.BottomStart).padding(14.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = .5f)).padding(horizontal = 9.dp, vertical = 5.dp))
+        if (names) T("S-Log3", Type.num, Color.White, Modifier.align(Alignment.BottomStart).padding(14.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = .5f)).padding(horizontal = 9.dp, vertical = 5.dp))
     }
 }
 
@@ -384,10 +383,10 @@ fun LabView(clip: Clip, gamma: Gamma, grade: Grade, frames: List<Frame>, racks: 
     if (asking) Sheet({ asking = false }) { Curves(gamma, clip.told, { hands.develop(it); asking = false }) { asking = false; hands.choose() } }
 }
 
-private val TRAY = 194.dp
+internal val TRAY = 194.dp
 
 @Composable
-private fun Knob(icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, value: String, on: Boolean, able: Boolean, modifier: Modifier, tap: () -> Unit) {
+internal fun Knob(icon: androidx.compose.ui.graphics.vector.ImageVector, name: String, value: String, on: Boolean, able: Boolean, modifier: Modifier, tap: () -> Unit) {
     val t = tones
     Row(modifier.clip(RoundedCornerShape(16.dp)).background(if (on) t.ink else t.surface).press(tap, able).heightIn(min = 50.dp).padding(horizontal = 14.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
         val c = if (on) t.bg else if (able) t.ink else t.soft.copy(alpha = .5f)
@@ -397,7 +396,7 @@ private fun Knob(icon: androidx.compose.ui.graphics.vector.ImageVector, name: St
 
 /** El anillo del objetivo, para la fuerza o la luz. La marca que tenía al abrirlo no se pierde. */
 @Composable
-private fun Turn(name: String, marks: List<String>, at: Int, set: (Int) -> Unit, done: () -> Unit) = Column(Modifier.fillMaxSize().padding(horizontal = 12.dp).padding(top = 14.dp)) {
+internal fun Turn(name: String, marks: List<String>, at: Int, set: (Int) -> Unit, done: () -> Unit) = Column(Modifier.fillMaxSize().padding(horizontal = 12.dp).padding(top = 14.dp)) {
     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) { T(name, Type.label, modifier = Modifier.weight(1f).padding(start = 6.dp)); IconBtn(Icons.Check, say.done, done) }
     Dial(marks, at.coerceIn(marks.indices), name, near = set, set = set)
 }
@@ -485,7 +484,7 @@ private fun Thinking(a: Advice) = Row(Modifier.fillMaxWidth().padding(horizontal
     }
 }
 
-/** La hoja de contactos: el mismo fotograma con cada LUT. El elegido lleva el aro a lápiz. */
+/** La hoja de contactos: el mismo fotograma con cada LUT. El elegido, entre las esquinas del enfoque. */
 @Composable
 private fun Contacts(l: List<Look>, plate: Plate?, worn: Look?, rack: String, tips: Advice?, hands: LabHands) {
     val t = tones
@@ -497,8 +496,7 @@ private fun Contacts(l: List<Look>, plate: Plate?, worn: Look?, rack: String, ti
         LazyRow(Modifier.fillMaxWidth().background(Base), state) {
             itemsIndexed(l, { _, k -> k.id }) { i, k ->
                 val picked = k.id == on
-                val ring by animateFloatAsState(if (picked) 1f else 0f, tween(if (picked) 420 else 160), label = "ring")
-                Contact(k, i, plate, Modifier.drawWithContent { drawContent(); if (ring > 0f) wax(t.accent, ring, i, 20f, 11f) }.clickable(role = Role.RadioButton) { tick(true); hands.wear(k) }.semantics { selected = picked })
+                Contact(k, i, plate, Modifier.focused(picked, 20.dp, 11.dp, 3.dp).clickable(role = Role.RadioButton) { tick(true); hands.wear(k) }.semantics { selected = picked })
             }
         }
         if (tips != null) T(if (tips.scene.isEmpty()) say.seenNothing else say.seen(tips.scene.map(say::scene)), Type.small, t.soft, Modifier.padding(horizontal = 18.dp).padding(top = 5.dp), lines = 1)

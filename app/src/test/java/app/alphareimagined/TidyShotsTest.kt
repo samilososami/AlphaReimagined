@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -66,20 +69,16 @@ class TidyShotsTest {
         return Plan(listOf(Twins(held("DSC04923.JPG", 11_400_000), List(17) { held("DSC04923.JPG#$it", 11_400_000) })), series, 2113)
     }
 
-    @Test fun ordenar() { speak(Tongue.SPANISH); shoot("ti_found_es") { TidyView(Tidying.Found(plan(), .21f), prints, {}, {}) {} } }
-    @Test fun ordenarSeries() { speak(Tongue.SPANISH); shoot("ti_reels_es", true, { rule.onAllNodes(hasScrollToIndexAction())[0].performScrollToNode(hasText("copias exactas.", substring = true)) }) { TidyView(Tidying.Found(plan(), .21f), prints, {}, {}) {} } }
-    @Test fun lupa() {
-        speak(Tongue.SPANISH); assumeTrue(out != null && session != null)
-        rule.setContent { AlphaTheme(false) { TidyView(Tidying.Found(plan(), .21f), prints, {}, {}) {} } }
-        rule.onNode(hasContentDescription("DSC04971.JPG", substring = true)).performTouchInput { longClick() }; rule.waitForIdle()
-        rule.onNode(isDialog()).captureRoboImage(File(out!!, "ti_loupe_es.png").path)
-        rule.onNodeWithText(say.toZip).performClick(); rule.onNodeWithText(say.stays).assertExists()
-    }
-    @Test fun ordenarOriginales() { shoot("ti_whole", act = { rule.onNodeWithText("Originals").performClick() }) { TidyView(Tidying.Found(plan(), .21f), prints, {}, {}) {} } }
+    private val past = listOf(app.alphareimagined.data.Ledger.Tidied(at - 9 * 86_400_000L, 1894, 17, 112, 1_640_000_000), app.alphareimagined.data.Ledger.Tidied(at - 31 * 86_400_000L, 1502, 0, 64, 702_000_000))
+    private fun found(p: Plan = plan(), past: List<app.alphareimagined.data.Ledger.Tidied> = emptyList(), fresh: Int = 219) = Tidying.Found(p, .21f, fresh, past)
+    @Test fun ordenar() { speak(Tongue.SPANISH); shoot("ti_found_es") { TidyView(found(past = past), prints, {}, {}) {} } }
+    @Test fun ordenarOscuro() { shoot("ti_whole", true, { rule.onNodeWithText("Originals").performClick() }) { TidyView(found(), prints, {}, {}) {} } }
+    @Test fun unaAUna() { speak(Tongue.SPANISH); val p = plan(); var keep by mutableStateOf(p.strips.flatMap { it.keep }.toSet()); shoot("ti_cull_es", true) { Culling(p.strips, keep, prints, {}) { keep = it } } }
+    @Test fun unaAUnaFavorita() { val p = plan().let { Plan(it.twins, it.strips.drop(2), it.seen) }; shoot("ti_cull", true) { Culling(p.strips, p.strips.flatMap { it.keep }.toSet(), prints, {}) {} } }
     @Test fun mirando() { speak(Tongue.SPANISH); shoot("ti_look_es") { TidyView(Tidying.Looking(Tidying.Step.SEE, 212, 640), prints, {}, {}) {} } }
     @Test fun ordenando() { speak(Tongue.SPANISH); shoot("ti_work_es", true) { TidyView(Tidying.Working(118, 214), prints, {}, {}) {} } }
     @Test fun ordenado() { speak(Tongue.SPANISH); shoot("ti_done_es") { TidyView(Tidying.Done(17, 212, 1_640_000_000, 2), prints, {}, {}) {} } }
-    @Test fun enOrden() { shoot("ti_none", true) { TidyView(Tidying.Found(Plan(emptyList(), emptyList(), 2113), .2f), prints, {}, {}) {} } }
+    @Test fun enOrden() { shoot("ti_none", true) { TidyView(found(Plan(emptyList(), emptyList(), 2113), past, 0), prints, {}, {}) {} } }
 
     private fun aside() = listOf(23..38, 44..51, 57..59).flatten().map { n -> Aside("2026-12-25/DSC049$n.JPG", Shot(0, "DSC049$n.JPG", 11_400_000, 0, 0, at + n * 1000L, Kind.JPEG), 2_300_000) }
     @Test fun apartadas() { speak(Tongue.SPANISH); shoot("as_grid_es") { AsideView(aside(), 214_000_000, prints, null, null, {}, {}, {}) {} } }
@@ -87,15 +86,19 @@ class TidyShotsTest {
     @Test fun apartadasVacio() { shoot("as_none") { AsideView(emptyList(), 0, prints, null, null, {}, {}, {}) {} } }
     @Test fun acceso() { speak(Tongue.SPANISH); shoot("ti_strip_es") { Box(Modifier.padding(14.dp)) { TidyStrip(212, 214_000_000, {}) {} } } }
 
-    /** Tocar una foto cambia si se queda, y lo que se pide es justo lo que se ve. */
+    /** En el resumen no salen las fotos; una a una se cambia cuáles se quedan, y lo que se pide es justo lo que se ha dejado. */
     @Test fun seElige() {
         assumeTrue(session != null)
-        var c: Chores? = null; val p = plan()
-        rule.setContent { AlphaTheme(false) { TidyView(Tidying.Found(p, .21f), prints, {}, {}) { c = it } } }
+        var c: Chores? = null; val p = plan(); val five = say.tidySeries(5)
+        rule.setContent { AlphaTheme(false) { TidyView(found(p), prints, {}, {}) { c = it } } }
+        rule.onNode(hasContentDescription("DSC04971.JPG", substring = true)).assertDoesNotExist()
         rule.onNodeWithText("Tidy up").performClick(); rule.waitForIdle()
-        assertEquals(17, c!!.twins.sumOf { it.spare.size }); assertEquals(p.strips.sumOf { it.frames.size } - 6, c!!.aside.size); assertTrue(c!!.small && c!!.raws)
-        rule.onAllNodes(hasScrollToIndexAction())[0].performScrollToNode(hasContentDescription("DSC04971.JPG", substring = true))
-        rule.onNode(hasContentDescription("DSC04971.JPG", substring = true)).performClick(); rule.onNodeWithText("Tidy up").performClick(); rule.waitForIdle()
-        assertEquals(p.strips.sumOf { it.frames.size } - 7, c!!.aside.size); assertTrue(c!!.aside.none { it.cover.shot.name == "DSC04971.JPG" })
+        assertEquals(17, c!!.twins.sumOf { it.spare.size }); assertEquals(p.strips.sumOf { it.frames.size } - 6, c!!.aside.size); assertTrue(c!!.small && c!!.raws); assertEquals(p.strips.map { it.keep }, c!!.kept)
+        // El primer toque la enseña; el segundo la elige.
+        rule.onNodeWithText(five).performClick(); rule.waitForIdle()
+        val one = rule.onNode(hasContentDescription("DSC04971.JPG, ", substring = true)); one.performClick(); one.performClick(); rule.onNodeWithText(say.nextSeries).performClick(); rule.waitForIdle()
+        rule.onNodeWithText(say.keepAll).performClick(); rule.onNode(hasContentDescription(say.close)).performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Tidy up").performClick(); rule.waitForIdle()
+        assertEquals(p.strips.sumOf { it.frames.size } - 6 - 1 - 2, c!!.aside.size); assertTrue(c!!.aside.none { it.cover.shot.name == "DSC04971.JPG" }); assertEquals(3, c!!.kept[1].size)
     }
 }

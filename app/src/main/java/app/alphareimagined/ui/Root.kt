@@ -47,7 +47,9 @@ sealed interface Screen {
     data object Blue : Screen
     data object Tidy : Screen
     data object Aside : Screen
+    data object Edit : Screen
     data object Lab : Screen
+    data object Twice : Screen
     data object Looks : Screen
     data object Storage : Screen
 }
@@ -121,6 +123,8 @@ fun Root(hub: Hub, r: Router, nfc: NfcState, askNotify: () -> Unit, openWifi: ()
             Screen.Transfer -> { val leave = { if (r.top == Screen.Transfer) r.back() }; TransferScreen(hub, leave, leave) { show(if (it.size == 1) it.first() else null) } }
             Screen.Settings -> SettingsScreen(hub, r::back, { r.open(Screen.Tidy) }, r::open) { r.open(Screen.Albums) }
             Screen.Lab -> CompositionLocalProvider(LocalLooks provides remember { hub.looks.packs.flatMap { it.looks } }) { LabScreen(hub, r::back, { r.open(Screen.Looks) }, askNotify) { show(it) } }
+            Screen.Edit -> CompositionLocalProvider(LocalLooks provides remember { hub.looks.packs.flatMap { it.looks } }) { EditScreen(hub, r::back, r::open) }
+            Screen.Twice -> TwiceScreen(hub, r::back) { show(it) }
             Screen.Looks -> LooksScreen(hub, r::back)
             Screen.Storage -> StorageScreen(hub, r::back, r::open)
             Screen.Shoot -> ShootScreen(hub, r::back, r::open) { show(it) }

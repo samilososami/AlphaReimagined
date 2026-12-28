@@ -58,16 +58,19 @@ import kotlinx.coroutines.withContext
 sealed interface Tidying {
     enum class Step { READ, MATCH, SEE, COMPARE }
     data class Looking(val step: Step, val done: Int, val total: Int) : Tidying
-    /** [ratio] es lo que se queda de cada JPG al comprimirlo, medido con unos cuantos de los que hay. */
-    class Found(val plan: Plan, val ratio: Float) : Tidying
+    /**
+     * [ratio] es lo que se queda de cada JPG al comprimirlo, medido con unos cuantos de los que hay. [fresh] son los archivos que no se habían
+     * mirado nunca y [past], las veces que se ha ordenado antes.
+     */
+    class Found(val plan: Plan, val ratio: Float, val fresh: Int = 0, val past: List<Ledger.Tidied> = emptyList()) : Tidying
     data class Working(val done: Int, val total: Int) : Tidying
     /** [left] son los que no se han podido quitar y siguen donde estaban. */
     data class Done(val dropped: Int, val aside: Int, val freed: Long, val left: Int, val error: String? = null) : Tidying
     data class Failed(val why: String) : Tidying
 }
 
-/** Lo que se ha decidido: qué copias sobran, qué fotos se apartan y cómo se guardan. */
-class Chores(val twins: List<Twins>, val aside: List<Cell>, val small: Boolean, val raws: Boolean)
+/** Lo que se ha decidido: qué copias sobran, qué fotos se apartan y cómo se guardan. [kept] son las que se quedan de cada serie. */
+class Chores(val twins: List<Twins>, val aside: List<Cell>, val small: Boolean, val raws: Boolean, val kept: List<Set<String>> = emptyList())
 
 /**
  * Ordena las fotos del móvil: quita las repetidas y, de cada serie de casi iguales, deja la más nítida. Las demás van a un
@@ -77,6 +80,7 @@ class Tidier(private val hub: Hub) {
     private val state = MutableStateFlow<Tidying?>(null)
     val flow: StateFlow<Tidying?> = state
     private var job: Job? = null
+    private var counted = 0
     private val cr get() = hub.app.contentResolver
     val working get() = state.value is Tidying.Working
 
@@ -131,56 +135,67 @@ class Tidier(private val hub: Hub) {
         fun learn(uri: String, m: Ledger.Memo) { memo[uri] = m; fresh[uri] = m; if (fresh.size >= 60) { hub.ledger.putMemos(fresh, Eye.VERSION); fresh.clear() } }
         fun flush() { hub.ledger.putMemos(fresh, Eye.VERSION); fresh.clear() }
 
-        val held = ArrayList<Held>()
-        for ((i, r) in rows.withIndex()) {
-            ensureActive()
-            if (i % 12 == 0) state.value = Tidying.Looking(Tidying.Step.READ, i, rows.size)
-            if (r.size <= 0) continue
-            val known = ours[r.uri]?.let { shotOf(it.key) }
-            var m = memo[r.uri]?.takeIf { it.size == r.size && it.stamp == r.stamp }
-            if (m == null) {
-                val e = if (r.video) null else runCatching { Exif.parse(open(r.uri).use { read(it, HEAD) }) }.getOrNull()
-                m = Ledger.Memo(r.size, r.stamp, e?.taken ?: known?.takenAt ?: r.taken, r.video || Finds.isCamera(e?.make, e?.model), e?.edited == true)
-                learn(r.uri, m)
+        // Si se sale a medias, lo mirado hasta ahí queda apuntado: la próxima vez se sigue desde ese punto.
+        try {
+            val held = ArrayList<Held>()
+            // Lo que ya se miró y no ha cambiado no se vuelve a abrir. Se cuenta solo lo nuevo.
+            val fresh0 = rows.count { r -> memo[r.uri]?.let { it.size == r.size && it.stamp == r.stamp } != true }; var n = 0
+            for (r in rows) {
+                ensureActive()
+                if (r.size <= 0) continue
+                val known = ours[r.uri]?.let { shotOf(it.key) }
+                var m = memo[r.uri]?.takeIf { it.size == r.size && it.stamp == r.stamp }
+                if (m == null) {
+                    if (n++ % 12 == 0) state.value = Tidying.Looking(Tidying.Step.READ, n, fresh0)
+                    val e = if (r.video) null else runCatching { Exif.parse(open(r.uri).use { read(it, HEAD) }) }.getOrNull()
+                    m = Ledger.Memo(r.size, r.stamp, e?.taken ?: known?.takenAt ?: r.taken, r.video || Finds.isCamera(e?.make, e?.model), e?.edited == true)
+                    learn(r.uri, m)
+                }
+                held += Held(r.uri, Shot(0, r.name, r.size, 0, 0, m.taken, if (r.video) Kind.VIDEO else kindOf(0, r.name)), r.path, ours[r.uri]?.key ?: Shot(0, Finds.clean(r.name), r.size, 0, 0, m.taken, Kind.OTHER).key, r.starred, m.edited || !m.camera, r.mine)
             }
-            held += Held(r.uri, Shot(0, r.name, r.size, 0, 0, m.taken, if (r.video) Kind.VIDEO else kindOf(0, r.name)), r.path, ours[r.uri]?.key ?: Shot(0, Finds.clean(r.name), r.size, 0, 0, m.taken, Kind.OTHER).key, r.starred, m.edited || !m.camera, r.mine)
-        }
 
-        val twins = same(held).map(::twins)
-        val gone = twins.flatMapTo(HashSet()) { t -> t.spare.map { it.uri } }
-        val left = held.filter { it.uri !in gone }
+            val twins = same(held, memo, ::learn).map(::twins)
+            val gone = twins.flatMapTo(HashSet()) { t -> t.spare.map { it.uri } }
+            val left = held.filter { it.uri !in gone }
 
-        // Se mira una por toma: el RAW hereda lo visto en su JPG, y lo visto en la tarjeta vale aquí.
-        val seen = hub.curator.glances.value
-        val prints = HashMap<String, Glance>()
-        for (h in left) (seen[h.key] ?: memo[h.uri]?.print)?.let { prints[h.uri] = it }
-        val blind = left.filter { !it.edited && it.shot.kind != Kind.VIDEO }.groupBy { it.shot.stem }.values.filter { l -> l.none { it.uri in prints } }.map { l -> l.minBy { it.shot.kind } }
-        if (blind.isNotEmpty() && hub.curator.able) see(blind) { h, g -> prints[h.uri] = g; memo[h.uri]?.let { learn(h.uri, it.with(print = g)) } }
+            // Se mira una por toma: el RAW hereda lo visto en su JPG, y lo visto en la tarjeta vale aquí.
+            val seen = hub.curator.glances.value
+            val prints = HashMap<String, Glance>()
+            for (h in left) (seen[h.key] ?: memo[h.uri]?.print)?.let { prints[h.uri] = it }
+            val blind = left.filter { !it.edited && it.shot.kind != Kind.VIDEO }.groupBy { it.shot.stem }.values.filter { l -> l.none { it.uri in prints } }.map { l -> l.minBy { it.shot.kind } }
+            if (blind.isNotEmpty() && hub.curator.able) see(blind) { h, g -> prints[h.uri] = g; memo[h.uri]?.let { learn(h.uri, it.with(print = g)) } }
 
-        val runs = sieve(left, prints)
-        val blurry = runs.flatten().filter { !it.spare && memo[it.id]?.crisp == null }
-        for ((i, f) in blurry.withIndex()) {
-            ensureActive()
-            state.value = Tidying.Looking(Tidying.Step.COMPARE, i, blurry.size)
-            hub.images.crispOf(f.cover.shot.kind) { open(f.id) }?.let { c -> memo[f.id]?.let { learn(f.id, it.with(crisp = c)) } }
-        }
-        flush()
-        val strips = runs.mapNotNull { run -> strip(run.map { it.with(memo[it.id]?.crisp) }) }.sortedByDescending { it.at }
-        Trace.add("Tidying: ${held.size} files in $base, ${twins.sumOf { it.spare.size }} repeated, ${strips.size} series")
-        state.value = Tidying.Found(Plan(twins.sortedByDescending { t -> t.spare.sumOf { it.shot.size } }, strips, held.size), ratio(strips))
+            val runs = sieve(left, prints)
+            val blurry = runs.flatten().filter { !it.spare && memo[it.id]?.crisp == null }
+            for ((i, f) in blurry.withIndex()) {
+                ensureActive()
+                state.value = Tidying.Looking(Tidying.Step.COMPARE, i, blurry.size)
+                hub.images.crispOf(f.cover.shot.kind) { open(f.id) }?.let { c -> memo[f.id]?.let { learn(f.id, it.with(crisp = c)) } }
+            }
+            // Una serie de la que ya se decidió con cuáles quedarse no se pregunta otra vez, salvo que tenga alguna nueva.
+            val done = hub.ledger.settled()
+            val strips = runs.mapNotNull { run -> strip(run.map { it.with(memo[it.id]?.crisp) }) }.filter { s -> done[s.frames.first().id].let { t -> t == null || s.frames.any { done[it.id] != t } } }.sortedByDescending { it.at }
+            Trace.add("Tidying: ${held.size} files in $base, ${twins.sumOf { it.spare.size }} repeated, ${strips.size} series, $fresh0 new")
+            counted = held.size
+            state.value = Tidying.Found(Plan(twins.sortedByDescending { t -> t.spare.sumOf { it.shot.size } }, strips, held.size), ratio(strips), fresh0, hub.ledger.tidied())
+        } finally { flush() }
     }
 
     /**
      * Los que son el mismo archivo. Medir lo mismo no dice nada (los RAW de una cámara miden casi todos igual), así que primero
-     * se comparan tres trozos sueltos y solo lo que coincide en los tres se lee entero.
+     * se comparan tres trozos sueltos y solo lo que coincide en los tres se lee entero. Las huellas se guardan: cada archivo se lee una vez.
      */
-    private suspend fun same(held: List<Held>): List<List<Held>> = coroutineScope {
+    private suspend fun same(held: List<Held>, memo: Map<String, Ledger.Memo>, learn: (String, Ledger.Memo) -> Unit): List<List<Held>> = coroutineScope {
         val maybe = held.groupBy { it.shot.size }.values.filter { it.size > 1 }
-        val total = maybe.sumOf { it.size }; var n = 0
-        val close = maybe.flatMap { l -> l.groupBy { h -> ensureActive(); if (n++ % 12 == 0) state.value = Tidying.Looking(Tidying.Step.MATCH, n, total); hub.saver.gist(h.uri, h.shot.size) ?: h.uri }.values }.filter { it.size > 1 }
-        val bytes = close.sumOf { l -> l.sumOf { it.shot.size } }; var read = 0L
+        val total = maybe.sumOf { l -> l.count { memo[it.uri]?.gist == null } }; var n = 0
+        fun gist(h: Held): String = memo[h.uri]?.gist ?: run {
+            ensureActive(); if (n++ % 12 == 0) state.value = Tidying.Looking(Tidying.Step.MATCH, n, total)
+            hub.saver.gist(h.uri, h.shot.size)?.also { g -> memo[h.uri]?.let { learn(h.uri, it.with(gist = g)) } } ?: h.uri
+        }
+        val close = maybe.flatMap { l -> l.groupBy(::gist).values }.filter { it.size > 1 }
+        val bytes = close.sumOf { l -> l.sumOf { if (memo[it.uri]?.digest == null) it.shot.size else 0 } }; var read = 0L
         fun step(k: Int) { ensureActive(); val was = read / STEP; read += k; if (read / STEP != was) state.value = Tidying.Looking(Tidying.Step.MATCH, (read / MB).toInt(), (bytes / MB).toInt().coerceAtLeast(1)) }
-        close.flatMap { l -> l.groupBy { digest(it.uri, ::step) ?: it.uri }.values }.filter { it.size > 1 }
+        close.flatMap { l -> l.groupBy { h -> memo[h.uri]?.digest ?: digest(h.uri, ::step)?.also { d -> memo[h.uri]?.let { learn(h.uri, it.with(digest = d)) } } ?: h.uri }.values }.filter { it.size > 1 }
     }
 
     private suspend fun see(l: List<Held>, seen: (Held, Glance) -> Unit) = coroutineScope {
@@ -204,8 +219,10 @@ class Tidier(private val hub: Hub) {
     private fun ratio(strips: List<Strip>): Float {
         val l = strips.flatMap { r -> r.frames.filter { it.id !in r.keep }.map { it.cover } }.filter { it.shot.kind == Kind.JPEG }
         val some = listOf(l.size / 6, l.size / 2, l.size * 5 / 6).distinct().mapNotNull(l::getOrNull)
+        // Comprimir de prueba cuesta: si son las mismas tres, vale lo que salió.
+        val who = some.joinToString(" ") { it.uri + "/" + it.shot.size }; hub.ledger.note("ratio")?.split('\n')?.let { if (it.size == 2 && it[0] == who) it[1].toFloatOrNull()?.let { r -> return r } }
         val sizes = some.mapNotNull { h -> runCatching { shrink(h)?.let { f -> f.length().also { f.delete() } to h.shot.size } }.getOrNull() }
-        return if (sizes.isEmpty()) .25f else sizes.sumOf { it.first } / sizes.sumOf { it.second }.toFloat()
+        return if (sizes.isEmpty()) .25f else (sizes.sumOf { it.first } / sizes.sumOf { it.second }.toFloat()).also { hub.ledger.note("ratio", "$who\n$it") }
     }
 
     private fun read(s: InputStream, max: Int): ByteArray { val b = ByteArray(max); var n = 0; while (n < max) { val k = s.read(b, n, max - n); if (k < 0) break; n += k }; return if (n == max) b else b.copyOf(n) }
@@ -264,7 +281,9 @@ class Tidier(private val hub: Hub) {
             runCatching { hub.attic.settle() }
             hub.recount()
             Trace.add("Tidying: $dropped repeated removed, $aside set aside, $left left, zip of ${hub.attic.length / 1_000_000} MB")
-            state.value = Tidying.Done(dropped, aside, (freed - (hub.attic.length - before)).coerceAtLeast(0), left, error)
+            val won = (freed - (hub.attic.length - before)).coerceAtLeast(0); val now = System.currentTimeMillis()
+            hub.ledger.settle(c.kept.filter { it.size > 1 }, now); hub.ledger.tidied(Ledger.Tidied(now, counted, dropped, aside, won))
+            state.value = Tidying.Done(dropped, aside, won, left, error)
         }
     }
 

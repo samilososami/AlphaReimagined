@@ -66,6 +66,12 @@ Recognition runs entirely on your phone. No photo is uploaded.
 
 The LUTs belong to their [authors](luts/README.md), who share them under open licences.
 
+## Two photos in one
+
+- **Double exposure**, even if the camera does not have it. Eight styles: silhouette, classic, additive, lights, shadows, two inks, echo and mirror.
+- **The subject is cut out on the phone**, so the second photo can fill it.
+- **With a single photo**, the app looks for matches among the ones on your phone and shows how each one turns out.
+
 ## Know what’s left to copy
 
 - **Calendar:** each day’s color shows whether its photos are on your phone. One tap copies what’s missing.
@@ -119,7 +125,7 @@ The [technical notes](docs/tecnica.md) (in Spanish) cover the protocols, the qui
 
 Made by [Sami González Kamel](https://samilososami.com) with Claude.
 
-Archivo typeface by Omnibus-Type (OFL 1.1), zxing-cpp and ZXing (Apache 2.0), SigLIP 2 by Google (Apache 2.0, modified), ONNX Runtime by Microsoft (MIT) and Media3 by Google (Apache 2.0). LUTs by [their authors](luts/README.md). Full texts in [`licenses/`](licenses), and sources and test data in the [technical notes](docs/tecnica.md). Sample photos from Unsplash.
+Archivo typeface by Omnibus-Type (OFL 1.1), zxing-cpp and ZXing (Apache 2.0), SigLIP 2 by Google (Apache 2.0, modified), U²-Net by Xuebin Qin et al. (Apache 2.0), ONNX Runtime by Microsoft (MIT) and Media3 by Google (Apache 2.0). LUTs by [their authors](luts/README.md). Full texts in [`licenses/`](licenses), and sources and test data in the [technical notes](docs/tecnica.md). Sample photos from Unsplash.
 
 Independent project, not affiliated with Sony. Sony and Alpha are trademarks of Sony Group Corporation.
 

@@ -15,7 +15,7 @@ import app.alphareimagined.core.Subject
 import java.time.LocalDate
 
 /** Memoria de la app: qué se ha guardado ya y qué metadatos conocemos de cada toma. */
-class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 7) {
+class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 8) {
     data class Saved(val key: String, val loose: String, val uri: String)
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -26,28 +26,30 @@ class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 7)
         looks(db)
         lessons(db)
         phone(db)
+        tidied(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) { if (from < 2) albums(db); if (from < 3) audits(db); if (from < 4) looks(db); if (from < 5) lessons(db); if (from < 6) phone(db); if (from < 7) db.execSQL("ALTER TABLE meta ADD COLUMN gamma TEXT") }
+    override fun onUpgrade(db: SQLiteDatabase, from: Int, to: Int) { if (from < 2) albums(db); if (from < 3) audits(db); if (from < 4) looks(db); if (from < 5) lessons(db); if (from < 6) phone(db); if (from < 7) db.execSQL("ALTER TABLE meta ADD COLUMN gamma TEXT")
+        if (from < 8) { if (from >= 6) { db.execSQL("ALTER TABLE phone ADD COLUMN gist TEXT"); db.execSQL("ALTER TABLE phone ADD COLUMN digest TEXT") }; tidied(db) } }
 
     /** Lo que ya se sabe de un archivo del móvil, mientras no cambie. */
-    class Memo(val size: Long, val stamp: Long, val taken: Long, val camera: Boolean, val edited: Boolean, val print: Glance? = null, val crisp: Float? = null) {
-        fun with(print: Glance? = this.print, crisp: Float? = this.crisp) = Memo(size, stamp, taken, camera, edited, print, crisp)
+    class Memo(val size: Long, val stamp: Long, val taken: Long, val camera: Boolean, val edited: Boolean, val print: Glance? = null, val crisp: Float? = null, val gist: String? = null, val digest: String? = null) {
+        fun with(print: Glance? = this.print, crisp: Float? = this.crisp, gist: String? = this.gist, digest: String? = this.digest) = Memo(size, stamp, taken, camera, edited, print, crisp, gist, digest)
     }
 
-    private fun phone(db: SQLiteDatabase) { db.execSQL("CREATE TABLE phone(uri TEXT PRIMARY KEY, size INTEGER, stamp INTEGER, taken INTEGER, camera INTEGER, edited INTEGER, eye INTEGER, print BLOB, crisp REAL)") }
+    private fun phone(db: SQLiteDatabase) { db.execSQL("CREATE TABLE phone(uri TEXT PRIMARY KEY, size INTEGER, stamp INTEGER, taken INTEGER, camera INTEGER, edited INTEGER, eye INTEGER, print BLOB, crisp REAL, gist TEXT, digest TEXT)") }
 
-    fun memos(eye: Int): HashMap<String, Memo> = readableDatabase.rawQuery("SELECT uri, size, stamp, taken, camera, edited, eye, print, crisp FROM phone", null).use { c ->
+    fun memos(eye: Int): HashMap<String, Memo> = readableDatabase.rawQuery("SELECT uri, size, stamp, taken, camera, edited, eye, print, crisp, gist, digest FROM phone", null).use { c ->
         val out = HashMap<String, Memo>()
         while (c.moveToNext()) out[c.getString(0)] = Memo(c.getLong(1), c.getLong(2), c.getLong(3), c.getInt(4) == 1, c.getInt(5) == 1,
-            if (c.isNull(7) || c.getInt(6) != eye) null else Glance(Glance.of(c.getBlob(7))), if (c.isNull(8)) null else c.getFloat(8))
+            if (c.isNull(7) || c.getInt(6) != eye) null else Glance(Glance.of(c.getBlob(7))), if (c.isNull(8)) null else c.getFloat(8), c.getString(9), c.getString(10))
         out
     }
     fun putMemos(items: Map<String, Memo>, eye: Int) = writableDatabase.run {
         beginTransaction()
         try {
             for ((u, m) in items) insertWithOnConflict("phone", null, ContentValues().apply {
-                put("uri", u); put("size", m.size); put("stamp", m.stamp); put("taken", m.taken); put("camera", if (m.camera) 1 else 0); put("edited", if (m.edited) 1 else 0); put("eye", eye); put("print", m.print?.bytes()); put("crisp", m.crisp)
+                put("uri", u); put("size", m.size); put("stamp", m.stamp); put("taken", m.taken); put("camera", if (m.camera) 1 else 0); put("edited", if (m.edited) 1 else 0); put("eye", eye); put("print", m.print?.bytes()); put("crisp", m.crisp); put("gist", m.gist); put("digest", m.digest)
             }, SQLiteDatabase.CONFLICT_REPLACE)
             setTransactionSuccessful()
         } finally {
@@ -58,6 +60,31 @@ class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 7)
         beginTransaction()
         try { for (u in uris) delete("phone", "uri=?", arrayOf(u)); setTransactionSuccessful() } finally { endTransaction() }
     }
+
+    /** Una vez que se ordenaron las fotos del móvil: cuántas se miraron, qué se hizo y cuánto se liberó. */
+    class Tidied(val at: Long, val seen: Int, val dropped: Int, val aside: Int, val freed: Long)
+
+    /** [settled] son las casi iguales con las que ya se decidió quedarse: juntas no se vuelven a preguntar. [note], cosas sueltas. */
+    private fun tidied(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE tidied(at INTEGER PRIMARY KEY, seen INTEGER, dropped INTEGER, aside INTEGER, freed INTEGER)")
+        db.execSQL("CREATE TABLE settled(uri TEXT PRIMARY KEY, tag INTEGER)")
+        db.execSQL("CREATE TABLE note(key TEXT PRIMARY KEY, value TEXT)")
+    }
+
+    fun tidied(): List<Tidied> = readableDatabase.rawQuery("SELECT at, seen, dropped, aside, freed FROM tidied ORDER BY at DESC LIMIT 12", null).use { c -> buildList { while (c.moveToNext()) add(Tidied(c.getLong(0), c.getInt(1), c.getInt(2), c.getInt(3), c.getLong(4))) } }
+    fun tidied(t: Tidied) { writableDatabase.insertWithOnConflict("tidied", null, ContentValues().apply { put("at", t.at); put("seen", t.seen); put("dropped", t.dropped); put("aside", t.aside); put("freed", t.freed) }, SQLiteDatabase.CONFLICT_REPLACE) }
+
+    fun settled(): Map<String, Long> = readableDatabase.rawQuery("SELECT uri, tag FROM settled", null).use { c -> buildMap { while (c.moveToNext()) put(c.getString(0), c.getLong(1)) } }
+    fun settle(groups: List<Collection<String>>, at: Long) = writableDatabase.run {
+        beginTransaction()
+        try {
+            for ((i, g) in groups.withIndex()) for (u in g) insertWithOnConflict("settled", null, ContentValues().apply { put("uri", u); put("tag", at * 1000 + i) }, SQLiteDatabase.CONFLICT_REPLACE)
+            setTransactionSuccessful()
+        } finally { endTransaction() }
+    }
+
+    fun note(key: String): String? = readableDatabase.rawQuery("SELECT value FROM note WHERE key=?", arrayOf(key)).use { if (it.moveToFirst()) it.getString(0) else null }
+    fun note(key: String, value: String) { writableDatabase.insertWithOnConflict("note", null, ContentValues().apply { put("key", key); put("value", value) }, SQLiteDatabase.CONFLICT_REPLACE) }
 
     /** Lo que se ha corregido a mano: esta foto es de este tema. */
     private fun lessons(db: SQLiteDatabase) { db.execSQL("CREATE TABLE lesson(key TEXT PRIMARY KEY, eye INTEGER, subject TEXT, print BLOB)") }
@@ -96,7 +123,7 @@ class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 7)
             endTransaction()
         }
     }
-    fun forgetGlances() { writableDatabase.delete("glance", null, null); writableDatabase.delete("phone", null, null) }
+    fun forgetGlances() { for (t in listOf("glance", "phone", "settled")) writableDatabase.delete(t, null, null) }
 
     private fun albums(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE album(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT)")

@@ -121,6 +121,7 @@ class Hub(val app: Application) {
     val updater = Updater(this)
     val looks = Looks(app, scope)
     val lab = Lab(this)
+    val twofold = Twofold(this)
 
     private val _phase = MutableStateFlow<Phase>(Phase.Offline)
     val phase: StateFlow<Phase> = _phase
