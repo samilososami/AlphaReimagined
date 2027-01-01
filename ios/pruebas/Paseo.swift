@@ -92,7 +92,11 @@ final class Paseo: XCTestCase {
     func test4Ordenar() {
         app.launch(); wait(5)
         guard tap("Settings") else { return }
-        wait(2); app.swipeUp(); wait(1); guard tap("Tidy up photos") else { return }
+        wait(2)
+        // Cada deslizamiento avanza lo que quiere: se baja hasta tenerlo delante.
+        let b = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Tidy up photos")).firstMatch
+        for _ in 0..<8 { if b.exists && b.isHittable { break }; app.swipeUp(velocity: .slow); wait(1.5) }
+        guard tap("Tidy up photos") else { return }
         allow(3); shot("ordenando", after: 3); wait(35); shot("ordenar"); tree("ordenar")
     }
 }
