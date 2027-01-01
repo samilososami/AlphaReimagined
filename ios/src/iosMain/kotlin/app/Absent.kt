@@ -7,10 +7,7 @@ import kotlinx.coroutines.flow.StateFlow
 // Lo que en iPhone no existe todavía, con la misma forma que en Android para que el resto del código no lo note.
 
 sealed interface Gathering
-class Gatherer(hub: Hub) { val flow: StateFlow<Gathering?> = MutableStateFlow(null) }
-
-sealed interface Tidying { class Working : Tidying }
-class Tidier(hub: Hub) { val flow: StateFlow<Tidying?> = MutableStateFlow(null); val working = false; fun close() {} }
+class Gatherer(hub: Hub) { val flow: StateFlow<Gathering?> = MutableStateFlow(null); companion object { const val BATCH = 2000 } }
 
 sealed interface Updating {
     data object Checking : Updating
@@ -29,4 +26,5 @@ class Webcam(hub: Hub) { val feed: StateFlow<Feed?> = MutableStateFlow(null) }
 
 class TransferService
 class BondService
+class TidyService
 class LabService

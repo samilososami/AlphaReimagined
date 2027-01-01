@@ -13,6 +13,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.cinterop.useContents
 import platform.CoreGraphics.CGSizeMake
 import platform.Foundation.NSNumber
+import platform.Foundation.NSPredicate
 import platform.Foundation.NSURL
 import platform.Foundation.valueForKey
 import platform.Photos.*
@@ -36,6 +37,7 @@ internal object Roll {
     }
 
     fun assets(ids: List<String>): List<PHAsset> = if (ids.isEmpty() || !open(false)) emptyList() else PHAsset.fetchAssetsWithLocalIdentifiers(ids, null).let { r -> List(r.count.toInt()) { r.objectAtIndex(it.toULong()) as PHAsset } }
+    fun album(name: String): PHAssetCollection? = PHAssetCollection.fetchAssetCollectionsWithType(PHAssetCollectionTypeAlbum, PHAssetCollectionSubtypeAny, PHFetchOptions().apply { predicate = NSPredicate.predicateWithFormat("title = '${name.replace("\\", "\\\\").replace("'", "\\'")}'") }).firstObject as? PHAssetCollection
     fun asset(u: Uri): PHAsset? = id(u.toString())?.let { assets(listOf(it)).firstOrNull() }
     /** El archivo original, no sus retoques. */
     fun original(a: PHAsset): PHAssetResource? = PHAssetResource.assetResourcesForAsset(a).map { it as PHAssetResource }.let { l -> l.firstOrNull { it.type == PHAssetResourceTypePhoto || it.type == PHAssetResourceTypeVideo } ?: l.firstOrNull() }

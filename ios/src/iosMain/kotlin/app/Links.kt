@@ -39,8 +39,11 @@ class WifiLink(context: Context) {
         c.joinOnce = false
         val wrong = suspendCancellableCoroutine<String?> { k -> NEHotspotConfigurationManager.sharedManager.applyConfiguration(c) { e -> if (k.isActive) k.resume(e?.localizedDescription) } }
         if (wrong != null) Trace.add("Wi-Fi: iOS answered «$wrong»")
-        return withTimeoutOrNull(if (wrong == null) 30_000 else 4_000) { while (true) { current()?.let { return@withTimeoutOrNull it }; delay(500) }; @Suppress("UNREACHABLE_CODE") null } ?: throw Told(say.joinFailed(code.ssid))
+        return withTimeoutOrNull(if (wrong == null) 30_000 else 4_000) { while (true) { current()?.let { return@withTimeoutOrNull it }; delay(500) }; @Suppress("UNREACHABLE_CODE") null } ?: run { platform.UIKit.UIPasteboard.generalPasteboard.string = code.password; throw Told(byHand(code.ssid)) }
     }
+
+    /** Sin el permiso de Apple para unirse desde la app queda hacerlo a mano, y la contraseña de Sony no hay quien la copie a ojo. */
+    private fun byHand(ssid: String) = if (say === app.alphareimagined.core.Spanish) "Elige $ssid en Ajustes, Wi-Fi. La contraseña ya está copiada: basta con pegarla. Al volver, la app se conecta." else "Choose $ssid in Settings, Wi-Fi. The password is already copied: just paste it. The app connects when it returns to the foreground."
 
     /** La red de la cámara es siempre la misma, así que basta con mirar la dirección propia. */
     fun current(): Route? = (test ?: address())?.let { Route(Network(), it) }

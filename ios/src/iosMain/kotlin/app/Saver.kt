@@ -17,7 +17,6 @@ import java.util.concurrent.CountDownLatch
 import platform.Foundation.NSDate
 import platform.Foundation.NSMutableArray
 import platform.Foundation.NSError
-import platform.Foundation.NSPredicate
 import platform.Foundation.NSURL
 import platform.Foundation.dateWithTimeIntervalSince1970
 import platform.Photos.*
@@ -61,8 +60,8 @@ class Saver(context: android.content.Context) {
         PHPhotoLibrary.sharedPhotoLibrary().performChanges({ f() }) { good, e -> ok = good; wrong = e; done.countDown() }
         done.await(); if (!ok) throw java.io.IOException(wrong?.let { "${it.domain} ${it.code} ${it.localizedDescription}" } ?: "not saved")
     }
-    private fun find(name: String): PHAssetCollection? = PHAssetCollection.fetchAssetCollectionsWithType(PHAssetCollectionTypeAlbum, PHAssetCollectionSubtypeAny, PHFetchOptions().apply { predicate = NSPredicate.predicateWithFormat("title = '${name.replace("\\", "\\\\").replace("'", "\\'")}'") }).firstObject as? PHAssetCollection
-    private fun album(name: String): PHAssetCollection = synchronized(desk) { find(name) ?: run { change { PHAssetCollectionChangeRequest.creationRequestForAssetCollectionWithTitle(name) }; find(name) ?: throw java.io.IOException("no album") } }
+    private fun find(name: String): PHAssetCollection? = Roll.album(name)
+    private fun album(name: String): PHAssetCollection = synchronized(desk) { Stock.made(name); find(name) ?: run { change { PHAssetCollectionChangeRequest.creationRequestForAssetCollectionWithTitle(name) }; find(name) ?: throw java.io.IOException("no album") } }
 
     private fun keep(f: File, shot: Shot, album: String): String {
         val a = album(album); var id: String? = null
@@ -87,6 +86,15 @@ class Saver(context: android.content.Context) {
     fun read(uri: String): InputStream = Roll.file(Uri.parse(uri)).inputStream()
     fun file(uri: String): ParcelFileDescriptor = ParcelFileDescriptor.open(Roll.file(Uri.parse(uri)), ParcelFileDescriptor.MODE_READ_ONLY)
 
+    /** Tres trozos del archivo: el principio, el centro y el final. */
+    fun gist(uri: String, size: Long): String? = runCatching {
+        java.io.RandomAccessFile(Roll.file(Uri.parse(uri)), "r").use { f ->
+            val d = java.security.MessageDigest.getInstance("SHA-256"); val n = 32 * 1024; val b = ByteArray(n)
+            for (at in listOf(0L, (size - n) / 2, size - n).map { it.coerceAtLeast(0) }.distinct()) { f.seek(at); var k = 0; while (k < n) { val r = f.read(b, k, n - k); if (r < 0) break; k += r }; d.update(b, 0, k) }
+            d.digest().joinToString("") { "%02x".format(it) }
+        }
+    }.getOrNull()
+
     fun replace(old: String, new: Uri, name: String) { Trace.add("Incomplete copy of $name kept next to the good one") }
 
     fun existing(uris: Collection<String>): Set<String> {
@@ -99,4 +107,6 @@ class Saver(context: android.content.Context) {
         val r = PHAsset.fetchAssetsWithOptions(null)
         for (i in 0 until r.count.toInt()) { val a = r.objectAtIndex(i.toULong()) as PHAsset; val o = Roll.original(a) ?: continue; put("${o.originalFilename.lowercase()}|${Roll.size(o)}", Roll.uri(a.localIdentifier).toString()) }
     }
+
+    companion object { /** Aquí todo va a la fototeca. */ fun mediaPath(folder: String): String? = folder }
 }

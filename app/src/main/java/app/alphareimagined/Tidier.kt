@@ -1,12 +1,8 @@
 package app.alphareimagined
 
-import android.content.ContentUris
 import android.content.Intent
 import android.content.IntentSender
-import android.net.Uri
-import android.os.Build
 import android.os.Process
-import android.provider.MediaStore
 import android.system.ErrnoException
 import android.system.OsConstants
 import androidx.core.content.ContextCompat
@@ -34,6 +30,7 @@ import app.alphareimagined.data.Images
 import app.alphareimagined.data.Ledger
 import app.alphareimagined.data.Saver
 import app.alphareimagined.data.Squeeze
+import app.alphareimagined.data.Stock
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -81,31 +78,13 @@ class Tidier(private val hub: Hub) {
     val flow: StateFlow<Tidying?> = state
     private var job: Job? = null
     private var counted = 0
-    private val cr get() = hub.app.contentResolver
     val working get() = state.value is Tidying.Working
-
-    private class Row(val uri: String, val name: String, val size: Long, val path: String, val taken: Long, val stamp: Long, val starred: Boolean, val mine: Boolean, val video: Boolean)
-
-    private fun rows(base: String): List<Row> = buildList {
-        for ((c, video) in listOf(MediaStore.Images.Media.EXTERNAL_CONTENT_URI to false, MediaStore.Video.Media.EXTERNAL_CONTENT_URI to true)) runCatching {
-            cr.query(c, arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.RELATIVE_PATH, MediaStore.MediaColumns.DATE_TAKEN, MediaStore.MediaColumns.DATE_MODIFIED, MediaStore.MediaColumns.IS_FAVORITE, MediaStore.MediaColumns.OWNER_PACKAGE_NAME), null, null, null)?.use {
-                while (it.moveToNext()) {
-                    val path = it.getString(3).orEmpty().trim('/')
-                    if (!path.equals(base, true) && !path.startsWith("$base/", true)) continue
-                    val name = it.getString(1) ?: continue
-                    // El proveedor puede enseñar lo mismo por los dos lados.
-                    if ((kindOf(0, name) == Kind.VIDEO) != video) continue
-                    add(Row(ContentUris.withAppendedId(c, it.getLong(0)).toString(), name, it.getLong(2), path.drop(base.length).trim('/'), it.getLong(4), it.getLong(5), it.getInt(6) == 1, it.getString(7) == hub.app.packageName, video))
-                }
-            }
-        }.onFailure { Trace.add("Gallery not readable: ${it.message}") }
-    }
 
     fun start() {
         if (job?.isActive == true) return
         val base = Saver.mediaPath(hub.prefs.now.folder)
         if (base == null) { state.value = Tidying.Failed(say.tidyFolder); return }
-        if (Build.VERSION.SDK_INT < 30) { state.value = Tidying.Failed(say.tidyOld); return }
+        if (!Stock.able) { state.value = Tidying.Failed(say.tidyOld); return }
         state.value = Tidying.Looking(Tidying.Step.READ, 0, 0)
         job = hub.scope.launch(Dispatchers.IO) {
             // Un solo ojo a la vez: el de la tarjeta sigue después donde lo dejó.
@@ -126,7 +105,7 @@ class Tidier(private val hub: Hub) {
     private fun open(uri: String): InputStream = hub.saver.read(uri)
 
     private suspend fun look(base: String) = coroutineScope {
-        val rows = rows(base)
+        val rows = Stock.rows(hub.app, base)
         val ours = hub.ledger.saved().associateBy { it.uri }
         val memo = hub.ledger.memos(Eye.VERSION)
         val now = rows.mapTo(HashSet()) { it.uri }
@@ -240,14 +219,11 @@ class Tidier(private val hub: Hub) {
         return if (ok) small else { small.delete(); null }
     }
 
-    /** Lo que Android tiene que dejar tocar: lo que no puso ahí la app. Como mucho, dos mil de cada vez. */
-    fun permission(c: Chores, from: Int = 0): IntentSender? {
-        if (Build.VERSION.SDK_INT < 30) return null
-        val l = (c.twins.flatMap { it.spare } + c.aside.flatMap { it.files }).filter { !it.mine }
-        return if (from >= l.size) null else MediaStore.createWriteRequest(cr, l.subList(from, minOf(l.size, from + Gatherer.BATCH)).map { Uri.parse(it.uri) }).intentSender
-    }
+    /** Lo que el sistema tiene que dejar tocar: lo que no puso ahí la app. null si no hay nada que preguntar. */
+    fun permission(c: Chores, from: Int = 0): IntentSender? = Stock.permission(hub.app, (c.twins.flatMap { it.spare } + c.aside.flatMap { it.files }).filter { !it.mine }.map { it.uri }, from)
 
-    private fun drop(uri: String): Boolean = runCatching { cr.delete(Uri.parse(uri), null, null) > 0 }.getOrElse { Trace.add("Not removed from the phone: ${it.javaClass.simpleName} ${it.message}"); false }
+    /** Las que de verdad ya no están. */
+    private fun drop(uris: List<String>): Set<String> = if (uris.isEmpty()) emptySet() else Stock.drop(hub.app, uris)
 
     fun go(c: Chores) {
         if (working) return
@@ -258,11 +234,20 @@ class Tidier(private val hub: Hub) {
             var done = 0; var dropped = 0; var aside = 0; var left = 0; var freed = 0L; var error: String? = null
             val before = hub.attic.apply { load() }.length
             fun step(n: Int) { done += n; state.value = Tidying.Working(done, total) }
-            for (t in c.twins) {
+            for (l in if (Stock.ONCE) listOf(c.twins) else c.twins.map(::listOf)) {
                 // Sin la que se queda delante no se toca ninguna.
-                val safe = runCatching { hub.saver.sizes(listOf(t.keep.uri))[t.keep.uri] }.getOrNull() == t.keep.shot.size
-                for (h in t.spare) if (safe && drop(h.uri)) { dropped++; freed += h.shot.size; hub.ledger.moved(h.key, t.keep.uri) } else left++
-                step(t.spare.size)
+                val safe = l.filter { t -> runCatching { hub.saver.sizes(listOf(t.keep.uri))[t.keep.uri] }.getOrNull() == t.keep.shot.size }
+                val gone = drop(safe.flatMap { t -> t.spare.map { it.uri } })
+                for (t in l) for (h in t.spare) if (h.uri in gone) { dropped++; freed += h.shot.size; hub.ledger.moved(h.key, t.keep.uri) } else left++
+                step(l.sumOf { it.spare.size })
+            }
+            // Guardadas en el .zip y comprobadas: solo falta quitarlas de la galería.
+            val ready = ArrayList<Pair<Held, String?>>()
+            fun clear() {
+                val gone = drop(ready.map { it.first.uri })
+                for ((h, _) in ready) if (h.uri in gone) { aside++; freed += h.shot.size } else left++
+                // Lo que sigue en la galería no hace falta dos veces.
+                hub.attic.remove(ready.mapNotNull { (h, n) -> n.takeIf { h.uri !in gone } }); ready.clear()
             }
             var i = 0
             while (i < c.aside.size && error == null) {
@@ -270,14 +255,15 @@ class Tidier(private val hub: Hub) {
                 while (i < c.aside.size && (part.isEmpty() || part.size < 24 && size + c.aside[i].size < 240L shl 20)) { part += c.aside[i]; size += c.aside[i].size; i++ }
                 try {
                     // Si algo falla en la tanda, se repite de una en una para que no arrastre a las demás.
-                    val r = try { store(part, c) } catch (e: IOException) { if (full(e) || part.size == 1) throw e; part.map { f -> try { store(listOf(f), c) } catch (e: IOException) { if (full(e)) throw e; Trace.add("${f.cover.shot.name}: not set aside, ${e.message}"); Stored(0, 0, f.files.size) } }.reduce(Stored::plus) }
-                    aside += r.gone; freed += r.freed; left += r.left
+                    val r = try { store(part, c) } catch (e: IOException) { if (full(e) || part.size == 1) throw e; part.map { f -> try { store(listOf(f), c) } catch (e: IOException) { if (full(e)) throw e; Trace.add("${f.cover.shot.name}: not set aside, ${e.message}"); Stored(emptyList(), f.files.size) } }.reduce(Stored::plus) }
+                    ready += r.ready; left += r.left; if (!Stock.ONCE) clear()
                 } catch (e: IOException) {
                     Trace.add("Tidying stopped: ${e.javaClass.simpleName} ${e.message}")
                     error = if (full(e)) say.phoneFull else e.explain(say.unknownError); left += part.sumOf { it.files.size }
                 }
                 step(part.sumOf { it.files.size })
             }
+            clear()
             runCatching { hub.attic.settle() }
             hub.recount()
             Trace.add("Tidying: $dropped repeated removed, $aside set aside, $left left, zip of ${hub.attic.length / 1_000_000} MB")
@@ -287,12 +273,13 @@ class Tidier(private val hub: Hub) {
         }
     }
 
-    private class Stored(val gone: Int, val freed: Long, val left: Int) { operator fun plus(o: Stored) = Stored(gone + o.gone, freed + o.freed, left + o.left) }
+    /** Lo que ya está a salvo, con su nombre en el .zip, y cuántos archivos no han podido entrar. */
+    private class Stored(val ready: List<Pair<Held, String?>>, val left: Int) { operator fun plus(o: Stored) = Stored(ready + o.ready, left + o.left) }
 
     private fun full(e: Throwable) = e is NoRoom || generateSequence(e) { it.cause }.any { it is ErrnoException && it.errno == OsConstants.ENOSPC }
     private class NoRoom : Told(say.phoneFull)
 
-    /** Guarda una tanda en el .zip, la comprueba y solo entonces la quita de la galería. */
+    /** Guarda una tanda en el .zip y la comprueba. Solo lo que ha entrado bien se puede quitar después de la galería. */
     private suspend fun store(part: List<Cell>, c: Chores): Stored = coroutineScope {
         // De un RAW con JPG se puede prescindir, si así se ha pedido; de uno suelto, nunca.
         fun Cell.kept() = if (c.raws || files.none { it.shot.kind == Kind.JPEG }) files else files.filter { it.shot.kind != Kind.RAW }
@@ -308,17 +295,17 @@ class Tidier(private val hub: Hub) {
         } finally {
             small.values.forEach { it?.delete() }
         }
-        var gone = 0; var freed = 0L; var left = 0
+        var left = 0
+        val ready = ArrayList<Pair<Held, String?>>()
         val useless = ArrayList<String>()
         for (f in part) {
             // Lo que se lee del .zip tiene que ser lo que entró, y verse entero.
             val ok = f.kept().all { h -> inside.getValue(h.uri).let { n -> hub.attic.sound(n) && runCatching { hub.images.sound(h.shot.kind) { hub.attic.read(n) } }.getOrDefault(false) } }
             if (!ok) { Trace.add("${f.cover.shot.name}: not set aside, its copy did not match"); left += f.files.size; useless += f.kept().map { inside.getValue(it.uri) }; continue }
-            for (h in f.files) if (drop(h.uri)) { gone++; freed += h.shot.size } else { left++; inside[h.uri]?.let(useless::add) }
+            for (h in f.files) ready += h to inside[h.uri]
         }
-        // Lo que sigue en la galería no hace falta dos veces.
         hub.attic.remove(useless)
-        Stored(gone, freed, left)
+        Stored(ready, left)
     }
 
     /** Devuelve fotos a la galería, a la carpeta que les toca, y las saca del .zip. */

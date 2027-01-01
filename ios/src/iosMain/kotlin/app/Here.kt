@@ -8,7 +8,7 @@ object Here {
     const val NFC = false
     const val DISK = false
     const val FOLDERS = false
-    const val TIDY = false
+    const val TIDY = true
     const val GATHER = false
     const val UPDATES = false
 }

@@ -83,7 +83,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.alphareimagined.Chores
 import app.alphareimagined.Count
@@ -237,7 +236,7 @@ private fun Review(found: Tidying.Found, prints: Prints, go: (Chores) -> Unit) {
             Primary(say.tidyGo, { go(Chores(if (twins) plan.twins else emptyList(), away, small, raws, plan.strips.map { s -> s.frames.mapNotNullTo(HashSet()) { c -> c.id.takeIf { it in keep } } })) }, enabled = away.isNotEmpty() || (twins && plan.twins.isNotEmpty()))
         }
     }
-    if (culling) Dialog({ culling = false }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) { AlphaTheme(true) { Culling(plan.strips, keep, prints, { culling = false }) { keep = it } } }
+    if (culling) Dialog({ culling = false }, WHOLE) { AlphaTheme(true) { Culling(plan.strips, keep, prints, { culling = false }) { keep = it } } }
 }
 
 /** Tres de las que se quedan, en un montón. */
@@ -341,7 +340,7 @@ private fun Print(id: String, prints: Prints, modifier: Modifier, scale: Content
 
 /** La serie a pantalla completa, para decidir mirando. */
 @Composable
-private fun Loupe(l: List<Held>, start: Int, prints: Prints, close: () -> Unit, foot: @Composable (Int) -> Unit) = Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+private fun Loupe(l: List<Held>, start: Int, prints: Prints, close: () -> Unit, foot: @Composable (Int) -> Unit) = Dialog(close, WHOLE) {
     AlphaTheme(true) {
         val pager = rememberPagerState(start) { l.size }
         Box(Modifier.fillMaxSize().background(Color.Black)) {

@@ -14,7 +14,11 @@ import app.alphareimagined.ui.Root
 import app.alphareimagined.ui.Router
 import app.alphareimagined.ui.Screen
 import app.alphareimagined.ui.isDark
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import platform.UIKit.UIApplication
+import platform.UIKit.UIBackgroundTaskInvalid
 import platform.UIKit.UIApplicationOpenSettingsURLString
 import platform.UIKit.UIStatusBarStyleDarkContent
 import platform.UIKit.UIStatusBarStyleLightContent
@@ -23,7 +27,15 @@ import platform.UIKit.setStatusBarStyle
 
 /** Lo primero que llama Swift. [brain] es quien ejecuta los modelos, si los hay. */
 fun start(brain: ai.onnxruntime.Brain?) { ai.onnxruntime.Brains.one = brain; me = App(); me.onCreate()
+    me.hub.scope.launch { combine(me.hub.transfers.active, me.hub.lab.state, me.hub.twofold.state) { a, _, _ -> a || me.hub.lab.busy || me.hub.twofold.busy }.distinctUntilChanged().collect(::hold) }
     (platform.Foundation.NSProcessInfo.processInfo.environment["ALPHA_CAMERA"] as? String)?.let { app.alphareimagined.link.WifiLink.test = it }
+}
+
+/** Al salir de la app con algo a medias, iOS da un rato para terminarlo. Lo que no dé tiempo sigue al volver. */
+private var held = UIBackgroundTaskInvalid
+private fun hold(on: Boolean) {
+    fun drop() { if (held != UIBackgroundTaskInvalid) { UIApplication.sharedApplication.endBackgroundTask(held); held = UIBackgroundTaskInvalid } }
+    if (on) held = UIApplication.sharedApplication.beginBackgroundTaskWithName("alpha") { drop() } else drop()
 }
 
 private val router = Router()

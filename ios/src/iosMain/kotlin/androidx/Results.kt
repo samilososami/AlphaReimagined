@@ -67,6 +67,9 @@ object ActivityResultContracts {
     class RequestPermission : ActivityResultContract<String, Boolean>() { override fun go(i: String, done: (Boolean) -> Unit) = ask(i, done) }
     class RequestMultiplePermissions : ActivityResultContract<Array<String>, Map<String, Boolean>>() { override fun go(i: Array<String>, done: (Map<String, Boolean>) -> Unit) { val o = HashMap<String, Boolean>(); fun next(n: Int) { if (n == i.size) done(o) else ask(i[n]) { o[i[n]] = it; next(n + 1) } }; next(0) } }
     class StartActivityForResult : ActivityResultContract<Intent, ActivityResult>() { override fun go(i: Intent, done: (ActivityResult) -> Unit) = done(ActivityResult(0, null)) }
+    class StartIntentSenderForResult : ActivityResultContract<androidx.activity.result.IntentSenderRequest, ActivityResult>() { override fun go(i: androidx.activity.result.IntentSenderRequest, done: (ActivityResult) -> Unit) = done(ActivityResult(0, null)) }
+    /** El archivo se escribe aparte y, al cerrarlo, iOS pregunta dónde va. */
+    class CreateDocument(type: String) : ActivityResultContract<String, Uri?>() { override fun go(i: String, done: (Uri?) -> Unit) = done(Uri.fromFile(File(File(me.cacheDir, "export").apply { mkdirs() }, i))) }
     class OpenDocumentTree : ActivityResultContract<Uri?, Uri?>() { override fun go(i: Uri?, done: (Uri?) -> Unit) = done(null) }
     class OpenMultipleDocuments : ActivityResultContract<Array<String>, List<Uri>>() { override fun go(i: Array<String>, done: (List<Uri>) -> Unit) { val e = DocEar(done); ears += e; val p = UIDocumentPickerViewController(forOpeningContentTypes = listOf(UTTypeItem), asCopy = true); p.allowsMultipleSelection = true; p.delegate = e; front()?.presentViewController(p, true, null) } }
     class PickVisualMedia : ActivityResultContract<androidx.activity.result.PickVisualMediaRequest, Uri?>() {

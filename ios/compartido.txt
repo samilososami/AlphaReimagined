@@ -14,10 +14,10 @@ ui/*.kt
 !MainActivity.kt
 !*Service.kt
 !Gatherer.kt
-!Tidier.kt
 !Webcam.kt
 !data/Saver.kt
 !data/Paper.kt
+!data/Stock.kt
 !data/Occupied.kt
 !data/Painter.kt
 !data/Recorder.kt
@@ -25,5 +25,5 @@ ui/*.kt
 !ui/Finder.kt
 !ui/Projection.kt
 !ui/Gather.kt
+!ui/Whole.kt
 !ui/WebcamScreen.kt
-!ui/Tidy.kt

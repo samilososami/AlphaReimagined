@@ -61,6 +61,7 @@ class ContentResolver {
     fun openInputStream(u: Uri): InputStream? = FileInputStream(app.alphareimagined.data.Roll.file(u))
     fun openFileDescriptor(u: Uri, mode: String): ParcelFileDescriptor? = ParcelFileDescriptor.open(app.alphareimagined.data.Roll.file(u), ParcelFileDescriptor.MODE_READ_ONLY)
     fun openAssetFileDescriptor(u: Uri, mode: String): AssetFileDescriptor? = AssetFileDescriptor(app.alphareimagined.data.Roll.file(u).length())
+    fun openOutputStream(u: Uri, mode: String): java.io.OutputStream? { val f = java.io.FileOutputStream(File(u.path)); return object : java.io.OutputStream() { override fun write(b: Int) = f.write(b); override fun write(b: ByteArray, o: Int, n: Int) = f.write(b, o, n); override fun close() { f.close(); app.alphareimagined.launch(Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, u)) } } }
     /** Solo se pregunta una cosa: cómo se llama. */
     fun query(u: Uri, c: Array<String>?, w: String?, a: Array<String>?, o: String?): Cursor? = app.alphareimagined.data.Roll.nameOf(u)?.let { Cursor(listOf(arrayOf(it))) }
     fun loadThumbnail(u: Uri, s: android.util.Size, x: Any?) = app.alphareimagined.data.Roll.thumbnail(u, s.width, s.height)
