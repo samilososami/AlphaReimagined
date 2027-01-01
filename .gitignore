@@ -5,3 +5,7 @@ local.properties
 keystore.properties
 .kotlin/
 __pycache__/
+
+# Registros que deja Java si un proceso se corta
+hs_err_pid*.log
+replay_pid*.log
