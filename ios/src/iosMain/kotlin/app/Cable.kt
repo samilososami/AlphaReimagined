@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import platform.Foundation.NSData
 import platform.Foundation.NSError
+import platform.Foundation.NSSelectorFromString
 import platform.ImageCaptureCore.*
 import platform.darwin.NSObject
 
@@ -37,7 +38,12 @@ class UsbLink(context: Context) {
     }
     fun scan(denied: Boolean = false) = onMain {
         if (b != null) return@onMain
-        b = ICDeviceBrowser().apply { delegate = ear; requestControlAuthorizationWithCompletion { s -> Trace.add("USB: permission $s"); onMain { start() } } }
+        val x = ICDeviceBrowser().also { b = it }; x.delegate = ear
+        // No todos los sistemas traen todo (el simulador, por ejemplo): se pregunta antes, que llamar a lo que no hay cierra la app.
+        fun has(s: String) = x.respondsToSelector(NSSelectorFromString(s))
+        if (!has("start")) Trace.add("USB: not available on this device")
+        else if (has("requestControlAuthorizationWithCompletion:")) x.requestControlAuthorizationWithCompletion { s -> Trace.add("USB: permission $s"); onMain { x.start() } }
+        else x.start()
     }
     fun ask(device: UsbDevice) {}
     suspend fun settle() {}

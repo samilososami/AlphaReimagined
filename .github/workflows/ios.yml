@@ -52,6 +52,7 @@ jobs:
           mkdir -p "$CAPTURAS"; /tmp/py/bin/python ../tools/fakecam.py /tmp/tarjeta > /tmp/capturas/camara.log 2>&1 &
           xcrun simctl boot 'iPhone 17 Pro' || true; xcrun simctl bootstatus 'iPhone 17 Pro' > /dev/null
           xcrun simctl install booted /tmp/dd/Build/Products/Debug-iphonesimulator/Alpha.app
+          cp pruebas/log.mp4 /tmp/log.mp4; /tmp/py/bin/python -c "from PIL import Image; [Image.open(f'../app/src/main/assets/twice/{k}.webp').convert('RGB').resize((n,round(n*Image.open(f'../app/src/main/assets/twice/{k}.webp').height/Image.open(f'../app/src/main/assets/twice/{k}.webp').width))).save(f'/tmp/{k}.jpg',quality=92) for k,n in (('a',2400),('b',3000))]"
           xcrun simctl addmedia booted pruebas/log.mp4 $(ls /tmp/tarjeta/*.JPG | head -3)
           xcrun simctl privacy booted grant photos app.alphareimagined; xcrun simctl status_bar booted override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3
           set -o pipefail; TEST_RUNNER_CAPTURAS="$CAPTURAS" xcodebuild test-without-building -project Alpha.xcodeproj -scheme Alpha -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath /tmp/dd 2>&1 | grep -vE "^\s*$|IDETestOperations|Testing started" | tail -60
@@ -60,7 +61,14 @@ jobs:
         run: |
           set +e
           D=$(xcrun simctl get_app_container booted app.alphareimagined data) && tail -80 "$D/Library/Application Support/connection.log" | tee "$CAPTURAS/connection.log"
-          ls ~/Library/Logs/DiagnosticReports | grep -i alpha && head -c 6000 "$(ls -t ~/Library/Logs/DiagnosticReports/Alpha* | head -1)"; ls -la "$CAPTURAS"
+          cp ~/Library/Logs/DiagnosticReports/Alpha* "$CAPTURAS/" 2>/dev/null; ls -la "$CAPTURAS"
+          python3 - <<'PY'
+          import glob,json,os
+          for f in sorted(glob.glob(os.environ['CAPTURAS']+'/Alpha*')):
+              j=json.loads(open(f).read().split('\n',1)[1]); print('CIERRE',os.path.basename(f),j.get('exception',{}).get('type'),j.get('asi'))
+              b=j.get('lastExceptionBacktrace') or j['threads'][j.get('faultingThread',0)]['frames']
+              for x in b[:22]: print('   ',x.get('symbol'))
+          PY
       - uses: actions/upload-artifact@v5
         if: always()
         with: { name: capturas, path: /tmp/capturas, retention-days: 5 }

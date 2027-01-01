@@ -59,6 +59,8 @@ private class DocEar(private val done: (List<Uri>) -> Unit) : NSObject(), UIDocu
     override fun documentPickerWasCancelled(controller: UIDocumentPickerViewController) { ears -= this; done(emptyList()) }
 }
 private fun photos(r: androidx.activity.result.PickVisualMediaRequest, max: Int, done: (List<Uri>) -> Unit) {
+    // En las pruebas no hay quien toque el selector de Apple: se le dice de antemano qué se elige.
+    (platform.Foundation.NSProcessInfo.processInfo.environment["ALPHA_PICK"] as? String)?.let { l -> val clip = r.mediaType === ActivityResultContracts.PickVisualMedia.VideoOnly; onMain { done(l.split(',').filter { it.endsWith(".mp4") == clip }.take(max).map { Uri.fromFile(File(it)) }) }; return }
     val c = PHPickerConfiguration(); c.selectionLimit = max.toLong(); c.filter = if (r.mediaType === ActivityResultContracts.PickVisualMedia.VideoOnly) PHPickerFilter.videosFilter else PHPickerFilter.imagesFilter
     val e = Ear(done); ears += e; val p = PHPickerViewController(c); p.delegate = e; front()?.presentViewController(p, true, null)
 }

@@ -21,6 +21,7 @@ final class Paseo: XCTestCase {
         _ = Self.sinEsperas; continueAfterFailure = true
         try? FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
         app.launchEnvironment["ALPHA_CAMERA"] = "127.0.0.1"
+        app.launchEnvironment["ALPHA_PICK"] = "/tmp/a.jpg,/tmp/b.jpg,/tmp/log.mp4"
     }
 
     private func wait(_ s: TimeInterval) { Thread.sleep(forTimeInterval: s) }
@@ -61,15 +62,8 @@ final class Paseo: XCTestCase {
         app.launch(); wait(5)
         guard tap("Edit") else { return }
         shot("editar", after: 5)
-        if tap("LUTs") { shot("luts", after: 4); if tap("Choose a video") { pick("video", 1, "selector-video"); wait(8); shot("revelado-antes", after: 6); tree("revelado"); develop(); back() } }
-        if tap("Double exposure") { shot("doble", after: 4); if tap("Choose photos") { pick("foto", 2, "selector-fotos"); shot("doble-hecha", after: 14); tree("doble-hecha"); if tap("Save") { allow(); shot("doble-guardada", after: 14) } } }
-    }
-    private func pick(_ what: String, _ n: Int, _ name: String) {
-        wait(6); shot(name); tree(name)
-        let l = app.images.matching(NSPredicate(format: what == "video" ? "label BEGINSWITH[c] 'video'" : "label BEGINSWITH[c] 'photo'"))
-        guard l.firstMatch.waitForExistence(timeout: 10) else { XCTFail("selector vacío"); return }
-        for i in 0..<n { l.element(boundBy: i).tap(); wait(1) }
-        if n > 1 { tap("Add", wait: 5) }
+        if tap("LUTs") { shot("luts", after: 4); if tap("Choose a video") { shot("revelado-antes", after: 14); tree("revelado"); develop(); back(); wait(1); back() } }
+        if tap("Double exposure") { shot("doble", after: 4); if tap("Choose photos") { shot("doble-hecha", after: 16); tree("doble-hecha"); if tap("Save") { allow(); shot("doble-guardada", after: 14) } } }
     }
     private func develop() {
         if app.staticTexts["Not log"].exists, tap("Not log", wait: 4) { wait(2); tree("curvas"); shot("curvas"); tap("S-Log3", wait: 4) }
