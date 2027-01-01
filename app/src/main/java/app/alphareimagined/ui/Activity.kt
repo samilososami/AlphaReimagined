@@ -141,7 +141,7 @@ private fun Heat(per: Map<LocalDate, Tally>, months: Map<YearMonth, Tally>, peak
     }
 }
 
-private val Cell = 21.dp
+private val CellSize = 21.dp
 private val Pitch = 25.dp
 
 /** Semanas en columnas y días en filas, hasta hoy, con los meses arriba. */
@@ -163,7 +163,7 @@ private fun DayHeat(per: Map<LocalDate, Tally>, most: Int, picked: LocalDate, pi
                     if (w in 0 until weeks && d in 0..6) start.plusDays(w * 7L + d).takeIf { !it.isAfter(end) }?.let(pick)
                 }
             }) {
-                val s = Pitch.toPx(); val c = Cell.toPx(); val gap = (s - c) / 2; val r = CornerRadius(6.5.dp.toPx())
+                val s = Pitch.toPx(); val c = CellSize.toPx(); val gap = (s - c) / 2; val r = CornerRadius(6.5.dp.toPx())
                 for (w in 0 until weeks) for (d in 0..6) {
                     val day = start.plusDays(w * 7L + d)
                     if (day.isAfter(end)) break

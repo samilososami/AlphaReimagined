@@ -1,8 +1,5 @@
 package app.alphareimagined.ui
 
-import android.app.usage.StorageStatsManager
-import android.os.Process
-import android.os.storage.StorageManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -53,6 +50,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.alphareimagined.Hub
+import app.alphareimagined.data.occupied
 import app.alphareimagined.core.say
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -71,11 +69,8 @@ fun StorageScreen(hub: Hub, back: () -> Unit, open: (Screen) -> Unit) {
     val sizes by produceState<LongArray?>(null, round, here, mine, aside, say) {
         value = withContext(Dispatchers.IO) {
             val eye = listOf("vision/eye.onnx", "vision/cut.onnx").sumOf { m -> runCatching { app.assets.openFd(m).use { it.length } }.getOrDefault(0L) }
-            // Lo que cuenta el propio Android; si no contesta, lo que se vea desde dentro.
-            val s = runCatching { app.getSystemService(StorageStatsManager::class.java).queryStatsForPackage(StorageManager.UUID_DEFAULT, app.packageName, Process.myUserHandle()) }.getOrNull()
-            val body = s?.appBytes ?: java.io.File(app.applicationInfo.sourceDir).length()
+            val (body, inside) = occupied(app)
             val luts = hub.looks.size; val zip = hub.attic.length; val prev = hub.images.diskSize(); val light = hub.lab.lightSize
-            val inside = s?.dataBytes ?: app.dataDir.walk().filter { it.isFile }.sumOf { it.length() }
             longArrayOf((body - eye).coerceAtLeast(0), minOf(eye, body), luts, zip, prev, light, (inside - luts - zip - prev - light).coerceAtLeast(0), app.filesDir.usableSpace)
         }
     }

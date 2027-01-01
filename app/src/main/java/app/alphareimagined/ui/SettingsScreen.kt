@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.alphareimagined.Here
 import app.alphareimagined.Hub
 import app.alphareimagined.Tidying
 import app.alphareimagined.Updating
@@ -139,19 +140,19 @@ fun SettingsView(s: Settings, count: Int, back: () -> Unit, set: ((Settings) -> 
             Section(say.sync) {
                 SwitchRow(say.skipCopies, say.skipCopiesNote, s.skipDuplicates, Icons.Sync) { v -> set { it.copy(skipDuplicates = v) } }
                 SwitchRow(say.matchGallery, say.matchGalleryNote, s.matchGallery, Icons.Search, match)
-                Row2(say.gather, say.gatherNote, gather, Icons.Gather)
+                if (Here.GATHER) Row2(say.gather, say.gatherNote, gather, Icons.Gather)
                 Row2(say.forget, say.forgetNote(say.files(count)), { forgetting = true }, Icons.Clock, {})
             }
             Section(say.recognition) {
                 if (eyes.able) SwitchRow(say.recognize, say.recognizeNote, s.recognize, Icons.Subjects, eyes.turn) else Row2(say.recognize, say.recognizeUnable, null, Icons.Subjects) {}
-                Row2(say.tidy, say.tidyNote, tidy, Icons.Alike)
+                if (Here.TIDY) Row2(say.tidy, say.tidyNote, tidy, Icons.Alike)
                 if (eyes.lessons > 0) Row2(say.forgetTaught, say.taught(eyes.lessons), eyes.unlearn, Icons.Pencil, {})
                 if (eyes.count > 0) Row2(say.recognized, say.photos(eyes.count), { blinding = true }, Icons.Trash, {})
             }
             Section(say.connection) {
                 SwitchRow(say.autoConnect, say.autoConnectNote, s.autoConnect, Icons.Camera) { v -> set { it.copy(autoConnect = v) } }
                 SwitchRow(say.releaseWifi, say.releaseWifiNote, s.releaseWifi, Icons.Wifi) { v -> set { it.copy(releaseWifi = v) } }
-                Choice(Icons.Cable, say.usbAccess, say.usbAccessNote) {
+                if (Here.CABLE) Choice(Icons.Cable, say.usbAccess, say.usbAccessNote) {
                     Segments(listOf(Triple(UsbAccess.AUTO, say.usbAuto, null), Triple(UsbAccess.DIRECT, say.usbDirect, null), Triple(UsbAccess.SYSTEM, say.usbSystem, null)), s.usb, { v -> set { it.copy(usb = v) } })
                 }
                 for (c in s.cameras) Row2(c.model, c.ssid, null, Icons.Camera) {
@@ -169,7 +170,7 @@ fun SettingsView(s: Settings, count: Int, back: () -> Unit, set: ((Settings) -> 
                 SwitchRow(say.haptics, null, s.haptics, Icons.Vibrate) { v -> set { it.copy(haptics = v) } }
                 SwitchRow(say.sounds, say.soundsNote, s.sounds, Icons.Sound) { v -> set { it.copy(sounds = v) } }
                 Row2(say.shareLog, say.shareLogNote, rememberReport(), Icons.Log)
-                update()
+                if (Here.UPDATES) update()
             }
             T(say.about, Type.small, t.soft, Modifier.padding(start = 8.dp, top = 26.dp))
             Credits()
@@ -185,7 +186,7 @@ fun SettingsView(s: Settings, count: Int, back: () -> Unit, set: ((Settings) -> 
             T(say.whereToSave, Type.title, modifier = Modifier.padding(horizontal = 18.dp).padding(bottom = 8.dp))
             for ((path, note) in listOf(Settings.DEFAULT_FOLDER to say.folderDefault, Settings.PICTURES_FOLDER to say.folderPictures))
                 Row2(path, note, { set { it.copy(folder = path) }; folders = false }) { if (s.folder == path) Icon(Icons.Check, null, Modifier.size(22.dp), tint = t.accentInk) }
-            Row2(say.folderOther, if (s.isTree) s.folderLabel else say.folderOtherNote, { folders = false; pick.launch(null) }) {
+            if (Here.FOLDERS) Row2(say.folderOther, if (s.isTree) s.folderLabel else say.folderOtherNote, { folders = false; pick.launch(null) }) {
                 Icon(if (s.isTree) Icons.Check else Icons.Next, null, Modifier.size(22.dp), tint = if (s.isTree) t.accentInk else t.soft)
             }
         }
@@ -203,7 +204,7 @@ private fun Whither(title: String, now: String, label: String, own: Pair<String,
     Sheet(close) {
         T(title, Type.title, modifier = Modifier.padding(horizontal = 18.dp).padding(bottom = 8.dp))
         for ((path, note) in listOf(own, Settings.DEFAULT_FOLDER to say.filmsBeside)) Row2(path, note, { set(path); close() }) { if (now == path) Icon(Icons.Check, null, Modifier.size(22.dp), tint = t.accentInk) }
-        Row2(say.folderOther, if (tree) label else say.folderOtherNote, { pick.launch(null) }) { Icon(if (tree) Icons.Check else Icons.Next, null, Modifier.size(22.dp), tint = if (tree) t.accentInk else t.soft) }
+        if (Here.FOLDERS) Row2(say.folderOther, if (tree) label else say.folderOtherNote, { pick.launch(null) }) { Icon(if (tree) Icons.Check else Icons.Next, null, Modifier.size(22.dp), tint = if (tree) t.accentInk else t.soft) }
     }
 }
 

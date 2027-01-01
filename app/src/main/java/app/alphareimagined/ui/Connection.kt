@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.alphareimagined.Here
 import app.alphareimagined.Hub
 import app.alphareimagined.Phase
 import app.alphareimagined.core.Link
@@ -129,7 +130,7 @@ fun ConnectionCard(phase: Phase, files: Int, busy: Boolean, open: (Screen) -> Un
             link != null -> Quiet(say.disconnect, disconnect, Modifier.weight(1f), Icons.Power)
             lost != null -> { Quiet(say.disconnect, disconnect, Modifier.weight(1f), Icons.Power); Primary(say.reconnect, retry, Modifier.weight(1f)) }
             // Por Bluetooth se maneja, pero las fotos solo pasan por cable o por Wi-Fi.
-            else -> { Quiet(say.cable, { open(Screen.Usb) }, Modifier.weight(1f), Icons.Cable); Quiet("Wi-Fi", { open(Screen.Wifi) }, Modifier.weight(1f), Icons.Wifi) }
+            else -> { if (Here.CABLE) Quiet(say.cable, { open(Screen.Usb) }, Modifier.weight(1f), Icons.Cable); Quiet("Wi-Fi", { open(Screen.Wifi) }, Modifier.weight(1f), Icons.Wifi) }
         }
     }
     if (blue != null) Quiet(say.blueUse, { open(Screen.Blue) }, Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp), Icons.Bluetooth)

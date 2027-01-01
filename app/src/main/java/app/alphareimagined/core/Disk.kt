@@ -162,15 +162,18 @@ abstract class Volume(protected val disk: Disk, protected val start: Long) : Sto
 
     class Run(val first: Long, var count: Long)
 
-    private val runs = object : LinkedHashMap<Long, List<Run>>(16, .75f, true) {
-        override fun removeEldestEntry(e: Map.Entry<Long, List<Run>>) = size > 24
-    }
+    /** De los últimos archivos consultados. El que más lleva sin usarse se va primero. */
+    private val runs = LinkedHashMap<Long, List<Run>>()
 
     /** Tramos seguidos de un archivo. En los marcados como continuos no hace falta mirar la tabla. */
-    private fun runs(node: Node): List<Run> = runs.getOrPut((node as Chain).first) {
-        val n = node
-        if (n.first < 2) return@getOrPut emptyList()
-        if (n.solid) return@getOrPut listOf(Run(n.first, (n.size + clusterBytes - 1) / clusterBytes))
+    private fun runs(node: Node): List<Run> {
+        val n = node as Chain
+        return (runs.remove(n.first) ?: follow(n)).also { runs[n.first] = it; if (runs.size > 24) runs.remove(runs.keys.first()) }
+    }
+
+    private fun follow(n: Chain): List<Run> {
+        if (n.first < 2) return emptyList()
+        if (n.solid) return listOf(Run(n.first, (n.size + clusterBytes - 1) / clusterBytes))
         val out = ArrayList<Run>()
         var c = n.first
         var guard = 0L
@@ -179,7 +182,7 @@ abstract class Volume(protected val disk: Disk, protected val start: Long) : Sto
             if (last != null && last.first + last.count == c) last.count++ else out += Run(c, 1)
             c = next(c)
         }
-        out
+        return out
     }
 
     private fun raw(dir: Node): ByteArray {

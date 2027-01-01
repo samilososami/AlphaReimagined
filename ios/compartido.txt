@@ -1,0 +1,30 @@
+# Qué archivos de ../app/src/main/java/app/alphareimagined compila también el iPhone. Con «!» delante, menos ese.
+core/*.kt
+data/*.kt
+link/CamCode.kt
+link/Fetch.kt
+ui/*.kt
+*.kt
+# Las versiones nuevas las pone la App Store.
+!core/Edition.kt
+!Updater.kt
+# Solo existen en Android, o tienen su propia versión en src/.
+!Here.kt
+!MainActivity.kt
+!*Service.kt
+!Bond.kt
+!Gatherer.kt
+!Tidier.kt
+!Webcam.kt
+!data/Saver.kt
+!data/Paper.kt
+!data/Occupied.kt
+!data/Painter.kt
+!data/Recorder.kt
+!data/TreeStore.kt
+!ui/Finder.kt
+!ui/Projection.kt
+!ui/Gather.kt
+!ui/BlueScreen.kt
+!ui/WebcamScreen.kt
+!ui/Tidy.kt

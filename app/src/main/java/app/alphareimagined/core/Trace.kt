@@ -45,7 +45,7 @@ object Trace {
 
     private fun store(line: String) { runCatching { file?.run { write(line + "\n"); flush() } } }
 
-    @Synchronized fun text(): String = lines.joinToString("\n").trim()
+    fun text(): String = synchronized(this) { lines.joinToString("\n").trim() }
 }
 
 internal fun hex(v: Int) = "0x%04X".format(v)

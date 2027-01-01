@@ -41,7 +41,7 @@ class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 8)
 
     fun memos(eye: Int): HashMap<String, Memo> = readableDatabase.rawQuery("SELECT uri, size, stamp, taken, camera, edited, eye, print, crisp, gist, digest FROM phone", null).use { c ->
         val out = HashMap<String, Memo>()
-        while (c.moveToNext()) out[c.getString(0)] = Memo(c.getLong(1), c.getLong(2), c.getLong(3), c.getInt(4) == 1, c.getInt(5) == 1,
+        while (c.moveToNext()) out[c.getString(0)!!] = Memo(c.getLong(1), c.getLong(2), c.getLong(3), c.getInt(4) == 1, c.getInt(5) == 1,
             if (c.isNull(7) || c.getInt(6) != eye) null else Glance(Glance.of(c.getBlob(7))), if (c.isNull(8)) null else c.getFloat(8), c.getString(9), c.getString(10))
         out
     }
@@ -74,7 +74,7 @@ class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 8)
     fun tidied(): List<Tidied> = readableDatabase.rawQuery("SELECT at, seen, dropped, aside, freed FROM tidied ORDER BY at DESC LIMIT 12", null).use { c -> buildList { while (c.moveToNext()) add(Tidied(c.getLong(0), c.getInt(1), c.getInt(2), c.getInt(3), c.getLong(4))) } }
     fun tidied(t: Tidied) { writableDatabase.insertWithOnConflict("tidied", null, ContentValues().apply { put("at", t.at); put("seen", t.seen); put("dropped", t.dropped); put("aside", t.aside); put("freed", t.freed) }, SQLiteDatabase.CONFLICT_REPLACE) }
 
-    fun settled(): Map<String, Long> = readableDatabase.rawQuery("SELECT uri, tag FROM settled", null).use { c -> buildMap { while (c.moveToNext()) put(c.getString(0), c.getLong(1)) } }
+    fun settled(): Map<String, Long> = readableDatabase.rawQuery("SELECT uri, tag FROM settled", null).use { c -> buildMap { while (c.moveToNext()) put(c.getString(0)!!, c.getLong(1)) } }
     fun settle(groups: List<Collection<String>>, at: Long) = writableDatabase.run {
         beginTransaction()
         try {
@@ -90,7 +90,7 @@ class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 8)
     private fun lessons(db: SQLiteDatabase) { db.execSQL("CREATE TABLE lesson(key TEXT PRIMARY KEY, eye INTEGER, subject TEXT, print BLOB)") }
 
     fun lessons(eye: Int): Map<String, Glance> = readableDatabase.rawQuery("SELECT key, subject, print FROM lesson WHERE eye=?", arrayOf("$eye")).use { c ->
-        buildMap { while (c.moveToNext()) put(c.getString(0), Glance(Glance.of(c.getBlob(2)), Subject.entries.firstOrNull { it.name == c.getString(1) })) }
+        buildMap { while (c.moveToNext()) put(c.getString(0)!!, Glance(Glance.of(c.getBlob(2)), Subject.entries.firstOrNull { it.name == c.getString(1) })) }
     }
     fun teach(key: String, g: Glance, eye: Int) {
         writableDatabase.insertWithOnConflict("lesson", null, ContentValues().apply { put("key", key); put("eye", eye); put("subject", g.subject?.name); put("print", g.bytes()) }, SQLiteDatabase.CONFLICT_REPLACE)
@@ -100,9 +100,9 @@ class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 8)
     /** Copias ya revisadas de principio a fin. Las incompletas esperan aquí a que se vuelvan a descargar. */
     private fun audits(db: SQLiteDatabase) { db.execSQL("CREATE TABLE audit(uri TEXT PRIMARY KEY, key TEXT, sound INTEGER)") }
 
-    fun audited(): Set<String> = readableDatabase.rawQuery("SELECT uri FROM audit WHERE sound=1", null).use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
+    fun audited(): Set<String> = readableDatabase.rawQuery("SELECT uri FROM audit WHERE sound=1", null).use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)!!) } }
     /** Clave de la toma -> copia incompleta que sigue en el móvil. */
-    fun broken(): Map<String, String> = readableDatabase.rawQuery("SELECT key, uri FROM audit WHERE sound=0", null).use { c -> buildMap { while (c.moveToNext()) put(c.getString(0), c.getString(1)) } }
+    fun broken(): Map<String, String> = readableDatabase.rawQuery("SELECT key, uri FROM audit WHERE sound=0", null).use { c -> buildMap { while (c.moveToNext()) put(c.getString(0)!!, c.getString(1)!!) } }
     fun audit(key: String, uri: String, sound: Boolean) {
         writableDatabase.insertWithOnConflict("audit", null, ContentValues().apply { put("uri", uri); put("key", key); put("sound", if (sound) 1 else 0) }, SQLiteDatabase.CONFLICT_REPLACE)
     }
@@ -112,7 +112,7 @@ class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 8)
     private fun looks(db: SQLiteDatabase) { db.execSQL("CREATE TABLE glance(key TEXT PRIMARY KEY, eye INTEGER, print BLOB, crisp REAL)") }
 
     fun glances(eye: Int): Map<String, Glance> = readableDatabase.rawQuery("SELECT key, print, crisp FROM glance WHERE eye=?", arrayOf("$eye")).use { c ->
-        buildMap { while (c.moveToNext()) put(c.getString(0), Glance(Glance.of(c.getBlob(1)), null, if (c.isNull(2)) null else c.getFloat(2))) }
+        buildMap { while (c.moveToNext()) put(c.getString(0)!!, Glance(Glance.of(c.getBlob(1)), null, if (c.isNull(2)) null else c.getFloat(2))) }
     }
     fun putGlances(items: Map<String, Glance>, eye: Int) = writableDatabase.run {
         beginTransaction()
@@ -132,7 +132,7 @@ class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 8)
     }
 
     fun saved(): List<Saved> = readableDatabase.rawQuery("SELECT key, loose, uri FROM saved", null).use { c ->
-        buildList { while (c.moveToNext()) add(Saved(c.getString(0), c.getString(1), c.getString(2))) }
+        buildList { while (c.moveToNext()) add(Saved(c.getString(0)!!, c.getString(1)!!, c.getString(2)!!)) }
     }
 
     fun remember(shot: Shot, uri: String) {
@@ -159,9 +159,9 @@ class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 8)
     fun shelves(): Shelves = readableDatabase.run {
         fun <T> rows(sql: String, f: (Cursor) -> T) = rawQuery(sql, null).use { c -> buildList { while (c.moveToNext()) add(f(c)) } }
         Shelves(
-            rows("SELECT id, name FROM album ORDER BY name COLLATE NOCASE") { Album(it.getLong(0), it.getString(1)) },
-            rows("SELECT key, album FROM album_shot") { it.getString(0) to it.getLong(1) }.toMap(),
-            rows("SELECT day, album FROM album_day") { LocalDate.parse(it.getString(0)) to it.getLong(1) }.toMap(),
+            rows("SELECT id, name FROM album ORDER BY name COLLATE NOCASE") { Album(it.getLong(0), it.getString(1)!!) },
+            rows("SELECT key, album FROM album_shot") { it.getString(0)!! to it.getLong(1) }.toMap(),
+            rows("SELECT day, album FROM album_day") { LocalDate.parse(it.getString(0)!!) to it.getLong(1) }.toMap(),
         )
     }
 
@@ -188,7 +188,7 @@ class Ledger(context: Context) : SQLiteOpenHelper(context, "ledger.db", null, 8)
     fun metas(): Map<String, Meta> = readableDatabase.rawQuery("SELECT * FROM meta", null).use { c ->
         fun d(i: Int) = if (c.isNull(i)) null else c.getDouble(i)
         buildMap {
-            while (c.moveToNext()) put(c.getString(0), Meta(
+            while (c.moveToNext()) put(c.getString(0)!!, Meta(
                 c.getString(1), if (c.isNull(2)) null else c.getInt(2), d(3), d(4), d(5), d(6), d(7), c.getInt(8), c.getString(9), c.getString(10)?.let { g -> Gamma.entries.firstOrNull { it.name == g } }))
         }
     }

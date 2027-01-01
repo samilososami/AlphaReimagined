@@ -289,8 +289,6 @@ fun Culling(l: List<Strip>, keep: Set<String>, prints: Prints, close: () -> Unit
 private fun Panel(content: @Composable () -> Unit) = Column(Modifier.padding(horizontal = 14.dp).padding(bottom = 10.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(tones.surface).padding(vertical = 4.dp)) { content() }
 
 /** El negro cálido de la película, igual de día que de noche. */
-internal val Base = Color(0xFF171310)
-private val Hole = Color(0xFF3A332D)
 /** Lo que queda de un RAW de Sony tras el .zip. */
 private const val RAW = .97
 /** Lo que mide una foto en la tira. */
@@ -334,7 +332,6 @@ private fun Shown(c: Cell, i: Int, on: Boolean, now: Boolean, prints: Prints, ta
     }
 }
 
-internal fun DrawScope.holes(y: Float, n: Int) { val step = size.width / n; val w = step * .56f; for (k in 0 until n) drawRoundRect(Hole, Offset(step * k + (step - w) / 2, y), Size(w, 6.dp.toPx()), CornerRadius(1.6.dp.toPx())) }
 
 @Composable
 private fun Print(id: String, prints: Prints, modifier: Modifier, scale: ContentScale) {

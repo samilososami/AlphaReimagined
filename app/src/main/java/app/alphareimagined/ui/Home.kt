@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.alphareimagined.Here
 import app.alphareimagined.Hub
 import app.alphareimagined.Phase
 import app.alphareimagined.R
@@ -98,13 +99,13 @@ fun HomeView(live: Phase.Online?, count: Int, hero: HeroState, open: (Screen) ->
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Tile(say.cable, say.cableNote, R.drawable.tile_usb, Modifier.weight(1f)) { open(if (live?.link == Link.USB && !live.remote) Screen.Gallery else Screen.Usb) }
+                if (Here.CABLE) Tile(say.cable, say.cableNote, R.drawable.tile_usb, Modifier.weight(1f)) { open(if (live?.link == Link.USB && !live.remote) Screen.Gallery else Screen.Usb) }
                 Tile("Wi-Fi", say.wifiNote, R.drawable.tile_wifi, Modifier.weight(1f)) { open(if (live?.link == Link.WIFI && !live.remote) Screen.Gallery else Screen.Wifi) }
             }
             Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) {
                 Tool(Icons.Shoot, say.shoot, Modifier.weight(1f)) { open(Screen.Shoot) }
-                Tool(Icons.Webcam, say.webcam, Modifier.weight(1f)) { open(Screen.Webcam) }
-                Tool(Icons.Bluetooth, "Bluetooth", Modifier.weight(1f)) { open(Screen.Blue) }
+                if (Here.WEBCAM) Tool(Icons.Webcam, say.webcam, Modifier.weight(1f)) { open(Screen.Webcam) }
+                if (Here.BLUETOOTH) Tool(Icons.Bluetooth, "Bluetooth", Modifier.weight(1f)) { open(Screen.Blue) }
                 Tool(Icons.Edit, say.edit, Modifier.weight(1f)) { open(Screen.Edit) }
             }
             if (count > 0) Row(

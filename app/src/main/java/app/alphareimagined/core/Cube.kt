@@ -165,11 +165,11 @@ class Cube(val side: Int, val data: ShortArray, val takes: Gamma) {
 class Plate(val width: Int, val height: Int, val light: FloatArray) {
     private val feeds = HashMap<Gamma, FloatArray>()
     /** Como la grabaría una cámara con esa curva; con [Gamma.PLAIN], como se ve sin ningún LUT. */
-    @Synchronized fun feed(g: Gamma): FloatArray = feeds.getOrPut(g) {
+    fun feed(g: Gamma): FloatArray = synchronized(feeds) { feeds.getOrPut(g) {
         val o = FloatArray(light.size); val v = FloatArray(3)
         for (i in light.indices step 3) { for (c in 0..2) v[c] = light[i + c]; Tone.record(g, v); for (c in 0..2) o[i + c] = v[c] }
         o
-    }
+    } }
 
     /** La imagen con el LUT puesto. Sin LUT, el revelado natural. */
     fun print(look: Cube?, strength: Float = 1f): IntArray {

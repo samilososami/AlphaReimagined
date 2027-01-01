@@ -1,10 +1,8 @@
 package app.alphareimagined.ui
 
 import android.graphics.Bitmap
-import android.graphics.SurfaceTexture
 import android.net.Uri
 import android.util.Size
-import android.view.TextureView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -91,7 +89,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LifecyclePauseOrDisposeEffectResult
@@ -307,17 +304,7 @@ private fun LabDesk(hub: Hub, clip: Clip, watch: Clip, back: () -> Unit, choose:
     val lack = grade.look?.takeIf { !hub.looks.ready(it) }?.let { hub.looks.pack(it.pack) }
     LabView(clip, gamma, grade, frames, racks, advice, playing, at, edge, coming[lack?.id]?.let { it.done / lack!!.size.toFloat() }, lack?.let { say.packName(it.id) to it.size }, hub.curator.able,
         LabHands(back, choose, library, lab::develop, lab::wear, lab::strength, lab::stops, lab::suggest, lab::forgetAdvice, view::toggle, { on, x -> dragging = on; view.scrub(on); at = x; view.seek((x * clip.duration).toLong()) }, { edge = it }, { lack?.let { hub.looks.get(listOf(it)) } }, { view.pause(); askNotify(); lab.print() })) {
-        AndroidView({ c ->
-            TextureView(c).apply {
-                isOpaque = true
-                surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                    override fun onSurfaceTextureAvailable(s: SurfaceTexture, w: Int, h: Int) = view.screen(s, w, h)
-                    override fun onSurfaceTextureSizeChanged(s: SurfaceTexture, w: Int, h: Int) { view.resize(w, h) }
-                    override fun onSurfaceTextureDestroyed(s: SurfaceTexture): Boolean { view.leave(s); return false }
-                    override fun onSurfaceTextureUpdated(s: SurfaceTexture) {}
-                }
-            }
-        }, Modifier.fillMaxSize().graphicsLayer { alpha = if (shown) 1f else 0f })
+        Projection(view, Modifier.fillMaxSize().graphicsLayer { alpha = if (shown) 1f else 0f })
     }
 }
 

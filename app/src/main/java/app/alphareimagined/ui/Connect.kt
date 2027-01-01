@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.alphareimagined.Here
 import app.alphareimagined.Hub
 import app.alphareimagined.Phase
 import app.alphareimagined.core.Link
@@ -256,7 +257,7 @@ fun WifiView(
                 AnimatedContent(way, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "way") { if (it != WifiWay.QR) WifiStage(it) else Spacer(Modifier.fillMaxSize()) }
             }
             Column(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp), Arrangement.spacedBy(16.dp)) {
-                Segments(listOf(Triple(WifiWay.QR, say.wayQr, Icons.Qr), Triple(WifiWay.NFC, "NFC", Icons.Nfc), Triple(WifiWay.SETTINGS, say.waySettings, Icons.Wifi)), way, setWay)
+                Segments(listOfNotNull(Triple(WifiWay.QR, say.wayQr, Icons.Qr), if (Here.NFC) Triple(WifiWay.NFC, "NFC", Icons.Nfc) else null, Triple(WifiWay.SETTINGS, say.waySettings, Icons.Wifi)), way, setWay)
                 if (failed != null) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(t.raised).padding(18.dp), Arrangement.spacedBy(12.dp)) {
                     T(say.wifiFailed, Type.label)
                     T(failed.why, Type.small, t.soft)

@@ -38,7 +38,7 @@ class Lexicon(input: InputStream) {
             bytes(dim)
         }
         words = list
-        for (w in list) for (f in w.forms) index.putIfAbsent(f, w)
+        for (w in list) for (f in w.forms) index.getOrPut(f) { w }
     }
 
     private fun score(w: Word, g: Glance): Float {
