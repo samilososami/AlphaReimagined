@@ -89,7 +89,9 @@ private class Wired(private val c: ICCameraDevice) : UsbPipe {
         onMain { c.requestSendPTPCommand(k.data(), data?.data()) { d, r, e -> got = d?.array(); said = r?.array(); bad = e; done.countDown() } }
         if (!done.await(ms.toLong(), TimeUnit.MILLISECONDS)) return -110
         if (bad != null) { Trace.add("USB: ${bad?.domain} ${bad?.code}"); return -5 }
-        val d = got ?: ByteArray(0); val r = said ?: return -5; val n = if (d.isEmpty()) 0 else d.size + 12; val b = ByteBuffer.allocate(n + r.size).order(ByteOrder.LITTLE_ENDIAN)
+        // Los datos vienen sin cabecera. Si alguna versión de iOS se la dejara puesta, se quita.
+        val d = (got ?: ByteArray(0)).let { g -> if (g.size >= 12 && ByteBuffer.wrap(g).order(ByteOrder.LITTLE_ENDIAN).let { it.getInt(0) == g.size && it.getShort(4).toInt() == 2 && g[6] == k[6] && g[7] == k[7] }) g.copyOfRange(12, g.size) else g }
+        val r = said ?: return -5; val n = if (d.isEmpty()) 0 else d.size + 12; val b = ByteBuffer.allocate(n + r.size).order(ByteOrder.LITTLE_ENDIAN)
         if (n > 0) b.putInt(n).putShort(2).put(k, 6, 6).put(d)
         b.put(r); back = b.array(); at = 0; return 0
     }

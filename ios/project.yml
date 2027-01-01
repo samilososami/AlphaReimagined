@@ -31,7 +31,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         NSPhotoLibraryUsageDescription: Photos from the camera are saved here, and the app checks which ones are already on the iPhone.
         NSPhotoLibraryAddUsageDescription: Photos from the camera are saved here.
-        NSCameraUsageDescription: To scan the code on the camera screen and join its Wi-Fi.
+        NSCameraUsageDescription: To scan the code on the camera's screen, and to talk to a camera connected by cable.
         NSBluetoothAlwaysUsageDescription: To control the camera, wake its Wi-Fi and send it the location.
         NSLocationWhenInUseUsageDescription: To write on each photo where it was taken. It goes straight to the camera.
         NSLocalNetworkUsageDescription: The camera and the iPhone talk directly over the camera's own Wi-Fi.
