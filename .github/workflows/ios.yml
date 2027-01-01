@@ -77,7 +77,7 @@ jobs:
   capa:
     # De uno en uno: con dos a la vez, GitHub acaba cancelando el que espera.
     needs: iphone
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: macos-26
     timeout-minutes: 40
     steps:
@@ -98,7 +98,7 @@ jobs:
   # La app para un iPhone de verdad, sin firmar: se firma al instalarla. Solo si el mensaje del commit lleva [ipa].
   ipa:
     needs: capa
-    if: always() && contains(github.event.head_commit.message, '[ipa]')
+    if: ${{ !cancelled() && contains(github.event.head_commit.message, '[ipa]') }}
     runs-on: macos-26
     timeout-minutes: 90
     env: { KOTLIN_LISTO: 1 }
