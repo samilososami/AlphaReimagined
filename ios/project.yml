@@ -1,0 +1,73 @@
+# El proyecto de Xcode se genera con «xcodegen» a partir de este archivo.
+name: Alpha
+options:
+  deploymentTarget: { iOS: "16.0" }
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "2.1"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    CODE_SIGN_STYLE: Automatic
+targets:
+  Alpha:
+    type: application
+    platform: iOS
+    sources: [app]
+    dependencies: [{ framework: build/onnx/onnxruntime.xcframework, embed: false }]
+    info:
+      path: build/Info.plist
+      properties:
+        CFBundleDisplayName: Alpha Reimagined
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations: [en, es]
+        UILaunchScreen: { UIColorName: Launch }
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIRequiresFullScreen: true
+        UIViewControllerBasedStatusBarAppearance: false
+        CADisableMinimumFrameDurationOnPhone: true
+        ITSAppUsesNonExemptEncryption: false
+        NSPhotoLibraryUsageDescription: Photos from the camera are saved here, and the app checks which ones are already on the iPhone.
+        NSPhotoLibraryAddUsageDescription: Photos from the camera are saved here.
+        NSCameraUsageDescription: To scan the code on the camera's screen, and to talk to a camera connected by cable.
+        NSBluetoothAlwaysUsageDescription: To control the camera, wake its Wi-Fi and send it the location.
+        NSLocationWhenInUseUsageDescription: To write on each photo where it was taken. It goes straight to the camera.
+        NSLocalNetworkUsageDescription: The camera and the iPhone talk directly over the camera's own Wi-Fi.
+        NSAppTransportSecurity: { NSAllowsArbitraryLoads: true }
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.alphareimagined
+        PRODUCT_NAME: Alpha
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1"
+        "FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]": $(SRCROOT)/kit/build/bin/iosSimulatorArm64/$(CONFIGURATION:lower)Framework
+        "FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]": $(SRCROOT)/kit/build/bin/iosArm64/$(CONFIGURATION:lower)Framework
+        OTHER_LDFLAGS: [-framework, AlphaKit, -lz, -lc++, -framework, CoreML, -framework, Accelerate]
+        SWIFT_OBJC_BRIDGING_HEADER: app/Alpha-Bridging-Header.h
+        "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
+    preBuildScripts:
+      - name: Kotlin
+        basedOnDependencyAnalysis: false
+        script: |
+          [ -n "$KOTLIN_LISTO" ] && exit 0
+          [ "$PLATFORM_NAME" = iphoneos ] && T=IosArm64 || T=IosSimulatorArm64
+          cd "$SRCROOT" && ./gradlew :kit:link${CONFIGURATION}Framework$T
+    postBuildScripts:
+      - name: Imágenes, LUTs y modelos de la app de Android
+        basedOnDependencyAnalysis: false
+        script: |
+          D="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"; R="$SRCROOT/../app/src/main"
+          mkdir -p "$D/res" && rsync -a --delete "$R/assets" "$D/" && rsync -a --delete "$R/res/drawable" "$R/res/drawable-nodpi" "$R/res/font" "$R/res/raw" "$D/res/"
+  Paseo:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [pruebas]
+    dependencies: [{ target: Alpha }]
+    settings:
+      base: { GENERATE_INFOPLIST_FILE: YES, PRODUCT_BUNDLE_IDENTIFIER: app.alphareimagined.paseo }
+schemes:
+  Alpha:
+    build: { targets: { Alpha: all, Paseo: [test] } }
+    test: { targets: [Paseo], config: Debug }

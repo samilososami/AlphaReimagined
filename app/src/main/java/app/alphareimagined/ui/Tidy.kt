@@ -83,7 +83,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.alphareimagined.Chores
 import app.alphareimagined.Count
@@ -237,7 +236,7 @@ private fun Review(found: Tidying.Found, prints: Prints, go: (Chores) -> Unit) {
             Primary(say.tidyGo, { go(Chores(if (twins) plan.twins else emptyList(), away, small, raws, plan.strips.map { s -> s.frames.mapNotNullTo(HashSet()) { c -> c.id.takeIf { it in keep } } })) }, enabled = away.isNotEmpty() || (twins && plan.twins.isNotEmpty()))
         }
     }
-    if (culling) Dialog({ culling = false }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) { AlphaTheme(true) { Culling(plan.strips, keep, prints, { culling = false }) { keep = it } } }
+    if (culling) Dialog({ culling = false }, WHOLE) { AlphaTheme(true) { Culling(plan.strips, keep, prints, { culling = false }) { keep = it } } }
 }
 
 /** Tres de las que se quedan, en un montón. */
@@ -289,8 +288,6 @@ fun Culling(l: List<Strip>, keep: Set<String>, prints: Prints, close: () -> Unit
 private fun Panel(content: @Composable () -> Unit) = Column(Modifier.padding(horizontal = 14.dp).padding(bottom = 10.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(tones.surface).padding(vertical = 4.dp)) { content() }
 
 /** El negro cálido de la película, igual de día que de noche. */
-internal val Base = Color(0xFF171310)
-private val Hole = Color(0xFF3A332D)
 /** Lo que queda de un RAW de Sony tras el .zip. */
 private const val RAW = .97
 /** Lo que mide una foto en la tira. */
@@ -334,7 +331,6 @@ private fun Shown(c: Cell, i: Int, on: Boolean, now: Boolean, prints: Prints, ta
     }
 }
 
-internal fun DrawScope.holes(y: Float, n: Int) { val step = size.width / n; val w = step * .56f; for (k in 0 until n) drawRoundRect(Hole, Offset(step * k + (step - w) / 2, y), Size(w, 6.dp.toPx()), CornerRadius(1.6.dp.toPx())) }
 
 @Composable
 private fun Print(id: String, prints: Prints, modifier: Modifier, scale: ContentScale) {
@@ -344,7 +340,7 @@ private fun Print(id: String, prints: Prints, modifier: Modifier, scale: Content
 
 /** La serie a pantalla completa, para decidir mirando. */
 @Composable
-private fun Loupe(l: List<Held>, start: Int, prints: Prints, close: () -> Unit, foot: @Composable (Int) -> Unit) = Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+private fun Loupe(l: List<Held>, start: Int, prints: Prints, close: () -> Unit, foot: @Composable (Int) -> Unit) = Dialog(close, WHOLE) {
     AlphaTheme(true) {
         val pager = rememberPagerState(start) { l.size }
         Box(Modifier.fillMaxSize().background(Color.Black)) {

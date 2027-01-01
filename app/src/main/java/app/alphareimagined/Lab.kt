@@ -17,13 +17,9 @@ import app.alphareimagined.data.Eye
 import app.alphareimagined.data.Look
 import app.alphareimagined.data.Looks
 import app.alphareimagined.film.Clip
-import app.alphareimagined.film.Enlarger
+import app.alphareimagined.film.glimpse
 import app.alphareimagined.film.Press
-import app.alphareimagined.film.Projector
 import app.alphareimagined.film.Recipe
-import app.alphareimagined.film.brightness
-import app.alphareimagined.film.spread
-import app.alphareimagined.film.stretched
 import app.alphareimagined.film.stamp
 import java.io.File
 import java.io.IOException
@@ -98,7 +94,7 @@ class Lab(private val hub: Hub) {
             try {
                 light.listFiles()?.forEach { it.delete() }
                 val c = Clip.open(hub.app, uri)
-                val seen = look(c, List(FRAMES) { i -> c.duration * (2 * i + 1) / (2 * FRAMES) })
+                val seen = glimpse(hub.app, c, List(FRAMES) { i -> c.duration * (2 * i + 1) / (2 * FRAMES) }, SIDE)
                 if (seen.second.isEmpty()) throw Told(say.clipUnreadable)
                 val clip = c.copy(signal = seen.first)
                 _gamma.value = clip.told ?: guess(seen.second)
@@ -110,35 +106,6 @@ class Lab(private val hub: Hub) {
                 ensureActive(); _state.value = Bench.Failed(e.explain(say.clipUnreadable))
             }
         }
-    }
-
-    /** Fotogramas en pequeño, a esas horas, y cómo venía el color. */
-    private fun look(c: Clip, at: List<Long>): Pair<app.alphareimagined.film.Signal, List<Frame>> {
-        val e = Enlarger(grain = false)
-        try {
-            val k = SIDE / maxOf(c.width, c.height).toFloat(); val w = (c.width * k).toInt().coerceAtLeast(2); val h = (c.height * k).toInt().coerceAtLeast(2)
-            Projector(hub.app, c.uri, e, c.signal).use { p ->
-                val out = ArrayList<Frame>()
-                p.pick(at) { i, us -> if (i == 0) e.check(p.signal); if (out.none { it.at == us }) out += upright(Frame(us, w, h, e.grab(Recipe(null), p.signal, w, h)), c.turn) }
-                // Sin ese camino manda la gráfica, y algunas tratan un vídeo de rango completo como si no lo fuera: se nota en las sombras y en las luces.
-                var stretched = false
-                if (!e.bare && p.signal.full && c.signal.origin == null) brightness(hub.app, c.uri)?.let { real ->
-                    p.pick(listOf(0L)) { _, _ ->
-                        val x = e.grab(Recipe(null), p.signal, w, h)
-                        stretched = stretched(real, spread(FloatArray(x.size) { i -> (.2126f * (x[i] shr 16 and 255) + .7152f * (x[i] shr 8 and 255) + .0722f * (x[i] and 255)) / 255 }))
-                    }
-                }
-                if (stretched) Trace.add("The graphics chip ignores the full range of this video: corrected")
-                return p.signal.copy(stretched = stretched) to out.sortedBy { it.at }
-            }
-        } finally { e.close() }
-    }
-
-    private fun upright(f: Frame, turn: Int): Frame = when ((turn % 360 + 360) % 360) {
-        90 -> Frame(f.at, f.height, f.width, IntArray(f.pixels.size) { i -> val x = i % f.height; val y = i / f.height; f.pixels[(f.height - 1 - x) * f.width + y] })
-        180 -> Frame(f.at, f.width, f.height, f.pixels.reversedArray())
-        270 -> Frame(f.at, f.height, f.width, IntArray(f.pixels.size) { i -> val x = i % f.height; val y = i / f.height; f.pixels[x * f.width + f.width - 1 - y] })
-        else -> f
     }
 
     /** Sin datos de la cámara se mira la imagen: en log no hay ni negros ni blancos ni casi color. */
@@ -160,7 +127,7 @@ class Lab(private val hub: Hub) {
             val f = File(light, "light.mp4")
             try {
                 java.io.RandomAccessFile(f, "rw").use { r -> run(Press(hub.app, c, Recipe(null), Press.light(c)), r.fd) { x -> _state.value = Bench.Thinning(c, x) } }
-                val watch = Clip.open(hub.app, Uri.fromFile(f)).let { w -> w.copy(told = c.told, turn = c.turn, signal = look(w.copy(turn = 0, signal = w.signal.copy(origin = c.signal)), listOf(0L)).first) }
+                val watch = Clip.open(hub.app, Uri.fromFile(f)).let { w -> w.copy(told = c.told, turn = c.turn, signal = glimpse(hub.app, w.copy(turn = 0, signal = w.signal.copy(origin = c.signal)), listOf(0L), SIDE).first) }
                 Trace.add("Light copy: ${f.length() / 1_000_000} MB of ${c.size / 1_000_000}")
                 _state.value = Bench.Ready(c, watch)
             } catch (e: CancellationException) { throw e } catch (_: Press.Stopped) {

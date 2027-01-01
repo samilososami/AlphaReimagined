@@ -79,6 +79,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.alphareimagined.Here
 import app.alphareimagined.Hub
 import app.alphareimagined.Pace
 import app.alphareimagined.Phase
@@ -375,7 +376,7 @@ private fun Deck(d: Desk, h: Hands, size: Int, half: (Boolean) -> Unit) = Row(Mo
     Box(Modifier.weight(1f), Alignment.Center) { Last(d.last, h.last) }
     Release(d.panel.movie, d.rolling, d.panel.zoom, width = size.dp, stages = d.stages, focus = d.panel.focus, half = half, trigger = h.trigger, pull = h.zoom)
     Box(Modifier.weight(1f), Alignment.Center) {
-        IconBtn(if (d.pace != null) Icons.Close else Icons.Webcam, if (d.pace != null) say.stop else say.webcam, if (d.pace != null) h.stop else h.webcam, bg = tones.surface)
+        if (!Here.WEBCAM && d.pace == null) Spacer(Modifier.size(48.dp)) else IconBtn(if (d.pace != null) Icons.Close else Icons.Webcam, if (d.pace != null) say.stop else say.webcam, if (d.pace != null) h.stop else h.webcam, bg = tones.surface)
     }
 }
 

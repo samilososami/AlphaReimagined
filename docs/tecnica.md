@@ -285,3 +285,29 @@ Los volcados de `sony/` vienen de alpha2go (Apache 2.0) y sony-alpha-webcam (MIT
 
 SigLIP 2, de Google, con licencia Apache 2.0, modificado: solo la parte visual y a 4 bits. ONNX Runtime, de Microsoft, con
 licencia MIT. U²-Net, de Xuebin Qin y otros, con licencia Apache 2.0, sin cambios. Las licencias completas están en `licenses/`. Las de los LUTs, dentro de cada paquete.
+
+## La versión de iPhone
+
+Está en `ios/`. No es otra app: compila **los mismos archivos** de `app/src/main/java`, con Kotlin/Native y Compose Multiplatform.
+
+- `compartido.txt` dice qué archivos de Android entran y cuáles no. Gradle los copia a `build/espejo` antes de compilar y por el camino hace tres cosas: mete en un cerrojo las funciones con `@Synchronized` (en Kotlin/Native no existe), cambia «Android» por «iOS» en los textos y pide el modo USB MTP en vez de Mass Storage.
+- `src/iosMain/kotlin/java`, `android` y `androidx` son la capa que imita a Java y a Android con piezas de Apple: archivos y sockets POSIX, zlib, `NSURLSession`, hilos, fechas, SQLite, `Bitmap` y `Matrix` sobre Skia, ImageIO para abrir fotos, los selectores de iOS detrás de `rememberLauncherForActivityResult`… Solo está lo que la app usa.
+- `src/iosMain/kotlin/app` son las clases que en iPhone se hacen de otra manera, con el mismo nombre y la misma forma que en Android: `Saver` (fototeca y álbumes), `Stock`, `BlueLink` (CoreBluetooth), `UsbLink` (ImageCaptureCore), `WifiLink`, `Paper`, el vídeo (AVFoundation) y el lector de QR.
+- `Here` dice qué deja hacer cada sistema. Lo que no se puede, no se enseña.
+- El color del vídeo se calcula con las cuentas de Kotlin de siempre y se pasa a un cubo de 64 puntos por lado (`bake`), que aplica CoreImage. No hay sombreadores nuevos.
+- La ia es la misma: los mismos modelos y la misma versión de ONNX Runtime, que `onnx.sh` saca del paquete oficial de Microsoft comprobando su huella.
+- `kit/` es la única puerta a Swift. Si se expone la app entera, Swift no puede ni leer la cabecera.
+
+Diferencias con Android: no hay webcam por cable (un iPhone no la admite), ni NFC, ni carpetas, ni actualizaciones desde la app. La tarjeta se lee por PTP y no como disco. Para unirse al Wi-Fi de la cámara sin salir de la app hace falta un permiso que Apple solo da a las cuentas de pago; sin él, la contraseña se deja copiada y se une a mano.
+
+### Compilar y probar
+
+Con un Mac, `xcodegen` y Xcode: `ios/onnx.sh`, `cd ios && xcodegen` y abrir `Alpha.xcodeproj`. Desde Linux se puede comprobar que compila contra los frameworks de Apple, pero no enlazar:
+
+```bash
+cd ios && ./gradlew :kit:compileKotlinIosArm64
+```
+
+`.github/workflows/ios.yml` hace el resto en un Mac de GitHub con cada subida a `main` o `ios` que toque la app: construye la app, arranca un iPhone simulado con `tools/fakecam.py` al otro lado, la recorre con `pruebas/Paseo.swift` y guarda una captura de cada paso. En paralelo, `CapaTest` compara la capa con lo que contesta Java de verdad. Con `[ipa]` en el mensaje del commit sale además la app para un iPhone real, sin firmar.
+
+El simulador no tiene Bluetooth, USB ni cámara: esas partes están escritas contra los frameworks de Apple, pero **no se han probado con un iPhone de verdad**.

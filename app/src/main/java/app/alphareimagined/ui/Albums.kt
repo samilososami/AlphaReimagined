@@ -53,6 +53,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.alphareimagined.Here
 import app.alphareimagined.Hub
 import app.alphareimagined.core.Album
 import app.alphareimagined.core.Shelves
@@ -72,7 +73,7 @@ fun AlbumsScreen(hub: Hub, back: () -> Unit, open: (Screen) -> Unit, show: (Stri
     val stacks by produceState<List<Stack>?>(null, shelves, count, saved) { value = hub.stacks() }
     var edit by remember { mutableStateOf<Album?>(null) }
     BackHandler { back() }
-    AlbumsView(stacks, shelves, back, { edit = it }, show, { TidyStrip(aside.size, remember(aside) { hub.attic.length }, { open(Screen.Tidy) }) { open(Screen.Aside) } }) { uris -> uris.take(3).forEachIndexed { i, u -> Copy(u, i) } }
+    AlbumsView(stacks, shelves, back, { edit = it }, show, { if (Here.TIDY) TidyStrip(aside.size, remember(aside) { hub.attic.length }, { open(Screen.Tidy) }) { open(Screen.Aside) } }) { uris -> uris.take(3).forEachIndexed { i, u -> Copy(u, i) } }
     edit?.let { a -> EditAlbumSheet(a, shelves, { edit = null }, { hub.renameAlbum(a, it) }) { hub.dropAlbum(a) } }
 }
 

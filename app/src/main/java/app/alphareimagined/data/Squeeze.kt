@@ -61,7 +61,7 @@ object Squeeze {
                 val j = ByteArrayOutputStream().also { t.compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()
                 // Cada trozo lleva sus propias tablas, que en la foto entera solo van una vez.
                 bytes += (j.size - 620).coerceAtLeast(0)
-                if (i == 0) crop = BitmapFactory.decodeByteArray(j, 0, j.size)
+                if (i == 0) crop = BitmapFactory.decodeByteArray(j, 0, j.size) ?: crop
             }
             return Look((bytes * pixels / tiles.sumOf { it.width.toLong() * it.height } + 40_000).coerceAtMost(size), crop)
         }

@@ -200,13 +200,6 @@ fun WebcamGuide(opening: Boolean, trouble: String?, back: () -> Unit, viaWifi: (
     }
 }
 
-@Composable
-internal fun Card(icon: androidx.compose.ui.graphics.vector.ImageVector?, title: String, note: String?, menu: List<String>? = null, content: (@Composable () -> Unit)? = null) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(tones.surface).padding(18.dp)) {
-    Row(verticalAlignment = Alignment.CenterVertically) { if (icon != null) Icon(icon, null, Modifier.padding(end = 14.dp).size(24.dp), tint = tones.soft); T(title, Type.head) }
-    if (note != null) T(note, Type.body, tones.soft, Modifier.padding(top = 8.dp))
-    if (content != null) { Spacer(Modifier.height(16.dp)); content() }
-    if (menu != null) Guide(menu, modifier = Modifier.padding(top = 4.dp))
-}
 
 /** Las direcciones para abrir la imagen en otro equipo. */
 @Composable

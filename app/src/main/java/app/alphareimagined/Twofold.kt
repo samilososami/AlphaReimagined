@@ -1,13 +1,8 @@
 package app.alphareimagined
 
-import android.app.ActivityManager
 import android.graphics.Bitmap
-import android.graphics.ColorSpace
-import android.graphics.ImageDecoder
-import android.media.ExifInterface
 import android.net.Uri
 import android.os.Process
-import android.provider.OpenableColumns
 import app.alphareimagined.core.Blend
 import app.alphareimagined.core.Glance
 import app.alphareimagined.core.Kind
@@ -27,13 +22,11 @@ import app.alphareimagined.core.say
 import app.alphareimagined.core.shotOf
 import app.alphareimagined.core.usual
 import app.alphareimagined.data.Darkroom
+import app.alphareimagined.data.Paper
 import app.alphareimagined.data.Eye
 import app.alphareimagined.data.Scissors
 import java.io.File
 import java.io.IOException
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -238,23 +231,11 @@ class Twofold(private val hub: Hub) {
         Sheet(u, nameOf(u), b, Negative(x, g.width, g.height, cut), s)
     }
 
-    private fun nameOf(u: Uri): String {
-        val cr = hub.app.contentResolver
-        val n = runCatching { cr.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull() ?: u.lastPathSegment ?: "Alpha"
-        // El selector de Android le cambia el nombre por un número: se pregunta por el suyo.
-        if (Regex("\\d+\\.\\w+").matches(n)) runCatching {
-            cr.query(android.content.ContentUris.withAppendedId(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, n.substringBefore('.').toLong()), arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0)?.let { real -> return real } }
-        }
-        return n
-    }
+    private fun nameOf(u: Uri): String = Paper.nameOf(hub.app, u)
 
     /** Derecha, en sRGB y con el lado largo de [side] como mucho. De un RAW, su vista previa. */
     private fun decode(u: Uri, side: Int, mutable: Boolean): Bitmap? = try {
-        ImageDecoder.decodeBitmap(ImageDecoder.createSource(hub.app.contentResolver, u)) { d, info, _ ->
-            val k = side / maxOf(info.size.width, info.size.height).toFloat()
-            if (k < 1) d.setTargetSize((info.size.width * k).roundToInt().coerceAtLeast(1), (info.size.height * k).roundToInt().coerceAtLeast(1))
-            d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE; d.isMutableRequired = mutable; d.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
-        }.let { if (it.config == Bitmap.Config.ARGB_8888) it else it.copy(Bitmap.Config.ARGB_8888, mutable) }
+        Paper.decode(hub.app, u, side, mutable)
     } catch (e: IOException) {
         hub.images.pictureOf(kindOf(0, nameOf(u)), side) { hub.saver.read(u.toString()) }?.let { b -> b.within(side).let { if (it.isMutable || !mutable) it else it.copy(Bitmap.Config.ARGB_8888, true) } }
     }
@@ -268,12 +249,12 @@ class Twofold(private val hub: Hub) {
             val tmp = File.createTempFile("doble", ".jpg", hub.app.cacheDir)
             try {
                 val start = System.nanoTime()
-                val big = decode(a.uri, room(), true) ?: throw Told(say.photoUnreadable); val w = big.width; val h = big.height
+                val big = decode(a.uri, Paper.room(hub.app), true) ?: throw Told(say.photoUnreadable); val w = big.width; val h = big.height
                 // De la segunda, solo la resolución que se va a ver.
-                val b = if (t.mix.blend.solo || t.b == null) null else decode(t.b.uri, (maxOf(w.toFloat(), h * t.b.ratio).let { maxOf(it, it / t.b.ratio) } * t.place.zoom).roundToInt().coerceIn(256, room()), false)
+                val b = if (t.mix.blend.solo || t.b == null) null else decode(t.b.uri, (maxOf(w.toFloat(), h * t.b.ratio).let { maxOf(it, it / t.b.ratio) } * t.place.zoom).roundToInt().coerceIn(256, Paper.room(hub.app)), false)
                 val done = Darkroom.develop(big, b, a.negative, t.mix, t.place, if (t.mix.blend == Blend.MIRROR) Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) else big) { x -> _state.value = Bath.Saving(x * .8f) }
                 tmp.outputStream().buffered().use { if (!done.compress(Bitmap.CompressFormat.JPEG, 96, it)) throw IOException("not encoded") }
-                runCatching { sign(a.uri, tmp) }.onFailure { Trace.add("Camera data not kept: ${it.message}") }
+                runCatching { Paper.sign(hub.saver.read(a.uri.toString()), tmp) }.onFailure { Trace.add("Camera data not kept: ${it.message}") }
                 val name = a.name.substringBeforeLast('.').take(60) + " " + say.blend(t.mix.blend); val image = done.within(SIDE)
                 val uri = write(name, tmp, w, h); val size = tmp.length()
                 Trace.add("Double exposure: ${t.mix.blend.name.lowercase()} ${w}x$h, ${size / 1_000_000} MB in ${(System.nanoTime() - start) / 1_000_000} ms")
@@ -285,12 +266,6 @@ class Twofold(private val hub: Hub) {
         }
     }
 
-    /** El lado más largo con el que puede este móvil: hacen falta dos copias enteras en memoria. */
-    private fun room(): Int {
-        val m = ActivityManager.MemoryInfo().also { hub.app.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
-        return when { m.availMem > 1800L shl 20 -> 9600; m.availMem > 900L shl 20 -> 6000; else -> 4000 }
-    }
-
     private fun write(name: String, f: File, w: Int, h: Int): Uri {
         var last: Exception? = null
         for (n in 1..5) {
@@ -299,15 +274,6 @@ class Twofold(private val hub: Hub) {
             try { f.inputStream().use { it.copyTo(p.out, 1 shl 17) }; p.commit(); return p.uri } catch (e: android.database.sqlite.SQLiteConstraintException) { p.abort(); last = e } catch (e: Exception) { p.abort(); throw e }
         }
         throw last!!
-    }
-
-    /** Lleva la cámara, el objetivo y los ajustes de la primera, y la fecha de hoy. */
-    private fun sign(from: Uri, to: File) {
-        val was = hub.saver.read(from.toString()).use { ExifInterface(it) }; val now = ExifInterface(to.path)
-        for (k in KEEP) was.getAttribute(k)?.let { now.setAttribute(k, it) }
-        val date = SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).format(Date())
-        for (k in listOf(ExifInterface.TAG_DATETIME, ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_DATETIME_DIGITIZED)) now.setAttribute(k, date)
-        now.setAttribute(ExifInterface.TAG_SOFTWARE, "Alpha Reimagined"); now.setAttribute(ExifInterface.TAG_ORIENTATION, "1"); now.saveAttributes()
     }
 
     /** Después de guardar se puede seguir donde se estaba. */
@@ -327,6 +293,5 @@ class Twofold(private val hub: Hub) {
         const val ENOUGH = 24
         const val LOOK = 40
         const val MOST = 6
-        val KEEP = listOf(ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL, "LensModel", "LensMake", ExifInterface.TAG_F_NUMBER, ExifInterface.TAG_EXPOSURE_TIME, "PhotographicSensitivity", ExifInterface.TAG_FOCAL_LENGTH, "FocalLengthIn35mmFilm")
     }
 }
