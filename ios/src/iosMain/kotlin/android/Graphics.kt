@@ -43,7 +43,7 @@ class Bitmap internal constructor(val skia: org.jetbrains.skia.Bitmap, val isMut
     var isRecycled = false; private set
     fun recycle() { if (!isRecycled) { isRecycled = true; skia.close() } }
 
-    fun getPixel(x: Int, y: Int): Int = at[y * (rowBytes / 4) + x].let { if (solid) it or (255 shl 24) else plain(it) }
+    fun getPixel(x: Int, y: Int): Int = at[y * (rowBytes / 4) + x].let { if (solid) it else plain(it) }
     fun setPixel(x: Int, y: Int, c: Int) { at[y * (rowBytes / 4) + x] = mixed(c); skia.notifyPixelsChanged() }
     fun getPixels(px: IntArray, off: Int, stride: Int, x: Int, y: Int, w: Int, h: Int) {
         if (w == 0 || h == 0) return

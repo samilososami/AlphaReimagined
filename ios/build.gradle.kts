@@ -24,6 +24,7 @@ val mirror = tasks.register<Sync>("espejo") {
     // En Kotlin/Native no hay @Synchronized: la función entera va dentro de un cerrojo.
     doLast { destinationDir.walk().filter { it.extension == "kt" }.forEach { f -> val t = f.readText(); val n = (if ("@Synchronized" in t) lock(t) else t).let { if (f.name.startsWith("Words") || f.name == "Hub.kt") words(it) else it }; if (n != t) f.writeText(n) } }
 }
+tasks.withType<AbstractTestTask>().configureEach { testLogging { events("passed", "failed"); showExceptions = true; exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL } }
 kotlin {
     iosArm64(); iosSimulatorArm64()
     compilerOptions { freeCompilerArgs.addAll("-Xallow-kotlin-package", "-opt-in=kotlinx.cinterop.ExperimentalForeignApi,kotlinx.cinterop.BetaInteropApi,kotlin.experimental.ExperimentalNativeApi") }
