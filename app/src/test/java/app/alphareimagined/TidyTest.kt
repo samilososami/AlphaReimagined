@@ -163,6 +163,8 @@ class TidyTest {
         assumeTrue(session != null)
         val files = session!!.listFiles()!!.filter { it.isFile && !it.isHidden }.sortedBy { it.name }.take(34); val hub = Hub(app)
         for (f in files) { val b = f.readBytes(); val id = put(f.name, b); hub.ledger.remember(Shot(0, f.name, b.size.toLong(), 0, 0, Exif.parse(b.copyOf(minOf(b.size, 128 * 1024)))!!.taken!!, kindOf(0, f.name)), uri(id)) }
+        // El repaso de copias que hace la app a los tres segundos también abre archivos: con todas ya repasadas, no se cuela en la cuenta.
+        for (r in hub.ledger.saved()) hub.ledger.audit(r.key, r.uri, true)
         val one = files.first { it.extension == "JPG" }; put("${one.nameWithoutExtension} (1).JPG", one.readBytes())
         val a = look(hub) as Tidying.Found; assertEquals(files.size + 1, a.fresh); assertTrue(a.past.isEmpty()); hub.tidier.close()
 
