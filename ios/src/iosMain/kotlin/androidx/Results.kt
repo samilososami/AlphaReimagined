@@ -66,7 +66,8 @@ private fun photos(r: androidx.activity.result.PickVisualMediaRequest, max: Int,
 object ActivityResultContracts {
     class RequestPermission : ActivityResultContract<String, Boolean>() { override fun go(i: String, done: (Boolean) -> Unit) = ask(i, done) }
     class RequestMultiplePermissions : ActivityResultContract<Array<String>, Map<String, Boolean>>() { override fun go(i: Array<String>, done: (Map<String, Boolean>) -> Unit) { val o = HashMap<String, Boolean>(); fun next(n: Int) { if (n == i.size) done(o) else ask(i[n]) { o[i[n]] = it; next(n + 1) } }; next(0) } }
-    class StartActivityForResult : ActivityResultContract<Intent, ActivityResult>() { override fun go(i: Intent, done: (ActivityResult) -> Unit) = done(ActivityResult(0, null)) }
+    /** Una app no puede encender nada en iOS: solo llevar a los ajustes. */
+    class StartActivityForResult : ActivityResultContract<Intent, ActivityResult>() { override fun go(i: Intent, done: (ActivityResult) -> Unit) { app.alphareimagined.browse(platform.UIKit.UIApplicationOpenSettingsURLString); done(ActivityResult(0, null)) } }
     class StartIntentSenderForResult : ActivityResultContract<androidx.activity.result.IntentSenderRequest, ActivityResult>() { override fun go(i: androidx.activity.result.IntentSenderRequest, done: (ActivityResult) -> Unit) = done(ActivityResult(0, null)) }
     /** El archivo se escribe aparte y, al cerrarlo, iOS pregunta dónde va. */
     class CreateDocument(type: String) : ActivityResultContract<String, Uri?>() { override fun go(i: String, done: (Uri?) -> Unit) = done(Uri.fromFile(File(File(me.cacheDir, "export").apply { mkdirs() }, i))) }

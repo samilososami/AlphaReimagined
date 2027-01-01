@@ -14,7 +14,7 @@ fun lock(s: String): String {
     return o.toString()
 }
 /** Los textos son los mismos, salvo el nombre del sistema y el modo USB: un iPhone habla con la cámara en MTP, no como disco. */
-fun words(s: String) = s.replace(Regex("\\bAndroid\\b"), "iOS").replace("Mass Storage", "MTP").replace("Almac.masivo", "MTP")
+fun words(s: String) = s.replace(Regex("\\bAndroid\\b"), "iOS").replace("Mass Storage", "MTP").replace("Almac.masivo", "MTP").replace("QR, NFC ", "QR ")
 /** El código de la app de Android, tal cual. Lo que toca piezas que en iPhone no existen se queda fuera y tiene su propia versión en src/. */
 val mirror = tasks.register<Sync>("espejo") {
     val (no, yes) = file("compartido.txt").readLines().filter { it.isNotBlank() && !it.startsWith("#") }.partition { it.startsWith("!") }
@@ -22,7 +22,7 @@ val mirror = tasks.register<Sync>("espejo") {
     from("../app/src/main/java") { include(yes.map { "app/alphareimagined/$it" }); exclude(no.map { "app/alphareimagined/${it.drop(1)}" }) }
     into(layout.buildDirectory.dir("espejo"))
     // En Kotlin/Native no hay @Synchronized: la función entera va dentro de un cerrojo.
-    doLast { destinationDir.walk().filter { it.extension == "kt" }.forEach { f -> val t = f.readText(); val n = (if ("@Synchronized" in t) lock(t) else t).let { if (f.name.startsWith("Words")) words(it) else it }; if (n != t) f.writeText(n) } }
+    doLast { destinationDir.walk().filter { it.extension == "kt" }.forEach { f -> val t = f.readText(); val n = (if ("@Synchronized" in t) lock(t) else t).let { if (f.name.startsWith("Words") || f.name == "Hub.kt") words(it) else it }; if (n != t) f.writeText(n) } }
 }
 kotlin {
     iosArm64(); iosSimulatorArm64()
