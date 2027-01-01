@@ -97,7 +97,8 @@ jobs:
 
   # La app para un iPhone de verdad, sin firmar: se firma al instalarla. Solo si el mensaje del commit lleva [ipa].
   ipa:
-    if: contains(github.event.head_commit.message, '[ipa]')
+    needs: capa
+    if: always() && contains(github.event.head_commit.message, '[ipa]')
     runs-on: macos-26
     timeout-minutes: 90
     env: { KOTLIN_LISTO: 1 }

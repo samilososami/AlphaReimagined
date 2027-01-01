@@ -244,10 +244,10 @@ class Tidier(private val hub: Hub) {
             // Guardadas en el .zip y comprobadas: solo falta quitarlas de la galería.
             val ready = ArrayList<Pair<Held, String?>>()
             fun clear() {
-                val gone = drop(ready.map { it.first.uri })
-                for ((h, _) in ready) if (h.uri in gone) { aside++; freed += h.shot.size } else left++
+                val l = ready.toList(); ready.clear(); val gone = drop(l.map { it.first.uri })
+                for ((h, _) in l) if (h.uri in gone) { aside++; freed += h.shot.size } else left++
                 // Lo que sigue en la galería no hace falta dos veces.
-                hub.attic.remove(ready.mapNotNull { (h, n) -> n.takeIf { h.uri !in gone } }); ready.clear()
+                hub.attic.remove(l.mapNotNull { (h, n) -> n.takeIf { h.uri !in gone } })
             }
             var i = 0
             while (i < c.aside.size && error == null) {
@@ -263,7 +263,7 @@ class Tidier(private val hub: Hub) {
                 }
                 step(part.sumOf { it.files.size })
             }
-            clear()
+            runCatching { clear() }.onFailure { Trace.add("Set aside photos not tidied: ${it.message}") }
             runCatching { hub.attic.settle() }
             hub.recount()
             Trace.add("Tidying: $dropped repeated removed, $aside set aside, $left left, zip of ${hub.attic.length / 1_000_000} MB")
