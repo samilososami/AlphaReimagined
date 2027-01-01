@@ -4,7 +4,7 @@
 
 La versión de iPhone comparte casi todo el código con la de Android. Es una primera versión de prueba: funciona en un iPhone simulado, pero todavía no se ha abierto en uno real.
 
-**Por qué no está en la App Store.** Alpha Reimagined es un proyecto independiente y sin financiación, y publicar ahí cuesta 99 USD al año (unos 100 €). Por ahora, la forma gratuita de probarla es firmar la app con el propio Apple ID, con los pasos de abajo. Si el proyecto consigue algo de apoyo, la App Store es el siguiente paso.
+**Por qué no está en la App Store.** Alpha Reimagined es un proyecto independiente y sin financiación, y publicar ahí cuesta 99 USD al año (unos 100 €). Por ahora, la forma gratuita de probarla es firmar la app con el propio Apple ID, con los pasos de abajo. Si el proyecto consigue algo de [apoyo](../README.es.md#créditos), la App Store es el siguiente paso.
 
 ## Qué hace falta
 
@@ -40,6 +40,6 @@ Hasta que se haya probado en más móviles, es mejor no borrar nada de la tarjet
 
 ## Si algo falla
 
-Abrir una [incidencia](https://github.com/samilososami/AlphaReimagined/issues) con el modelo de iPhone, la versión de iOS, el modelo de cámara y el registro de los ajustes de la app, *Compartir registro*. No contiene contraseñas ni fotos.
+Abrir una [incidencia](https://github.com/samilososami/AlphaReimagined/issues) con el modelo de iPhone, la versión de iOS, el modelo de cámara y el registro de los ajustes de la app, *Enviar registro*. No contiene contraseñas ni fotos.
 
 Si la app se cierra antes de abrirse, enviar el informe que empieza por «Alpha» en **Ajustes, Privacidad y seguridad, Análisis y mejoras, Datos de análisis**.

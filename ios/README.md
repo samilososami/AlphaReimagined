@@ -4,7 +4,7 @@ English · [Español](README.es.md)
 
 The iPhone version shares almost all of its code with the Android one. This is a first test build: it works on a simulated iPhone, but it has not been opened on a real one yet.
 
-**Why it is not on the App Store.** Alpha Reimagined is an independent project with no funding, and publishing there costs 99 USD a year (around €100). For now, the free way to try it is to sign the app with your own Apple ID, following the steps below. If the project gets some support, the App Store is the next step.
+**Why it is not on the App Store.** Alpha Reimagined is an independent project with no funding, and publishing there costs 99 USD a year (around €100). For now, the free way to try it is to sign the app with your own Apple ID, following the steps below. If the project gets some [support](../README.md#support), the App Store is the next step.
 
 ## What you need
 
