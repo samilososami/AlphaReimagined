@@ -37,7 +37,8 @@ import platform.Foundation.NSUUID
 import platform.darwin.NSObject
 
 /** La radio de iOS. Hay una para toda la app, y solo existe desde que se da permiso: crearla es lo que hace que iOS pregunte. */
-internal object Central : NSObject(), CBCentralManagerDelegateProtocol {
+internal val Central by lazy { Radios() }
+internal class Radios : NSObject(), CBCentralManagerDelegateProtocol {
     val state = MutableStateFlow(CBManagerStateUnknown)
     val seen = MutableSharedFlow<Nearby>(0, 64, BufferOverflow.DROP_OLDEST)
     val wires = HashMap<String, Wire>()

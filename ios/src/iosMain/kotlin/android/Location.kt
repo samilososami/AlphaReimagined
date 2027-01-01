@@ -9,7 +9,8 @@ import platform.darwin.NSObject
 class Location(val latitude: Double, val longitude: Double, val accuracy: Float, val elapsedRealtimeNanos: Long = System.nanoTime())
 fun interface LocationListener { fun onLocationChanged(l: Location) }
 /** El GPS del iPhone, mientras alguien escuche. */
-internal object Spot : NSObject(), CLLocationManagerDelegateProtocol {
+internal val Spot by lazy { Gps() }
+internal class Gps : NSObject(), CLLocationManagerDelegateProtocol {
     private val m by lazy { CLLocationManager().also { it.delegate = this; it.desiredAccuracy = kCLLocationAccuracyBest } }
     private val ears = LinkedHashSet<LocationListener>(); private var asked: ((Boolean) -> Unit)? = null
     val allowed get() = m.authorizationStatus.let { it == kCLAuthorizationStatusAuthorizedAlways || it == kCLAuthorizationStatusAuthorizedWhenInUse }
