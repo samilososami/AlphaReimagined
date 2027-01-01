@@ -36,7 +36,7 @@ With a free account, the app stops opening after 7 days. To renew it, repeat ste
 | Not tested on a real iPhone yet | Cable, Bluetooth and the QR scanner |
 | Android only | Webcam, NFC, choosing folders, updating from the app and gathering the photos already on the phone |
 
-Until it has been tested on more phones, it is best not to delete anything from the card with the app.
+Until it has been tested on a real iPhone, it is best not to delete anything from the card with the app.
 
 ## If something fails
 

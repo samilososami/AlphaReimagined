@@ -4,7 +4,7 @@
 
 La versión de iPhone comparte casi todo el código con la de Android. Es una primera versión de prueba: funciona en un iPhone simulado, pero todavía no se ha abierto en uno real.
 
-**Por qué no está en la App Store.** Alpha Reimagined es un proyecto independiente y sin financiación, y publicar ahí cuesta 99 USD al año (unos 100 €). Por ahora, la forma gratuita de probarla es firmar la app con el propio Apple ID, con los pasos de abajo. Si el proyecto consigue algo de [apoyo](../README.es.md#créditos), la App Store es el siguiente paso.
+**Por qué no está en la App Store.** Alpha Reimagined es un proyecto independiente y sin financiación, y publicar ahí cuesta 99 USD al año (unos 100 €). Por ahora, la forma gratuita de probarla es firmar la app con el propio Apple ID, con los pasos de abajo. Si el proyecto consigue algo de [apoyo](../README.md#support), la App Store es el siguiente paso.
 
 ## Qué hace falta
 
@@ -36,7 +36,7 @@ Con una cuenta gratuita, la app deja de abrirse a los 7 días. Para renovarla, s
 | Sin probar todavía en un iPhone real | Cable, Bluetooth y escáner de QR |
 | Solo en Android | Webcam, NFC, elegir carpetas, actualizar desde la app y reunir las fotos que ya están en el móvil |
 
-Hasta que se haya probado en más móviles, es mejor no borrar nada de la tarjeta desde la app.
+Hasta que se haya probado en un iPhone real, es mejor no borrar nada de la tarjeta desde la app.
 
 ## Si algo falla
 
