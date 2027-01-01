@@ -21,3 +21,4 @@ class PowerManager {
 object Environment { const val DIRECTORY_PICTURES = "Pictures"; const val DIRECTORY_DCIM = "DCIM"; const val DIRECTORY_MOVIES = "Movies" }
 class ParcelFileDescriptor internal constructor(private val f: java.io.RandomAccessFile) : java.io.Closeable { val fileDescriptor get() = f.fd; val statSize get() = f.length(); override fun close() = f.close()
     companion object { const val MODE_READ_ONLY = 1; fun open(f: java.io.File, mode: Int) = ParcelFileDescriptor(java.io.RandomAccessFile(f, if (mode == MODE_READ_ONLY) "r" else "rw")) } }
+class Looper { companion object { fun getMainLooper() = Looper() } }

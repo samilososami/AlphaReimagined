@@ -27,8 +27,13 @@ open class Context {
     val contentResolver = ContentResolver()
     fun getSharedPreferences(n: String, mode: Int) = SharedPreferences()
     @Suppress("UNCHECKED_CAST")
-    fun <T : Any> getSystemService(k: kotlin.reflect.KClass<T>): T = when (k) { android.os.PowerManager::class -> android.os.PowerManager(); android.app.ActivityManager::class -> android.app.ActivityManager(); else -> error("${k.simpleName} no existe en iPhone") } as T
-    fun checkSelfPermission(p: String) = if (p == android.Manifest.permission.CAMERA && AVCaptureDevice.authorizationStatusForMediaType(platform.AVFoundation.AVMediaTypeVideo) != platform.AVFoundation.AVAuthorizationStatusAuthorized) -1 else 0
+    fun <T : Any> getSystemService(k: kotlin.reflect.KClass<T>): T = when (k) { android.os.PowerManager::class -> android.os.PowerManager(); android.app.ActivityManager::class -> android.app.ActivityManager(); android.location.LocationManager::class -> android.location.LocationManager(); else -> error("${k.simpleName} no existe en iPhone") } as T
+    fun checkSelfPermission(p: String) = if (when (p) {
+        android.Manifest.permission.CAMERA -> AVCaptureDevice.authorizationStatusForMediaType(platform.AVFoundation.AVMediaTypeVideo) == platform.AVFoundation.AVAuthorizationStatusAuthorized
+        android.Manifest.permission.ACCESS_FINE_LOCATION -> android.location.Spot.allowed
+        else -> true
+    }) 0 else -1
+    fun stopService(i: Intent) = false
     fun startActivity(i: Intent) = app.alphareimagined.launch(i)
     companion object { const val MODE_PRIVATE = 0 }
 }

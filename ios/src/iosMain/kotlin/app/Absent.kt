@@ -1,9 +1,6 @@
 package app.alphareimagined
 
 import app.alphareimagined.core.Edition
-import app.alphareimagined.core.Told
-import app.alphareimagined.core.say
-import app.alphareimagined.link.CamCode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -29,8 +26,7 @@ class Updater(hub: Hub) { val flow: StateFlow<Updating?> = MutableStateFlow(null
 class Feed(val width: Int = 0, val height: Int = 0)
 class Webcam(hub: Hub) { val feed: StateFlow<Feed?> = MutableStateFlow(null) }
 
-data class Tie(val on: Boolean = false, val battery: Int? = null)
-class Bond(hub: Hub) { val tie: StateFlow<Tie> = MutableStateFlow(Tie()); fun near(on: Boolean) {}; fun serve() {}; suspend fun wake(): CamCode = throw Told(say.noAnswer) }
 
 class TransferService
+class BondService
 class LabService

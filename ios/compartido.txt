@@ -3,6 +3,7 @@ core/*.kt
 data/*.kt
 link/CamCode.kt
 link/Fetch.kt
+link/Radio.kt
 ui/*.kt
 *.kt
 # Las versiones nuevas las pone la App Store.
@@ -12,7 +13,6 @@ ui/*.kt
 !Here.kt
 !MainActivity.kt
 !*Service.kt
-!Bond.kt
 !Gatherer.kt
 !Tidier.kt
 !Webcam.kt
@@ -25,6 +25,5 @@ ui/*.kt
 !ui/Finder.kt
 !ui/Projection.kt
 !ui/Gather.kt
-!ui/BlueScreen.kt
 !ui/WebcamScreen.kt
 !ui/Tidy.kt

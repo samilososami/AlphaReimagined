@@ -152,7 +152,7 @@ fun SettingsView(s: Settings, count: Int, back: () -> Unit, set: ((Settings) -> 
             Section(say.connection) {
                 SwitchRow(say.autoConnect, say.autoConnectNote, s.autoConnect, Icons.Camera) { v -> set { it.copy(autoConnect = v) } }
                 SwitchRow(say.releaseWifi, say.releaseWifiNote, s.releaseWifi, Icons.Wifi) { v -> set { it.copy(releaseWifi = v) } }
-                if (Here.CABLE) Choice(Icons.Cable, say.usbAccess, say.usbAccessNote) {
+                if (Here.DISK) Choice(Icons.Cable, say.usbAccess, say.usbAccessNote) {
                     Segments(listOf(Triple(UsbAccess.AUTO, say.usbAuto, null), Triple(UsbAccess.DIRECT, say.usbDirect, null), Triple(UsbAccess.SYSTEM, say.usbSystem, null)), s.usb, { v -> set { it.copy(usb = v) } })
                 }
                 for (c in s.cameras) Row2(c.model, c.ssid, null, Icons.Camera) {
@@ -184,8 +184,8 @@ fun SettingsView(s: Settings, count: Int, back: () -> Unit, set: ((Settings) -> 
     if (folders) ModalBottomSheet({ folders = false }, containerColor = t.surface, contentColor = t.ink, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
             T(say.whereToSave, Type.title, modifier = Modifier.padding(horizontal = 18.dp).padding(bottom = 8.dp))
-            for ((path, note) in listOf(Settings.DEFAULT_FOLDER to say.folderDefault, Settings.PICTURES_FOLDER to say.folderPictures))
-                Row2(path, note, { set { it.copy(folder = path) }; folders = false }) { if (s.folder == path) Icon(Icons.Check, null, Modifier.size(22.dp), tint = t.accentInk) }
+            for ((path, note) in listOfNotNull(Settings.DEFAULT_FOLDER to say.folderDefault, if (Here.FOLDERS) Settings.PICTURES_FOLDER to say.folderPictures else null))
+                Row2(Settings.plain(path), note, { set { it.copy(folder = path) }; folders = false }) { if (s.folder == path) Icon(Icons.Check, null, Modifier.size(22.dp), tint = t.accentInk) }
             if (Here.FOLDERS) Row2(say.folderOther, if (s.isTree) s.folderLabel else say.folderOtherNote, { folders = false; pick.launch(null) }) {
                 Icon(if (s.isTree) Icons.Check else Icons.Next, null, Modifier.size(22.dp), tint = if (s.isTree) t.accentInk else t.soft)
             }
@@ -203,7 +203,7 @@ private fun Whither(title: String, now: String, label: String, own: Pair<String,
     }
     Sheet(close) {
         T(title, Type.title, modifier = Modifier.padding(horizontal = 18.dp).padding(bottom = 8.dp))
-        for ((path, note) in listOf(own, Settings.DEFAULT_FOLDER to say.filmsBeside)) Row2(path, note, { set(path); close() }) { if (now == path) Icon(Icons.Check, null, Modifier.size(22.dp), tint = t.accentInk) }
+        for ((path, note) in listOf(own, Settings.DEFAULT_FOLDER to say.filmsBeside)) Row2(Settings.plain(path), note, { set(path); close() }) { if (now == path) Icon(Icons.Check, null, Modifier.size(22.dp), tint = t.accentInk) }
         if (Here.FOLDERS) Row2(say.folderOther, if (tree) label else say.folderOtherNote, { pick.launch(null) }) { Icon(if (tree) Icons.Check else Icons.Next, null, Modifier.size(22.dp), tint = if (tree) t.accentInk else t.soft) }
     }
 }

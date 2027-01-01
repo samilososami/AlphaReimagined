@@ -58,13 +58,15 @@ data class Settings(
     val geotag: Boolean = false,
 ) {
     val isTree get() = folder.startsWith("content://")
-    val folderLabel get() = if (isTree) Uri.parse(folder).lastPathSegment?.substringAfter(':')?.ifEmpty { say.storage } ?: folder else folder
+    val folderLabel get() = if (isTree) Uri.parse(folder).lastPathSegment?.substringAfter(':')?.ifEmpty { say.storage } ?: folder else plain(folder)
 
     val filmsLabel get() = label(films)
     val printsLabel get() = label(prints)
-    private fun label(f: String) = if (f.startsWith("content://")) Uri.parse(f).lastPathSegment?.substringAfter(':')?.ifEmpty { say.storage } ?: f else f
+    private fun label(f: String) = if (f.startsWith("content://")) Uri.parse(f).lastPathSegment?.substringAfter(':')?.ifEmpty { say.storage } ?: f else plain(f)
 
     companion object {
+        /** Una carpeta, como se enseña. Donde no hay carpetas, el nombre del álbum. */
+        fun plain(path: String) = if (app.alphareimagined.Here.FOLDERS) path else path.substringAfterLast('/')
         const val FILMS_FOLDER = "Movies/Alpha Color"
         const val PRINTS_FOLDER = "Pictures/Alpha Double"
         const val DEFAULT_FOLDER = "DCIM/Alpha Reimagined"

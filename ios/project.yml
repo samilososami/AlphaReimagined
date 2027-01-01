@@ -15,6 +15,7 @@ targets:
     type: application
     platform: iOS
     sources: [app]
+    dependencies: [{ framework: build/onnx/onnxruntime.xcframework, embed: false }]
     info:
       path: build/Info.plist
       properties:
@@ -31,6 +32,8 @@ targets:
         NSPhotoLibraryUsageDescription: Photos from the camera are saved here, and the app checks which ones are already on the iPhone.
         NSPhotoLibraryAddUsageDescription: Photos from the camera are saved here.
         NSCameraUsageDescription: To scan the code on the camera screen and join its Wi-Fi.
+        NSBluetoothAlwaysUsageDescription: To control the camera, wake its Wi-Fi and send it the location.
+        NSLocationWhenInUseUsageDescription: To write on each photo where it was taken. It goes straight to the camera.
         NSLocalNetworkUsageDescription: The camera and the iPhone talk directly over the camera's own Wi-Fi.
         NSAppTransportSecurity: { NSAllowsArbitraryLoads: true }
     settings:
@@ -39,9 +42,10 @@ targets:
         PRODUCT_NAME: Alpha
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1"
-        "FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]": $(SRCROOT)/build/bin/iosSimulatorArm64/$(CONFIGURATION:lower)Framework
-        "FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]": $(SRCROOT)/build/bin/iosArm64/$(CONFIGURATION:lower)Framework
-        OTHER_LDFLAGS: [-framework, AlphaKit, -lz]
+        "FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]": $(SRCROOT)/kit/build/bin/iosSimulatorArm64/$(CONFIGURATION:lower)Framework
+        "FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]": $(SRCROOT)/kit/build/bin/iosArm64/$(CONFIGURATION:lower)Framework
+        OTHER_LDFLAGS: [-framework, AlphaKit, -lz, -lc++, -framework, CoreML, -framework, Accelerate]
+        SWIFT_OBJC_BRIDGING_HEADER: app/Alpha-Bridging-Header.h
         "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
     preBuildScripts:
       - name: Kotlin
@@ -49,7 +53,7 @@ targets:
         script: |
           [ -n "$KOTLIN_LISTO" ] && exit 0
           [ "$PLATFORM_NAME" = iphoneos ] && T=IosArm64 || T=IosSimulatorArm64
-          cd "$SRCROOT" && ./gradlew link${CONFIGURATION}Framework$T
+          cd "$SRCROOT" && ./gradlew :kit:link${CONFIGURATION}Framework$T
     postBuildScripts:
       - name: Imágenes, LUTs y modelos de la app de Android
         basedOnDependencyAnalysis: false

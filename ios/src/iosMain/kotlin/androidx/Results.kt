@@ -31,6 +31,8 @@ class ActivityResult(val resultCode: Int, val data: Intent?)
 internal fun ask(p: String, done: (Boolean) -> Unit) = when (p) {
     Manifest.permission.CAMERA -> AVCaptureDevice.requestAccessForMediaType(AVMediaTypeVideo) { ok -> onMain { done(ok) } }
     Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO -> { thread { val ok = Roll.open(); onMain { done(ok) } }; Unit }
+    Manifest.permission.BLUETOOTH -> { thread { val c = app.alphareimagined.link.Central; onMain { c.manager }; for (i in 0 until 600) { Thread.sleep(100); if (platform.CoreBluetooth.CBManager.authorization != platform.CoreBluetooth.CBManagerAuthorizationNotDetermined) break }; onMain { done(c.allowed) } }; Unit }
+    Manifest.permission.ACCESS_FINE_LOCATION -> android.location.Spot.ask(done)
     else -> onMain { done(true) }
 }
 

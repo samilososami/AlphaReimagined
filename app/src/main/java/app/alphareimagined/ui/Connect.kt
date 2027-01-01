@@ -185,9 +185,11 @@ fun UsbView(
                     T(say.usbHelpCable, Type.small, t.soft)
                     T(say.usbHelpModes, Type.small, t.soft)
                     MenuPath(say.menuPhoneOff); MenuPath(say.menuRemoteOff)
-                    T(say.usbHelpLun, Type.small, t.soft)
-                    MenuPath(say.menuLun)
-                    T(say.usbHelpOtg, Type.small, t.soft)
+                    if (Here.DISK) {
+                        T(say.usbHelpLun, Type.small, t.soft)
+                        MenuPath(say.menuLun)
+                        T(say.usbHelpOtg, Type.small, t.soft)
+                    }
                 }
             }
         }

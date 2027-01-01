@@ -1,12 +1,10 @@
 package app.alphareimagined.link
 
 import android.content.Context
-import android.hardware.usb.UsbDevice
 import android.net.Uri
 import android.os.storage.StorageVolume
 import app.alphareimagined.core.Told
 import app.alphareimagined.core.Trace
-import app.alphareimagined.core.UsbPipe
 import app.alphareimagined.core.say
 import java.net.HttpURLConnection
 import java.net.Inet4Address
@@ -15,8 +13,6 @@ import java.net.URL
 import kotlin.coroutines.resume
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -24,16 +20,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import platform.NetworkExtension.NEHotspotConfiguration
 import platform.NetworkExtension.NEHotspotConfigurationManager
 
-/** El cable, que en iPhone va por otro camino y llegará después. */
-class UsbLink(context: Context) {
-    sealed interface State { data object Empty : State; data class Useless(val device: UsbDevice) : State; data class Stream(val device: UsbDevice, val granted: Boolean) : State; data class NeedsPermission(val device: UsbDevice, val denied: Boolean = false) : State; data class Ready(val device: UsbDevice) : State }
-    val flow: StateFlow<State> = MutableStateFlow(State.Empty)
-    fun scan(denied: Boolean = false) {}
-    fun ask(device: UsbDevice) {}
-    suspend fun settle() {}
-    fun isDisk(device: UsbDevice) = false
-    fun open(device: UsbDevice): UsbPipe = throw Told(say.noUsbShare)
-}
 class Mounts(context: Context) { fun now(): List<StorageVolume> = emptyList(); suspend fun await(own: Set<String?>, ms: Long): List<StorageVolume> = emptyList(); fun granted(v: StorageVolume): Uri? = null }
 
 class Network
