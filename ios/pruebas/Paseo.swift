@@ -40,7 +40,8 @@ final class Paseo: XCTestCase {
         e.tap(); return true
     }
     private func back() { tap("Back", wait: 5); wait(1.5) }
-    private func allow() { let b = home.buttons["Allow Full Access"]; if b.waitForExistence(timeout: 10) { b.tap() } }
+    /// iOS pregunta la primera vez que se guarda algo, y eso puede tardar.
+    private func allow(_ s: TimeInterval = 6) { let b = home.buttons["Allow Full Access"]; if b.waitForExistence(timeout: s) { wait(1); b.tap(); wait(1) } }
     private func until(_ text: String, _ s: TimeInterval) { _ = any("label CONTAINS[c] %@", text).waitForExistence(timeout: s) }
 
     func test1Copiar() {
@@ -52,7 +53,7 @@ final class Paseo: XCTestCase {
         guard tap("current camera network") else { return }
         shot("conectando", after: 1.5); until("Download", 30); shot("galeria", after: 8)
         if tap("DSC04103") { shot("visor", after: 7); tree("visor"); back() }
-        if tap("Download") { allow(); shot("copiando", after: 1.5); until("All files copied", 120); shot("copiado"); tree("copiado"); tap("Back") }
+        if tap("Download") { allow(60); shot("copiando", after: 3); until("All files copied", 120); shot("copiado"); tree("copiado"); tap("Back") }
         shot("galeria-copiada", after: 3)
         if tap("Calendar") { shot("calendario", after: 3); tap("Activity"); shot("actividad", after: 3); back() }
         if tap("By subject") { shot("temas", after: 3); tree("temas") }
@@ -62,13 +63,13 @@ final class Paseo: XCTestCase {
         app.launch(); wait(5)
         guard tap("Edit") else { return }
         shot("editar", after: 5)
-        if tap("LUTs") { shot("luts", after: 4); if tap("Choose a video") { shot("revelado-antes", after: 14); tree("revelado"); develop(); back(); wait(1); back() } }
+        if tap("LUTs") { shot("luts", after: 4); if tap("Choose a video") { shot("revelado-antes", after: 14); tree("revelado"); develop(); back(); wait(1); if !app.buttons["Double exposure"].exists { back() } } }
         if tap("Double exposure") { shot("doble", after: 4); if tap("Choose photos") { shot("doble-hecha", after: 16); tree("doble-hecha"); if tap("Save") { allow(); shot("doble-guardada", after: 14) } } }
     }
     private func develop() {
         if app.staticTexts["Not log"].exists, tap("Not log", wait: 4) { wait(2); tree("curvas"); shot("curvas"); tap("S-Log3", wait: 4) }
-        if tap("Portra 400", wait: 6) { shot("revelado", after: 5) }
-        if tap("Export", wait: 4) { allow(); shot("exportando", after: 2); until("Saved", 60); shot("exportado"); tree("exportado") }
+        if tap("Contrast", wait: 6) { shot("revelado", after: 5) }
+        if tap("Export", wait: 4) { allow(); shot("exportando", after: 2); until("Saved", 60); shot("exportado"); tree("exportado"); if app.buttons["Cancel"].exists { tap("Cancel", wait: 2) } }
     }
 
     func test3Disparar() {
