@@ -28,6 +28,7 @@ kotlin {
     iosArm64(); iosSimulatorArm64()
     compilerOptions { freeCompilerArgs.addAll("-Xallow-kotlin-package", "-opt-in=kotlinx.cinterop.ExperimentalForeignApi,kotlinx.cinterop.BetaInteropApi,kotlin.experimental.ExperimentalNativeApi") }
     sourceSets.iosMain { kotlin.srcDir(mirror) }
+    sourceSets.iosTest.dependencies { implementation(kotlin("test")) }
     sourceSets.iosMain.dependencies {
         // Lo que ve Swift está en kit/, que necesita dos de estas.
         implementation("org.jetbrains.compose.foundation:foundation:1.13.0")

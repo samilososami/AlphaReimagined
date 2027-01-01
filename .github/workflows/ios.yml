@@ -52,6 +52,7 @@ jobs:
           mkdir -p "$CAPTURAS"; /tmp/py/bin/python ../tools/fakecam.py /tmp/tarjeta > /tmp/capturas/camara.log 2>&1 &
           xcrun simctl boot 'iPhone 17 Pro' || true; xcrun simctl bootstatus 'iPhone 17 Pro' > /dev/null
           xcrun simctl install booted /tmp/dd/Build/Products/Debug-iphonesimulator/Alpha.app
+          xcrun simctl addmedia booted pruebas/log.mp4 $(ls /tmp/tarjeta/*.JPG | head -3)
           xcrun simctl privacy booted grant photos app.alphareimagined; xcrun simctl status_bar booted override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3
           set -o pipefail; TEST_RUNNER_CAPTURAS="$CAPTURAS" xcodebuild test-without-building -project Alpha.xcodeproj -scheme Alpha -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath /tmp/dd 2>&1 | grep -vE "^\s*$|IDETestOperations|Testing started" | tail -60
       - name: Registro
@@ -63,3 +64,22 @@ jobs:
       - uses: actions/upload-artifact@v5
         if: always()
         with: { name: capturas, path: /tmp/capturas, retention-days: 5 }
+
+  # La capa que imita a Java y a Android, comprobada contra lo que contesta Java de verdad.
+  capa:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.konan
+          key: kotlin-2.4.21-compose-1.13.0
+      - working-directory: ios
+        run: |
+          set -o pipefail; ./gradlew --console=plain iosSimulatorArm64Test 2>&1 | grep -vE "^> Task .*(UP-TO-DATE|NO-SOURCE)$" | tail -150

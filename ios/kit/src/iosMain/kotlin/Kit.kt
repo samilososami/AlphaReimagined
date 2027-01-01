@@ -14,5 +14,6 @@ private class Mind(private val s: Session) : ai.onnxruntime.Thought {
 
 object Alpha {
     fun start(models: Models?) = app.alphareimagined.start(models?.let { m -> object : ai.onnxruntime.Brain { override fun open(path: String, threads: Int) = m.open(path, threads)?.let(::Mind) } })
+    val turns get() = app.alphareimagined.turns
     fun screen(): UIViewController = app.alphareimagined.screen()
 }

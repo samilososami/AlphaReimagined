@@ -23,6 +23,7 @@ import platform.UIKit.UIApplicationOpenSettingsURLString
 import platform.UIKit.UIStatusBarStyleDarkContent
 import platform.UIKit.UIStatusBarStyleLightContent
 import platform.UIKit.UIViewController
+import platform.UIKit.setNeedsUpdateOfSupportedInterfaceOrientations
 import platform.UIKit.setStatusBarStyle
 
 /** Lo primero que llama Swift. [brain] es quien ejecuta los modelos, si los hay. */
@@ -40,6 +41,9 @@ private fun hold(on: Boolean) {
 
 private val router = Router()
 
+/** Con la imagen de la cámara delante, el iPhone se puede girar. En el resto, no. */
+var turns = false; private set
+
 /** Lo mismo que MainActivity en Android: el tema, la barra de arriba y la pantalla despierta. */
 fun screen(): UIViewController = ComposeUIViewController {
     val hub = me.hub
@@ -49,6 +53,7 @@ fun screen(): UIViewController = ComposeUIViewController {
     val room = router.top in DARKROOM
     val over = router.top is Screen.Viewer || router.top == Screen.Scan || router.top == Screen.Lab || router.top == Screen.Edit || router.top == Screen.Twice || room
     LaunchedEffect(dark, over) { @Suppress("DEPRECATION") UIApplication.sharedApplication.setStatusBarStyle(if (dark || over) UIStatusBarStyleLightContent else UIStatusBarStyleDarkContent) }
+    LaunchedEffect(room) { turns = room; front()?.setNeedsUpdateOfSupportedInterfaceOrientations() }
     val awake = room || copying
     LaunchedEffect(awake) { UIApplication.sharedApplication.idleTimerDisabled = awake }
     CompositionLocalProvider(LocalHaptics provides s.haptics, LocalSounds provides s.sounds) {

@@ -34,8 +34,9 @@ class InterruptedException(m: String? = null) : Exception(m)
 class SecurityException(m: String? = null) : RuntimeException(m)
 open class LinkageError(m: String? = null) : Error(m)
 
-private val locks = Array(128) { NSRecursiveLock() }
-@PublishedApi internal fun lockOf(x: Any) = locks[(x.identityHashCode() ushr 4) and 127]
+/** Un cerrojo por objeto. Compartirlos entre varios ahorraría memoria, pero podría dejar a dos hilos esperándose el uno al otro. */
+private val locks = HashMap<Int, NSRecursiveLock>(); private val door = NSRecursiveLock()
+@PublishedApi internal fun lockOf(x: Any): NSRecursiveLock { val k = x.identityHashCode(); door.lock(); try { return locks.getOrPut(k) { NSRecursiveLock() } } finally { door.unlock() } }
 /** Como el de Java: el mismo hilo puede entrar dos veces. */
 @OptIn(kotlin.contracts.ExperimentalContracts::class)
 inline fun <R> synchronized(lock: Any, block: () -> R): R { kotlin.contracts.contract { callsInPlace(block, kotlin.contracts.InvocationKind.EXACTLY_ONCE) }; val l = lockOf(lock); l.lock(); try { return block() } finally { l.unlock() } }

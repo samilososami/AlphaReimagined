@@ -1,8 +1,6 @@
 package kotlin.text
 
 import kotlin.math.abs
-import kotlin.math.floor
-import kotlin.math.pow
 
 class Charset(val name: String)
 object Charsets { val UTF_8 = Charset("UTF-8"); val US_ASCII = Charset("US-ASCII"); val ISO_8859_1 = Charset("ISO-8859-1"); val UTF_16LE = Charset("UTF-16LE"); val UTF_16BE = Charset("UTF-16BE") }
@@ -48,14 +46,15 @@ private fun fill(l: java.util.Locale?, f: String, a: Array<out Any?>): String {
         if ('-' in flags) (head + body).padEnd(w) else if ('0' in flags) head + body.padStart(w - head.length, '0') else (head + body).padStart(w)
     }
 }
-/** Con decimales fijos y redondeando la mitad hacia arriba, como Java. */
+/** Con decimales fijos. Como Java, se redondea sobre los decimales escritos y la mitad sube: 1.005 es 1.01. */
 private fun fixed(x: Double, p: Int): String {
     if (x.isNaN() || x.isInfinite()) return x.toString()
-    val k = 10.0.pow(p); if (x * k > 9e15) return x.toLong().toString() + (if (p > 0) "." + "0".repeat(p) else "")
-    val s = x.toString().let { t -> if ('E' in t) null else t.substringAfter('.', "") }
-    // La mitad justa se mira en los decimales escritos, no en el número binario.
-    val r = if (s != null && s.length == p + 1 && s.last() == '5') floor(x * k).toLong().let { b -> if ((x * k - b) > .25) b + 1 else b } else floor(x * k + .5).toLong()
-    val t = r.toString().padStart(p + 1, '0'); return if (p == 0) t else t.dropLast(p) + "." + t.takeLast(p)
+    val (m, e) = x.toString().split('E').let { it[0] to (it.getOrNull(1)?.toInt() ?: 0) }; val whole = m.substringBefore('.'); var d = whole + m.substringAfter('.', ""); var dot = whole.length + e
+    if (dot <= 0) { d = "0".repeat(1 - dot) + d; dot = 1 }
+    val cut = dot + p; if (d.length <= cut) d = d.padEnd(cut + 1, '0')
+    val up = d[cut] >= '5'; val a = d.take(cut).toCharArray()
+    if (up) { var i = cut - 1; while (i >= 0 && a[i] == '9') a[i--] = '0'; if (i >= 0) a[i]++ else return ("1" + a.concatToString()).let { if (p == 0) it else it.dropLast(p) + "." + it.takeLast(p) } }
+    val s = a.concatToString(); val n = s.take(dot).trimStart('0').ifEmpty { "0" }; return if (p == 0) n else n + "." + s.drop(dot)
 }
 fun String.uppercase(l: java.util.Locale) = uppercase()
 fun String.lowercase(l: java.util.Locale) = lowercase()

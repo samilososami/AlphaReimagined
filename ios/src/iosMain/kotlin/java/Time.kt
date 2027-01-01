@@ -100,7 +100,12 @@ class LocalDateTime private constructor(private val d: LocalDate, val hour: Int,
     }
 }
 class ZonedDateTime(private val t: LocalDateTime, val zone: ZoneId) {
-    fun toInstant(): Instant { var s = t.sec - zone.shift(t.sec); s = t.sec - zone.shift(s); return Instant.ofEpochMilli(s * 1000 + t.nano / 1_000_000) }
+    fun toInstant(): Instant {
+        // Al cambiar la hora hay una que se repite y otra que no existe: en las dos manda la de antes del cambio, como en Java.
+        val before = zone.shift(t.sec - 86400); val after = zone.shift(t.sec + 86400)
+        val s = if (zone.shift(t.sec - before) != before && zone.shift(t.sec - after) == after) t.sec - after else t.sec - before
+        return Instant.ofEpochMilli(s * 1000 + t.nano / 1_000_000)
+    }
     fun toLocalDate() = t.toLocalDate(); fun toLocalDateTime() = t; fun toLocalTime() = t.toLocalTime(); fun format(f: DateTimeFormatter) = f.format(t)
     val offset get() = ZoneOffset.ofTotalSeconds(zone.shift(toInstant().epochSecond).toInt())
     val year get() = t.year; val monthValue get() = t.monthValue; val dayOfMonth get() = t.dayOfMonth; val hour get() = t.hour; val minute get() = t.minute; val second get() = t.second

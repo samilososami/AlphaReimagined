@@ -47,7 +47,13 @@ final class Paseo: XCTestCase {
         app.launch(); Thread.sleep(forTimeInterval: 4)
         if tap("Edit") { shot("editar", after: 4); tree("editar") }
         if tap("Double exposure") { shot("doble", after: 3); tree("doble") }
-        back(); if tap("LUTs") { shot("luts", after: 3); tree("luts") }
+        back()
+        guard tap("LUTs") else { return }
+        shot("luts", after: 3); tree("luts")
+        guard tap("Choose") else { return }
+        Thread.sleep(forTimeInterval: 5); shot("selector"); tree("selector")
+        let clip = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[c] 'video'")).firstMatch
+        if clip.waitForExistence(timeout: 8) { clip.tap(); shot("revelado", after: 12); tree("revelado") }
     }
 
     func testDisparar() {
