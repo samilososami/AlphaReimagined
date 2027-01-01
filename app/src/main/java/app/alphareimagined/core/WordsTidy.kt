@@ -104,7 +104,7 @@ internal object EnglishTidy : TidyWords {
     override fun tidyTwins(n: Int) = if (n == 1) "1 exact copy" else "${English.number(n)} exact copies"
     override val tidyTwinsNote = "Deleted. One of each stays."
     override fun tidySeries(n: Int) = if (n == 1) "1 near-identical set" else "${English.number(n)} near-identical sets"
-    override fun tidySplit(keep: Int, away: Int) = "${English.number(keep)} stay, ${English.number(away)} are set aside"
+    override fun tidySplit(keep: Int, away: Int) = (if (keep == 1) "1 stays" else "${English.number(keep)} stay") + ", " + if (away == 1) "1 is set aside" else "${English.number(away)} are set aside"
     override val keepAll = "Keep all"
     override val keepBest = "Keep the best"
     override val nextSeries = "Next"

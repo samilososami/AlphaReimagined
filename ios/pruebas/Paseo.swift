@@ -64,7 +64,15 @@ final class Paseo: XCTestCase {
         guard tap("Edit") else { return }
         shot("editar", after: 5)
         if tap("LUTs") { shot("luts", after: 4); if tap("Choose a video") { shot("revelado-antes", after: 14); tree("revelado"); develop(); back(); wait(1); if !app.buttons["Double exposure"].exists { back() } } }
-        if tap("Double exposure") { shot("doble", after: 4); if tap("Choose photos") { shot("doble-hecha", after: 16); tree("doble-hecha"); if tap("Save") { allow(); shot("doble-guardada", after: 14) } } }
+    }
+    func test5Doble() {
+        app.launch(); wait(5)
+        guard tap("Edit") else { return }
+        wait(3); guard tap("Double exposure") else { return }
+        shot("doble", after: 4); guard tap("Choose photos") else { return }
+        shot("doble-hecha", after: 16); tree("doble-hecha")
+        for s in ["Double", "Echo", "Inks"] where app.descendants(matching: .any)[s].exists { tap(s, wait: 3); shot("doble-\(s)", after: 4) }
+        if tap("Save") { allow(); until("Saved", 40); shot("doble-guardada", after: 3); tree("doble-guardada") }
     }
     private func develop() {
         if app.staticTexts["Not log"].exists, tap("Not log", wait: 4) { wait(2); tree("curvas"); shot("curvas"); tap("S-Log3", wait: 4) }
@@ -85,6 +93,6 @@ final class Paseo: XCTestCase {
         app.launch(); wait(5)
         guard tap("Settings") else { return }
         wait(2); app.swipeUp(); wait(1); guard tap("Tidy up photos") else { return }
-        allow(); shot("ordenar", after: 20); tree("ordenar")
+        allow(3); shot("ordenando", after: 3); wait(35); shot("ordenar"); tree("ordenar")
     }
 }
