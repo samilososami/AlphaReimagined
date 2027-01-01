@@ -67,6 +67,9 @@ jobs:
 
   # La capa que imita a Java y a Android, comprobada contra lo que contesta Java de verdad.
   capa:
+    # De uno en uno: con dos a la vez, GitHub acaba cancelando el que espera.
+    needs: iphone
+    if: always()
     runs-on: macos-26
     timeout-minutes: 40
     steps:
