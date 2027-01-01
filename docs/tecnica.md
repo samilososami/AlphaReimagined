@@ -308,6 +308,6 @@ Con un Mac, `xcodegen` y Xcode: `ios/onnx.sh`, `cd ios && xcodegen` y abrir `Alp
 cd ios && ./gradlew :kit:compileKotlinIosArm64
 ```
 
-`.github/workflows/ios.yml` hace el resto en un Mac de GitHub con cada subida a la rama `ios`: construye la app, arranca un iPhone simulado con `tools/fakecam.py` al otro lado, la recorre con `pruebas/Paseo.swift` y guarda una captura de cada paso. En paralelo, `CapaTest` compara la capa con lo que contesta Java de verdad. Con `[ipa]` en el mensaje del commit sale además la app para un iPhone real, sin firmar.
+`.github/workflows/ios.yml` hace el resto en un Mac de GitHub con cada subida a `main` o `ios` que toque la app: construye la app, arranca un iPhone simulado con `tools/fakecam.py` al otro lado, la recorre con `pruebas/Paseo.swift` y guarda una captura de cada paso. En paralelo, `CapaTest` compara la capa con lo que contesta Java de verdad. Con `[ipa]` en el mensaje del commit sale además la app para un iPhone real, sin firmar.
 
 El simulador no tiene Bluetooth, USB ni cámara: esas partes están escritas contra los frameworks de Apple, pero **no se han probado con un iPhone de verdad**.
