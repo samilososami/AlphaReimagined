@@ -20,6 +20,7 @@ The iPhone version shares almost all of its code with the Android one. This is a
 4. Drag the `.ipa` file onto Sideloadly, enter the Apple ID and press **Start**.
 5. On the iPhone, open **Settings, General, VPN & Device Management**, tap the Apple ID and then **Trust**.
 6. Open **Settings, Privacy & Security, Developer Mode**, turn it on and restart the iPhone.
+7. Open the app. When iOS asks about Photos, choose **Allow Full Access**. With limited access, photos are saved without an album and *Tidy up photos* is not available.
 
 With a free account, the app stops opening after 7 days. To renew it, repeat step 4 with the same Apple ID. Copied photos stay in the Photos app.
 

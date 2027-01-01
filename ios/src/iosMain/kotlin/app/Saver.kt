@@ -5,9 +5,7 @@ import android.os.ParcelFileDescriptor
 import app.alphareimagined.core.Album
 import app.alphareimagined.core.Kind
 import app.alphareimagined.core.Shot
-import app.alphareimagined.core.Told
 import app.alphareimagined.core.Trace
-import app.alphareimagined.core.say
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
@@ -51,7 +49,7 @@ class Saver(context: android.content.Context) {
 
     private fun sub(day: LocalDate, s: Settings, album: Album?) = album?.name ?: if (s.dayFolders) day.format(DateTimeFormatter.ISO_LOCAL_DATE) else null
     fun open(shot: Shot, s: Settings, album: Album? = null): Pending {
-        if (!Roll.open()) throw Told(say.galleryRefused(shot.name))
+        if (!Roll.open()) throw Roll.shut()
         return Pending(shot, sub(shot.day, s, album) ?: s.folder.substringAfterLast('/'))
     }
 
@@ -64,13 +62,14 @@ class Saver(context: android.content.Context) {
     private fun album(name: String): PHAssetCollection = synchronized(desk) { Stock.made(name); find(name) ?: run { change { PHAssetCollectionChangeRequest.creationRequestForAssetCollectionWithTitle(name) }; find(name) ?: throw java.io.IOException("no album") } }
 
     private fun keep(f: File, shot: Shot, album: String): String {
-        val a = album(album); var id: String? = null
+        // Con acceso limitado no hay álbumes: la foto se guarda igual, suelta.
+        val a = if (Roll.whole) album(album) else null; var id: String? = null
         change {
             val r = PHAssetCreationRequest.creationRequestForAsset()
             r.addResourceWithType(if (shot.kind == Kind.VIDEO) PHAssetResourceTypeVideo else PHAssetResourceTypePhoto, NSURL.fileURLWithPath(f.path), PHAssetResourceCreationOptions().apply { originalFilename = shot.name; shouldMoveFile = true })
             if (shot.takenAt > 0) r.creationDate = NSDate.dateWithTimeIntervalSince1970(shot.takenAt / 1000.0)
             val p = r.placeholderForCreatedAsset; id = p?.localIdentifier
-            if (p != null) PHAssetCollectionChangeRequest.changeRequestForAssetCollection(a)?.addAssets(pack(listOf(p)))
+            if (p != null && a != null) PHAssetCollectionChangeRequest.changeRequestForAssetCollection(a)?.addAssets(pack(listOf(p)))
         }
         return id ?: throw java.io.IOException("not saved")
     }

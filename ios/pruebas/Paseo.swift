@@ -42,7 +42,13 @@ final class Paseo: XCTestCase {
     private func back() { tap("Back", wait: 5); wait(1.5) }
     /// iOS pregunta la primera vez que se guarda algo, y eso puede tardar.
     private func allow(_ s: TimeInterval = 6) { let b = home.buttons["Allow Full Access"]; if b.waitForExistence(timeout: s) { wait(1); b.tap(); wait(1) } }
-    private func until(_ text: String, _ s: TimeInterval) { _ = any("label CONTAINS[c] %@", text).waitForExistence(timeout: s) }
+    /// Espera a que lo ponga en la pantalla. Si entretanto iOS pregunta por Fotos, se le contesta.
+    @discardableResult
+    private func until(_ text: String, _ s: TimeInterval, yes: Bool = true) -> Bool {
+        let e = any("label CONTAINS[c] %@", text), b = home.buttons["Allow Full Access"]; let end = Date() + s
+        while Date() < end { if e.exists { return true }; if yes && b.exists { b.tap() }; wait(0.5) }
+        return e.exists
+    }
 
     func test1Copiar() {
         app.launch()
@@ -92,11 +98,35 @@ final class Paseo: XCTestCase {
     func test4Ordenar() {
         app.launch(); wait(5)
         guard tap("Settings") else { return }
+        findTidy(); guard tap("Tidy up photos") else { return }
+        allow(3); shot("ordenando", after: 3); wait(35); shot("ordenar"); tree("ordenar")
+    }
+    private func findTidy() {
         wait(2)
         // Cada deslizamiento avanza lo que quiere: se baja hasta tenerlo delante.
         let b = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Tidy up photos")).firstMatch
         for _ in 0..<8 { if b.exists && b.isHittable { break }; app.swipeUp(velocity: .slow); wait(1.5) }
-        guard tap("Tidy up photos") else { return }
-        allow(3); shot("ordenando", after: 3); wait(35); shot("ordenar"); tree("ordenar")
+    }
+
+    /// Lo que pasa si a iOS se le dice que no, o que solo algunas fotos.
+    func test6SinPermiso() {
+        app.resetAuthorizationStatus(for: .photos); app.launch(); wait(5)
+        guard tap("Settings") else { return }
+        findTidy(); guard tap("Tidy up photos") else { return }
+        answer("Don"); let said = until("full access", 15, yes: false); shot("sin-permiso", after: 1); tree("sin-permiso"); XCTAssert(said, "no explica que falta el permiso")
+    }
+    func test7Limitado() {
+        app.resetAuthorizationStatus(for: .photos); app.launch(); wait(5)
+        guard tap("Edit") else { return }
+        wait(3); guard tap("Double exposure") else { return }
+        wait(3); guard tap("Choose photos") else { return }
+        wait(16); guard tap("Save") else { return }
+        answer("Limit"); shot("limitado", after: 4); tree("limitado", home); tree("limitado-app")
+        for a in [app, home] { let b = a.buttons.matching(NSPredicate(format: "label IN {'Done', 'Add', 'Select', 'Confirm'}")).firstMatch; if b.waitForExistence(timeout: 4) { b.tap(); break } }
+        let saved = until("Photo saved", 40, yes: false); shot("limitado-guardada", after: 2); tree("limitado-guardada"); XCTAssert(saved, "con acceso limitado no se guarda")
+    }
+    private func answer(_ start: String) {
+        let b = home.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
+        if b.waitForExistence(timeout: 30) { wait(1); b.tap() } else { XCTFail("iOS no ha preguntado por Fotos") }
     }
 }

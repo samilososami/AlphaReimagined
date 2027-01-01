@@ -35,6 +35,9 @@ internal object Roll {
         PHPhotoLibrary.requestAuthorizationForAccessLevel(PHAccessLevelReadWrite) { ok = it == PHAuthorizationStatusAuthorized || it == PHAuthorizationStatusLimited; done.countDown() }
         done.await(); return ok
     }
+    /** Con acceso limitado, iOS deja guardar fotos pero no crear ni leer álbumes. */
+    val whole get() = PHPhotoLibrary.authorizationStatusForAccessLevel(PHAccessLevelReadWrite) == PHAuthorizationStatusAuthorized
+    fun shut() = app.alphareimagined.core.Told(if (app.alphareimagined.core.say === app.alphareimagined.core.Spanish) "La app necesita acceso completo a Fotos. Se puede permitir en Ajustes, Privacidad y seguridad, Fotos." else "The app needs full access to Photos. It can be allowed in Settings, Privacy & Security, Photos.")
 
     fun assets(ids: List<String>): List<PHAsset> = if (ids.isEmpty() || !open(false)) emptyList() else PHAsset.fetchAssetsWithLocalIdentifiers(ids, null).let { r -> List(r.count.toInt()) { r.objectAtIndex(it.toULong()) as PHAsset } }
     fun album(name: String): PHAssetCollection? = PHAssetCollection.fetchAssetCollectionsWithType(PHAssetCollectionTypeAlbum, PHAssetCollectionSubtypeAny, PHFetchOptions().apply { predicate = NSPredicate.predicateWithFormat("title = '${name.replace("\\", "\\\\").replace("'", "\\'")}'") }).firstObject as? PHAssetCollection

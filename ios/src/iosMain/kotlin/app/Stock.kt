@@ -19,7 +19,7 @@ object Stock {
 
     class Row(val uri: String, val name: String, val size: Long, val path: String, val taken: Long, val stamp: Long, val starred: Boolean, val mine: Boolean, val video: Boolean)
     fun rows(app: Context, base: String): List<Row> {
-        if (!Roll.open()) return emptyList()
+        if (!Roll.open() || !Roll.whole) throw Roll.shut()
         val out = LinkedHashMap<String, Row>(); val main = base.substringAfterLast('/')
         for (name in albums + main) { val c = Roll.album(name) ?: continue; val r = PHAsset.fetchAssetsInAssetCollection(c, null)
             for (i in 0 until r.count.toInt()) { val a = r.objectAtIndex(i.toULong()) as PHAsset; val o = Roll.original(a) ?: continue; out.getOrPut(a.localIdentifier) {

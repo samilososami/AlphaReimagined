@@ -20,6 +20,7 @@ La versión de iPhone comparte casi todo el código con la de Android. Es una pr
 4. Arrastrar el archivo `.ipa` a Sideloadly, escribir el Apple ID y pulsar **Start**.
 5. En el iPhone, abrir **Ajustes, General, VPN y gestión de dispositivos**, tocar el Apple ID y después **Confiar**.
 6. Abrir **Ajustes, Privacidad y seguridad, Modo de desarrollador**, activarlo y reiniciar el iPhone.
+7. Abrir la app. Cuando iOS pregunte por Fotos, elegir **Permitir acceso total**. Con acceso limitado, las fotos se guardan sin álbum y *Ordenar las fotos* no está disponible.
 
 Con una cuenta gratuita, la app deja de abrirse a los 7 días. Para renovarla, se repite el paso 4 con el mismo Apple ID. Las fotos copiadas siguen en la app Fotos.
 

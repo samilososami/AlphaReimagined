@@ -55,12 +55,13 @@ jobs:
           cp pruebas/log.mp4 /tmp/log.mp4; /tmp/py/bin/python -c "from PIL import Image; [Image.open(f'../app/src/main/assets/twice/{k}.webp').convert('RGB').resize((n,round(n*Image.open(f'../app/src/main/assets/twice/{k}.webp').height/Image.open(f'../app/src/main/assets/twice/{k}.webp').width))).save(f'/tmp/{k}.jpg',quality=92) for k,n in (('a',2400),('b',3000))]"
           xcrun simctl addmedia booted pruebas/log.mp4 $(ls /tmp/tarjeta/*.JPG | head -3)
           xcrun simctl privacy booted grant photos app.alphareimagined; xcrun simctl status_bar booted override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3
-          set -o pipefail; TEST_RUNNER_CAPTURAS="$CAPTURAS" xcodebuild test-without-building -project Alpha.xcodeproj -scheme Alpha -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath /tmp/dd 2>&1 | grep -vE "^\s*$|IDETestOperations|Testing started" | tail -60
+          set -o pipefail; TEST_RUNNER_CAPTURAS="$CAPTURAS" xcodebuild test-without-building -project Alpha.xcodeproj -scheme Alpha -destination 'platform=iOS Simulator,name=iPhone 17 Pro' -derivedDataPath /tmp/dd 2>&1 | grep -vE "^\s*$|IDETestOperations|Testing started" | tee "$CAPTURAS/paseo.log" | tail -60
       - name: Registro
         if: always()
         run: |
           set +e
           D=$(xcrun simctl get_app_container booted app.alphareimagined data) && tail -80 "$D/Library/Application Support/connection.log" | tee "$CAPTURAS/connection.log"
+          echo "FALLOS:"; grep -aE "error: |Test Case .*(passed|failed)" "$CAPTURAS/paseo.log"
           cp ~/Library/Logs/DiagnosticReports/Alpha* "$CAPTURAS/" 2>/dev/null; ls -la "$CAPTURAS"
           python3 - <<'PY'
           import glob,json,os
