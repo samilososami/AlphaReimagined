@@ -123,7 +123,7 @@ The [technical notes](docs/tecnica.md) (in Spanish) cover the protocols, the qui
 
 ## Credits
 
-Made by [Sami González Kamel](https://samilososami.com) with Claude.
+Made by [Sami González Kamel](https://samilososami.com) (me) with Claude's help.
 
 Archivo typeface by Omnibus-Type (OFL 1.1), zxing-cpp and ZXing (Apache 2.0), SigLIP 2 by Google (Apache 2.0, modified), U²-Net by Xuebin Qin et al. (Apache 2.0), ONNX Runtime by Microsoft (MIT) and Media3 by Google (Apache 2.0). LUTs by [their authors](luts/README.md). Full texts in [`licenses/`](licenses), and sources and test data in the [technical notes](docs/tecnica.md). Sample photos from Unsplash.
 

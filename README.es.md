@@ -123,7 +123,7 @@ Las [notas técnicas](docs/tecnica.md) explican los protocolos, las manías de e
 
 ## Créditos
 
-Hecha por [Sami González Kamel](https://samilososami.com) con Claude.
+Hecha por [Sami González Kamel](https://samilososami.com) (yo) con la ayuda de Claude.
 
 Tipografía Archivo, de Omnibus-Type (OFL 1.1); zxing-cpp y ZXing (Apache 2.0); SigLIP 2, de Google (Apache 2.0, modificado); U²-Net, de Xuebin Qin y otros (Apache 2.0); ONNX Runtime, de Microsoft (MIT), y Media3, de Google (Apache 2.0). LUTs de [sus autores](luts/README.md). Los textos completos están en [`licenses/`](licenses), y las fuentes y los datos de prueba, en las [notas técnicas](docs/tecnica.md). Fotos de ejemplo de Unsplash.
 
